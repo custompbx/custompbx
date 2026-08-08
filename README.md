@@ -83,6 +83,7 @@ make docker-vet
 make docker-test
 make docker-race
 make docker-frontend-test
+make docker-frontend-e2e
 make docker-frontend-build
 make docker-integration-test
 make docker-release
@@ -95,6 +96,17 @@ Run Angular unit tests with containerized Chromium:
 ```bash
 make docker-frontend-test
 ```
+
+Run the Playwright smoke suite against the real Angular application and its
+deterministic, test-only WebSocket fixture:
+
+```bash
+make docker-frontend-e2e
+```
+
+The smoke suite does not use runtime credentials or connect to FreeSWITCH and
+PostgreSQL. It covers authentication, navigation, reactive user updates,
+configuration editing, data pages, internal tabs, and language direction.
 
 For Linux/WSL without Docker, run `npm ci` followed by `npm run test:ci` from `src/cweb-app`.
 

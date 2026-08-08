@@ -9,6 +9,7 @@
     "build": "ng build --configuration=production",
     "test": "ng test",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadlessNoSandbox",
+    "test:e2e": "playwright test",
     "test:i18n": "node scripts/check-i18n.mjs && node scripts/check-feature-i18n.mjs && node scripts/check-template-i18n.mjs"
   },
   "private": true,
@@ -44,6 +45,7 @@
     "@angular/cli": "21.2.20",
     "@angular/compiler-cli": "21.2.19",
     "@angular/language-service": "21.2.19",
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4.3.2",
     "@types/jasmine": "~3.6.0",
     "@types/node": "^26.1.1",

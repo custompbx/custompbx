@@ -75,6 +75,7 @@ export class LocaleService {
     this.locale.set(locale);
     this.transloco.setActiveLang(locale);
     document.documentElement.lang = locale;
-    document.documentElement.dir = this.direction();
+    document.documentElement.dir =
+      SUPPORTED_LOCALES.find(item => item.code === locale)?.direction ?? 'ltr';
   }
 }

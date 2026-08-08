@@ -43,6 +43,25 @@ COPY src/cweb-app/scripts ./scripts
 RUN npm run test:i18n
 RUN npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
+FROM mcr.microsoft.com/playwright:v1.62.1-noble AS frontend-e2e
+WORKDIR /app
+
+ENV CI=1
+
+COPY src/cweb-app/package*.json ./
+RUN npm ci
+
+COPY src/cweb-app/src ./src
+COPY src/cweb-app/e2e ./e2e
+COPY src/cweb-app/.browserslistrc ./
+COPY src/cweb-app/.postcssrc.json ./
+COPY src/cweb-app/angular.json ./
+COPY src/cweb-app/playwright.config.ts ./
+COPY src/cweb-app/tsconfig.json ./
+COPY src/cweb-app/scripts ./scripts
+
+RUN npm run test:e2e
+
 ### STAGE 2: Build Golang backend ###
 FROM golang:1.25.12 AS backend-base
 WORKDIR /app
