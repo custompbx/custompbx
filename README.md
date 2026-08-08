@@ -100,7 +100,7 @@ For Linux/WSL without Docker, run `npm ci` followed by `npm run test:ci` from `s
 
 ## Docker Compose quick start
 
-Compose starts PostgreSQL, FreeSWITCH, and CustomPBX with demo-only credentials. First create the ignored runtime configuration:
+Compose starts PostgreSQL, FreeSWITCH, and CustomPBX. First create the ignored runtime configuration:
 
 ```bash
 cp docker/config.example.json docker/config.json
@@ -118,7 +118,27 @@ Then start the stack:
 docker compose up -d
 ```
 
-The example credentials are intended only for a local evaluation environment. Replace them before any shared or Internet-accessible deployment.
+On a fresh database, CustomPBX creates the `admin` account with a unique
+cryptographically generated password. The password is written once to an
+owner-only file inside the application container and is not printed in the
+application logs. Retrieve it with:
+
+```bash
+docker compose exec custompbx cat /app/initial_admin_password
+```
+
+Sign in as `admin` and change the password from the user profile. After an
+administrator password is changed, CustomPBX removes the initial password
+file. Existing installations and existing administrator passwords are never
+overwritten. If the file is absent, the database already contains an
+administrator or its initial password has already been changed.
+
+For a native binary, `initial_admin_password` is created beside the active
+`config.json`.
+
+The PostgreSQL credentials in the example configuration are intended only for
+a local evaluation environment. Replace them before any shared or
+Internet-accessible deployment.
 
 The quick-start stack creates the demo CDR table and connects `mod_cdr_pg_csv` to PostgreSQL. This bootstrap replaces only FreeSWITCH's unchanged `host=localhost dbname=cdr` sample value; operator-configured CDR database settings are preserved.
 

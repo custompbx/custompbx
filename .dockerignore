@@ -30,6 +30,7 @@ data
 *.rar
 *.dump
 *.sql
+**/initial_admin_password
 *.key
 *.pem
 *.crt

@@ -4,6 +4,7 @@ import (
 	"custompbx/altData"
 	"custompbx/altStruct"
 	"custompbx/cache"
+	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/db"
 	"custompbx/intermediateDB"
@@ -320,6 +321,11 @@ func updateWebUsersPassword(data *webStruct.MessageData) webStruct.UserResponse 
 	ok := webcache.UpdateWebUserPassword(webUser, hashedPassword)
 	if !ok {
 		return webStruct.UserResponse{Error: "can't change", MessageType: data.Event}
+	}
+	if webUser.GroupId == mainStruct.GetAdminId() {
+		if err := cfg.RemoveInitialAdminPassword(); err != nil {
+			log.Printf("could not remove initial administrator password file: %v", err)
+		}
 	}
 
 	items := map[int64]*mainStruct.WebUser{webUser.Id: webUser}

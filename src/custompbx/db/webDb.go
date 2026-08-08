@@ -1,17 +1,31 @@
 package db
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"custompbx/cfg"
 	"custompbx/mainStruct"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func InitWebDB(instanceId int64) {
 	createWebUsersTable(db, instanceId)
+	created, err := createInitialAdmin(db, instanceId)
+	panicErr(err)
+	if created {
+		passwordPath, pathErr := cfg.InitialAdminPasswordPath()
+		panicErr(pathErr)
+		log.Printf("Initial administrator password written to %s", passwordPath)
+	}
 	migrateWebUserLocales(db)
 	createWebUsersTokensTable(db)
 	migrateWebUserTokens(db)
@@ -43,16 +57,109 @@ func createWebUsersTable(db *sql.DB, instanceId int64) {
 	WITH (OIDS=FALSE);`,
 	)
 	panicErr(err)
+}
 
-	sqlReq := fmt.Sprintf(
-		"INSERT INTO web_users(login, key, group_id, instance_id) SELECT '%s', '%s', %d, %d WHERE NOT EXISTS (SELECT login FROM web_users WHERE login = '%s');",
-		"admin",
-		"$2a$10$kq/GYf1EVEm7GKks6VbD6.ghCwDNDlucW/rPs8pDeolY23kX2XieW",
-		1,
-		instanceId,
-		"admin",
-	)
-	db.QueryRow(sqlReq)
+const initialAdminPasswordBytes = 18
+
+func generateInitialAdminPassword() (string, error) {
+	random := make([]byte, initialAdminPasswordBytes)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("generate initial administrator password: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(random), nil
+}
+
+func writeInitialAdminPassword(path, password string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return fmt.Errorf("create initial administrator password directory: %w", err)
+	}
+
+	temp, err := os.CreateTemp(filepath.Dir(path), ".initial_admin_password-*")
+	if err != nil {
+		return fmt.Errorf("create initial administrator password file: %w", err)
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+
+	if err = temp.Chmod(0600); err == nil {
+		_, err = temp.WriteString(password + "\n")
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("write initial administrator password file: %w", err)
+	}
+
+	// Windows does not replace an existing destination with Rename. A stale
+	// bootstrap file is safe to remove here because this function is called
+	// only while the database transaction confirms that no administrator
+	// exists.
+	if err = os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("replace initial administrator password file: %w", err)
+	}
+	if err = os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("publish initial administrator password file: %w", err)
+	}
+	return nil
+}
+
+func createInitialAdmin(database *sql.DB, instanceId int64) (created bool, err error) {
+	tx, err := database.Begin()
+	if err != nil {
+		return false, fmt.Errorf("begin initial administrator transaction: %w", err)
+	}
+	defer func() {
+		if !created || err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// Serialize first-run initialization across simultaneous application
+	// starts. The arbitrary stable key is scoped to this transaction.
+	if _, err = tx.Exec(`SELECT pg_advisory_xact_lock(435092548)`); err != nil {
+		return false, fmt.Errorf("lock initial administrator creation: %w", err)
+	}
+
+	var exists bool
+	if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM web_users WHERE group_id = $1)`, mainStruct.GetAdminId()).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check for existing administrator: %w", err)
+	}
+	if exists {
+		if err = tx.Commit(); err != nil {
+			return false, fmt.Errorf("finish administrator check: %w", err)
+		}
+		return false, nil
+	}
+
+	password, err := generateInitialAdminPassword()
+	if err != nil {
+		return false, err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return false, fmt.Errorf("hash initial administrator password: %w", err)
+	}
+
+	if _, err = tx.Exec(
+		`INSERT INTO web_users(login, key, group_id, instance_id) VALUES($1, $2, $3, $4)`,
+		"admin", string(hash), mainStruct.GetAdminId(), instanceId,
+	); err != nil {
+		return false, fmt.Errorf("create initial administrator: %w", err)
+	}
+
+	passwordPath, err := cfg.InitialAdminPasswordPath()
+	if err != nil {
+		return false, fmt.Errorf("resolve initial administrator password path: %w", err)
+	}
+	if err = writeInitialAdminPassword(passwordPath, password); err != nil {
+		return false, err
+	}
+	if err = tx.Commit(); err != nil {
+		_ = os.Remove(passwordPath)
+		return false, fmt.Errorf("commit initial administrator: %w", err)
+	}
+	return true, nil
 }
 
 func migrateWebUserLocales(db *sql.DB) {

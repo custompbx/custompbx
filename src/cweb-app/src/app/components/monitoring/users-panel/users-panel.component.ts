@@ -23,6 +23,10 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 
+interface UserStatusTimer {
+  status: string;
+  startedAt: number;
+}
 
 @Component({
 standalone: true,
@@ -110,10 +114,47 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   });
   // 1. Dedicated Signal to act as a change trigger
   private refreshTrigger = signal(0);
+  private readonly userStatusTimers = new Map<number, UserStatusTimer>();
+
   userActionTimer(user: Iusers): number {
     this.refreshTrigger();
-    const callDate = Number(user['call_date'] || 0);
-    return callDate ? Math.max(0, Math.floor(Date.now() / 1000) - callDate) : 0;
+    const now = Math.floor(Date.now() / 1000);
+    const userId = Number(user['id']);
+    const status = this.getUserStatusKey(user);
+    const currentTimer = this.userStatusTimers.get(userId);
+
+    if (!currentTimer || currentTimer.status !== status) {
+      const callDate = Number(user['call_date'] || 0);
+      const startedAt = currentTimer
+        ? now
+        : this.initialUserStatusStartedAt(status, callDate, now);
+
+      this.userStatusTimers.set(userId, {status, startedAt});
+      return Math.max(0, now - startedAt);
+    }
+
+    return Math.max(0, now - currentTimer.startedAt);
+  }
+
+  private initialUserStatusStartedAt(status: string, callDate: number, now: number): number {
+    const isActiveCall = status === 'ringing' || status === 'talking';
+    return isActiveCall && callDate > 0 && callDate <= now ? callDate : now;
+  }
+
+  private getUserStatusKey(user: Iusers | object): string {
+    if (user['talking']) {
+      return 'talking';
+    }
+    if (user['in_call']) {
+      return 'ringing';
+    }
+    if (!user['enabled']) {
+      return 'disabled';
+    }
+    if (user['sip_register'] || user['verto_register']) {
+      return 'idle';
+    }
+    return 'away';
   }
 
   agentActionTimer(agent: any): number {
@@ -213,15 +254,14 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   }
 
   getUserStatus(user: object): string {
-    switch (true) {
-      case user['talking']:
+    switch (this.getUserStatusKey(user)) {
+      case 'talking':
         return 'talking';
-      case user['in_call']:
+      case 'ringing':
         return 'ringing';
-      case !user['enabled']:
+      case 'disabled':
         return 'user is disabled';
-      case user['sip_register']:
-      case user['verto_register']:
+      case 'idle':
         return 'Idle';
       default:
         return 'away';

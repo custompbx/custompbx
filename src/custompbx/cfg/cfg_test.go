@@ -1,6 +1,10 @@
 package cfg
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestNormalizeAndValidateOrigins(t *testing.T) {
 	tests := []struct {
@@ -98,5 +102,35 @@ func TestCreateConfigIncludesWebSocketDefaults(t *testing.T) {
 		conf.Web.PingIntervalSeconds != DefaultWSPingIntervalSeconds ||
 		conf.Web.WebSocketQueueSize != DefaultWebSocketQueueSize {
 		t.Fatalf("unexpected websocket defaults: %+v", conf.Web)
+	}
+}
+
+func TestInitialAdminPasswordLifecycle(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "runtime", "config.json")
+	t.Setenv("CUSTOMPBX_CONFIG", configPath)
+
+	passwordPath, err := InitialAdminPasswordPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPath := filepath.Join(filepath.Dir(configPath), InitialAdminPasswordFile)
+	if passwordPath != wantPath {
+		t.Fatalf("password path = %q, want %q", passwordPath, wantPath)
+	}
+
+	if err = os.MkdirAll(filepath.Dir(passwordPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(passwordPath, []byte("temporary"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = RemoveInitialAdminPassword(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(passwordPath); !os.IsNotExist(err) {
+		t.Fatalf("password file still exists: %v", err)
+	}
+	if err = RemoveInitialAdminPassword(); err != nil {
+		t.Fatalf("repeated removal failed: %v", err)
 	}
 }

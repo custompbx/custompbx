@@ -44,4 +44,5 @@ coverage/
 /data/
 *.dump
 *.sql
+initial_admin_password
 src/custompbx/cweb/cweb.go
