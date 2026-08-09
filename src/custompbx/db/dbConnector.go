@@ -36,13 +36,66 @@ func DBConnect() {
 
 func StartDB() {
 	DBConnect()
+	failures := 0
 	for {
 		if daemonCache.DatabaseConnected() {
 			return
 		}
-		log.Println("Failed to connect to the database. Retrying in 5 seconds...")
-		time.Sleep(5 * time.Second)
+		delay := databaseRetryDelay(failures)
+		log.Printf("Failed to connect to the database. Retrying in %s...", delay)
+		time.Sleep(delay)
+		failures++
 		DBConnect()
+	}
+}
+
+const databaseRetryMaximum = 30 * time.Second
+
+func databaseRetryDelay(failures int) time.Duration {
+	if failures < 0 {
+		failures = 0
+	}
+	delay := time.Second
+	for i := 0; i < failures && delay < databaseRetryMaximum; i++ {
+		delay *= 2
+		if delay >= databaseRetryMaximum {
+			return databaseRetryMaximum
+		}
+	}
+	return delay
+}
+
+// Monitor keeps the exported dependency state synchronized with database/sql's
+// automatic reconnect behavior. Notifications are emitted only for actual
+// transitions, avoiding periodic WebSocket noise.
+func Monitor(ctx context.Context, interval time.Duration, notify func(*mainStruct.DaemonState)) {
+	monitorDatabase(ctx, interval, Ping, notify)
+}
+
+func monitorDatabase(ctx context.Context, interval time.Duration, check func(context.Context) error, notify func(*mainStruct.DaemonState)) {
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	last := daemonCache.DatabaseConnected()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			err := check(pingCtx)
+			cancel()
+			connected := err == nil
+			daemonCache.SetDatabase(connected, err)
+			if connected != last {
+				last = connected
+				if notify != nil {
+					notify(daemonCache.Snapshot())
+				}
+			}
+		}
 	}
 }
 

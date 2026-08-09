@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -60,6 +61,9 @@ func main() {
 	log.Println("Events Handler")
 	web.SetBroadcastChannel(eventChannel)
 	go web.TimeEvents()
+	go db.Monitor(context.Background(), 5*time.Second, func(state *mainStruct.DaemonState) {
+		eventChannel <- state
+	})
 
 	fsesl.FirstConnectData()
 	switchName := cache.GetCurrentInstanceName()
