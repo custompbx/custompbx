@@ -20,6 +20,7 @@ import (
 
 var eventChannel chan interface{}
 var messageUserLookup = findUser
+var messageDispatcher = dispatchMessage
 
 func onlyAdminGroup() []int {
 	return []int{mainStruct.GetAdminId()}
@@ -139,21 +140,39 @@ func tokenGenerator() string {
 }
 
 func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
+	requestID := ""
+	event := ""
+	if msg != nil {
+		event = msg.Event
+		if msg.Data != nil {
+			requestID = msg.Data.RequestID
+		}
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			wsContext.RecordHandlerFailure()
-			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler error=%v", wsContext.ID, wsContext.UserID(), r)
+			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler panic_type=%T", wsContext.ID, wsContext.UserID(), r)
 			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler stacktrace=%q", wsContext.ID, wsContext.UserID(), string(debug.Stack()))
+			response := codedErrorResponse(event, errorCodeInternal, "operation failed", false)
+			sendWSResponse(wsContext, &response, requestID)
 		}
 	}()
-	if err := msg.Validate(); err != nil {
+	if msg == nil {
 		wsContext.RecordHandlerFailure()
-		sendWSResponse(wsContext, &webStruct.UserResponse{Error: "invalid message", MessageType: "none"}, "")
+		response := codedErrorResponse(event, errorCodeInvalidMessage, "invalid message", false)
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
-	requestID := msg.Data.RequestID
+	if err := msg.Validate(); err != nil {
+		wsContext.RecordHandlerFailure()
+		response := codedErrorResponse(event, errorCodeInvalidMessage, "invalid message", false)
+		sendWSResponse(wsContext, &response, requestID)
+		return
+	}
 	if !daemonCache.DatabaseConnected() {
-		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: webStruct.BroadcastConnection}, requestID)
+		response := codedErrorResponse(msg.Event, errorCodeDependencyUnavailable, "database temporarily unavailable", true)
+		response.Daemon = daemonCache.Snapshot()
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
 
@@ -187,10 +206,9 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 		return
 	}
 
-	resp := dispatchMessage(msg.Data, wsContext)
+	resp := messageDispatcher(msg.Data, wsContext)
 	sendWSResponse(wsContext, &resp, requestID)
 }
-
 func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
 	if registeredResponse, ok := coreEvents.Dispatch(data, wsContext); ok {
 		return registeredResponse

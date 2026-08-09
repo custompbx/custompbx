@@ -144,6 +144,9 @@ func TestHandlerRegistryCorrelatesTerminalResponses(t *testing.T) {
 			if !handled || response.MessageType != tt.want {
 				t.Fatalf("response = %+v, handled=%v, want MessageType %q", response, handled, tt.want)
 			}
+			if response.Error != "" && response.ErrorCode != errorCodeOperationFailed {
+				t.Fatalf("error code = %q, want %q", response.ErrorCode, errorCodeOperationFailed)
+			}
 		})
 	}
 }

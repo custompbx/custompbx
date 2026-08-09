@@ -184,6 +184,8 @@ type UserResponse struct {
 	List                 *map[int64]map[int64]string         `json:"list,omitempty"`
 	Item                 *Item                               `json:"item,omitempty"`
 	Error                string                              `json:"error,omitempty"`
+	ErrorCode            string                              `json:"error_code,omitempty"`
+	Retryable            bool                                `json:"retryable,omitempty"`
 	Id                   *int64                              `json:"id,omitempty"`
 	AffectedId           *int64                              `json:"affected_id,omitempty"`
 	Modules              *altStruct.Configurations           `json:"modules,omitempty"`

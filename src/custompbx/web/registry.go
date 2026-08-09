@@ -145,6 +145,9 @@ func correlateEventResponse(event string, response webStruct.UserResponse) webSt
 	if response.MessageType == "" || (response.Error != "" && response.MessageType == "none") {
 		response.MessageType = event
 	}
+	if response.Error != "" && response.ErrorCode == "" {
+		response.ErrorCode = errorCodeOperationFailed
+	}
 	return response
 }
 

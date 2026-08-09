@@ -23,6 +23,8 @@ export interface IWsMessage<T> {
   MessageType: string;
   request_id?: string;
   error?: string;
+  error_code?: string;
+  retryable?: boolean;
   exists?: boolean;
   data?: T;
   [key: string]: unknown;

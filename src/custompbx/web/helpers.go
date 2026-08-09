@@ -13,6 +13,12 @@ const (
 	maxPageLimit     = 5000
 	configPageLimit  = 25
 	configMaxLimit   = 250
+
+	errorCodeInvalidMessage        = "invalid_message"
+	errorCodeUnknownEvent          = "unknown_event"
+	errorCodeDependencyUnavailable = "dependency_unavailable"
+	errorCodeInternal              = "internal_error"
+	errorCodeOperationFailed       = "operation_failed"
 )
 
 type paginatedResult struct {
@@ -21,7 +27,16 @@ type paginatedResult struct {
 }
 
 func errorResponse(event, message string) webStruct.UserResponse {
-	return webStruct.UserResponse{Error: message, MessageType: event}
+	return codedErrorResponse(event, errorCodeOperationFailed, message, false)
+}
+
+func codedErrorResponse(event, code, message string, retryable bool) webStruct.UserResponse {
+	return webStruct.UserResponse{
+		MessageType: event,
+		Error:       message,
+		ErrorCode:   code,
+		Retryable:   retryable,
+	}
 }
 
 func successResponse(event string) webStruct.UserResponse {

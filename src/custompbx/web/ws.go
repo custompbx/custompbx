@@ -7,8 +7,10 @@ import (
 
 func messageMainHandler(msg *webStruct.MessageData) webStruct.UserResponse {
 	if !daemonCache.DatabaseConnected() {
-		return webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: webStruct.BroadcastConnection}
+		response := codedErrorResponse(msg.Event, errorCodeDependencyUnavailable, "database temporarily unavailable", true)
+		response.Daemon = daemonCache.Snapshot()
+		return response
 	}
 
-	return webStruct.UserResponse{Error: "Wrong event", MessageType: "none"}
+	return codedErrorResponse(msg.Event, errorCodeUnknownEvent, "unknown event", false)
 }
