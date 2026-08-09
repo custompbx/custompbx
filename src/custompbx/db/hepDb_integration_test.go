@@ -153,6 +153,48 @@ func TestTokenExpiryAndDisabledUsersAreEnforced(t *testing.T) {
 	}
 }
 
+func TestTokenDeletionIsScopedToRequester(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_DSN is not configured")
+	}
+	conn, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err = conn.Ping(); err != nil {
+		t.Fatal(err)
+	}
+	db = conn
+	_, err = db.Exec(`DROP TABLE IF EXISTS web_users_tokens; DROP TABLE IF EXISTS web_users; CREATE TABLE web_users (
+		id bigserial PRIMARY KEY, login text
+	); CREATE TABLE web_users_tokens (
+		id bigserial PRIMARY KEY, user_id bigint REFERENCES web_users(id), token_hash varchar NOT NULL
+	); INSERT INTO web_users(id,login) VALUES (1,'one'), (2,'two');
+	INSERT INTO web_users_tokens(id,user_id,token_hash) VALUES (11,1,'one'), (22,2,'two')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if status, userID := DelWebUserTokenById(22, 1, false); status != "" || userID != 0 {
+		t.Fatalf("cross-user delete succeeded: status=%q user=%d", status, userID)
+	}
+	var count int
+	if err = db.QueryRow(`SELECT count(*) FROM web_users_tokens WHERE id=22`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatal("cross-user token was deleted")
+	}
+	if status, userID := DelWebUserTokenById(11, 1, false); status != "deleted" || userID != 1 {
+		t.Fatalf("own token delete failed: status=%q user=%d", status, userID)
+	}
+	if status, userID := DelWebUserTokenById(22, 1, true); status != "deleted" || userID != 2 {
+		t.Fatalf("administrator token delete failed: status=%q user=%d", status, userID)
+	}
+}
+
 func TestLogFilteringAndPagination(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_DSN")
 	if dsn == "" {

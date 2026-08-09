@@ -323,11 +323,18 @@ func DelWebUserToken(userId int64, token string) error {
 	return nil
 }
 
-func DelWebUserTokenById(id int64) (string, int64) {
+func DelWebUserTokenById(id, requesterUserID int64, allowAnyUser bool) (string, int64) {
 	var userId int64
-	err := db.QueryRow("DELETE FROM web_users_tokens WHERE id = $1 returning user_id", id).Scan(&userId)
+	err := db.QueryRow(
+		"DELETE FROM web_users_tokens WHERE id = $1 AND ($2 OR user_id = $3) returning user_id",
+		id,
+		allowAnyUser,
+		requesterUserID,
+	).Scan(&userId)
 	if err != nil {
-		log.Printf("%+v", err)
+		if err != sql.ErrNoRows {
+			log.Printf("%+v", err)
+		}
 		return "", 0
 	}
 	return "deleted", userId

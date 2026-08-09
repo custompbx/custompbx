@@ -92,16 +92,23 @@ func RemoveUserToken(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
 		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
 	}
+	if data.Context == nil || data.Context.User == nil {
+		return webStruct.UserResponse{Error: "no access", MessageType: data.Event}
+	}
 
-	userId, err := webcache.DelWebUserTokenById(data.Id)
+	requester := data.Context.User
+	userId, err := webcache.DelWebUserTokenById(data.Id, requester.Id, requester.GroupId == mainStruct.GetAdminId())
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return webStruct.UserResponse{Error: "token not found", MessageType: data.Event}
 	}
 
 	return webStruct.UserResponse{Id: &userId, AffectedId: &data.Id, MessageType: data.Event}
 }
 
 func UserGetOwnTokens(data *webStruct.MessageData) webStruct.UserResponse {
+	if data.Context == nil || data.Context.User == nil {
+		return webStruct.UserResponse{Error: "no access", MessageType: data.Event}
+	}
 	staff := webcache.GetWebUserTokens(data.Context.User)
 
 	return webStruct.UserResponse{Id: &data.Context.User.Id, TokensList: &staff, MessageType: data.Event}

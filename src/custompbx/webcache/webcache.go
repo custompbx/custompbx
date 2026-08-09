@@ -293,8 +293,8 @@ func DelWebUserToken(user *mainStruct.WebUser, token string) error {
 	return err
 }
 
-func DelWebUserTokenById(id int64) (int64, error) {
-	token, userId := db.DelWebUserTokenById(id)
+func DelWebUserTokenById(id, requesterUserID int64, allowAnyUser bool) (int64, error) {
+	token, userId := db.DelWebUserTokenById(id, requesterUserID, allowAnyUser)
 	if token == "" || userId == 0 {
 		return 0, errors.New("token not found")
 	}

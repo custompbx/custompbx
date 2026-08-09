@@ -74,6 +74,27 @@ func TestCriticalOperationsRemainAdminOnly(t *testing.T) {
 	}
 }
 
+func TestSelfServiceEventsAreAvailableToAuthenticatedUsers(t *testing.T) {
+	events := []string{
+		eventRelogin,
+		eventLogOut,
+		"UserGetOwnTokens",
+		"RemoveUserToken",
+		eventSubscriptionList,
+		eventPersistentSubscription,
+		webStruct.Unsubscribe,
+	}
+	for _, event := range events {
+		policy, ok := coreEvents.Policy(event)
+		if !ok {
+			t.Fatalf("self-service event %q is not registered", event)
+		}
+		if policy != policyAuthenticated {
+			t.Fatalf("self-service event %q policy = %q, want %q", event, policy, policyAuthenticated)
+		}
+	}
+}
+
 func TestHandlerRegistryDispatch(t *testing.T) {
 	r := newHandlerRegistry()
 	h := func(data *webStruct.MessageData) webStruct.UserResponse {
@@ -923,6 +944,12 @@ func userContext() *webStruct.WsContext {
 func managerContext() *webStruct.WsContext {
 	ctx := webStruct.CreateWsContext(nil)
 	ctx.SetUser(&mainStruct.WebUser{Id: 3, Login: "manager", GroupId: mainStruct.GetManagerId()})
+	return ctx
+}
+
+func blockedContext() *webStruct.WsContext {
+	ctx := webStruct.CreateWsContext(nil)
+	ctx.SetUser(&mainStruct.WebUser{Id: 4, Login: "blocked", GroupId: mainStruct.GetBlockedId()})
 	return ctx
 }
 

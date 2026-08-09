@@ -852,12 +852,12 @@ func registerCoreDialplanEvents(r *handlerRegistry, overrides map[string]eventHa
 }
 
 func registerCoreAuthTokenEvents(r *handlerRegistry, overrides map[string]eventHandler) {
-	mustRegister(r, eventRelogin, registeredHandler(eventRelogin, checkRelogin, overrides), adminOnly)
-	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, logoutAndClearSubscriptions, overrides), adminOnly)
+	mustRegister(r, eventRelogin, registeredHandler(eventRelogin, checkRelogin, overrides), onlyAdminManagerAndUserGroup)
+	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, logoutAndClearSubscriptions, overrides), onlyAdminManagerAndUserGroup)
 	mustRegister(r, "AddUserToken", registeredHandler("AddUserToken", createAPIToken, overrides), adminOnly)
 	mustRegister(r, "GetUserTokens", registeredHandler("GetUserTokens", GetUserTokens, overrides), adminOnly)
-	mustRegister(r, "UserGetOwnTokens", registeredHandler("UserGetOwnTokens", UserGetOwnTokens, overrides), adminOnly)
-	mustRegister(r, "RemoveUserToken", registeredHandler("RemoveUserToken", RemoveUserToken, overrides), adminOnly)
+	mustRegister(r, "UserGetOwnTokens", registeredHandler("UserGetOwnTokens", UserGetOwnTokens, overrides), onlyAdminManagerAndUserGroup)
+	mustRegister(r, "RemoveUserToken", registeredHandler("RemoveUserToken", RemoveUserToken, overrides), onlyAdminManagerAndUserGroup)
 }
 
 func registerCoreDebugEvents(r *handlerRegistry, overrides map[string]eventHandler) {
@@ -867,9 +867,9 @@ func registerCoreDebugEvents(r *handlerRegistry, overrides map[string]eventHandl
 }
 
 func registerCoreSubscriptionEvents(r *handlerRegistry) {
-	mustRegisterContext(r, eventSubscriptionList, replaceSubscriptions, adminOnly)
-	mustRegisterContext(r, eventPersistentSubscription, addPersistentSubscriptions, adminOnly)
-	mustRegisterContext(r, webStruct.Unsubscribe, unsubscribe, adminOnly)
+	mustRegisterContext(r, eventSubscriptionList, replaceSubscriptions, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, eventPersistentSubscription, addPersistentSubscriptions, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, webStruct.Unsubscribe, unsubscribe, onlyAdminManagerAndUserGroup)
 }
 
 var coreEvents = buildCoreEvents(nil)
