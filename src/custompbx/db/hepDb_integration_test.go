@@ -119,8 +119,11 @@ func TestTokenExpiryAndDisabledUsersAreEnforced(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = db.Exec(`INSERT INTO web_users(id,login,group_id,webrtc_lib,ws,verto_ws,stun,key,lang,locale,avatar,avatar_format,enabled)
-		VALUES (1,'admin',1,'sipjs','','','','hash',0,'en','','',true), (2,'disabled',1,'sipjs','','','','hash',0,'en','','',false);
-		INSERT INTO web_users_tokens(user_id,token_hash,purpose,expires_at) VALUES
+		VALUES (1,'admin',1,'sipjs','','','','hash',0,'en','','',true), (2,'disabled',1,'sipjs','','','','hash',0,'en','','',false)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO web_users_tokens(user_id,token_hash,purpose,expires_at) VALUES
 		(1,$1,'gui',$3), (1,$2,'gui',$4), (2,$5,'gui',$4)`,
 		HashToken("expired"), HashToken("valid"), time.Now().Add(-time.Hour), time.Now().Add(time.Hour), HashToken("disabled"))
 	if err != nil {
