@@ -148,6 +148,29 @@ func TestHandlerRegistryCorrelatesTerminalResponses(t *testing.T) {
 	}
 }
 
+func TestHandlerRegistryMetrics(t *testing.T) {
+	r := newHandlerRegistry()
+	if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+		return webStruct.UserResponse{MessageType: "none", Error: "failed"}
+	}, adminOnly); err != nil {
+		t.Fatal(err)
+	}
+
+	admin := adminContext()
+	response, handled := r.Dispatch(messageData(admin, "event"), admin)
+	if !handled || response.MessageType != "event" {
+		t.Fatalf("response=%+v handled=%v", response, handled)
+	}
+
+	user := &webStruct.WsContext{User: &mainStruct.WebUser{Id: 2, GroupId: mainStruct.GetUserId()}}
+	_, _ = r.Dispatch(messageData(user, "event"), user)
+
+	metrics := r.Metrics()
+	if metrics.Requests != 2 || metrics.Failures != 1 || metrics.AuthorizationDenied != 1 {
+		t.Fatalf("unexpected metrics: %+v", metrics)
+	}
+}
+
 func TestHandlerRegistryRejectsNilMessage(t *testing.T) {
 	if response, handled := newHandlerRegistry().Dispatch(nil, nil); handled || response.MessageType != "" {
 		t.Fatalf("response = %+v, handled=%v", response, handled)

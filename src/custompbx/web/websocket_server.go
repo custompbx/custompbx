@@ -121,10 +121,12 @@ func HubMetrics(w http.ResponseWriter, r *http.Request) {
 	type runtimeMetrics struct {
 		webStruct.HubMetrics
 		Dependencies daemonCache.Metrics `json:"dependencies"`
+		Operations   RegistryMetrics     `json:"operations"`
 	}
 	if err := json.NewEncoder(w).Encode(runtimeMetrics{
 		HubMetrics:   b.Metrics(),
 		Dependencies: daemonCache.MetricsSnapshot(),
+		Operations:   coreEvents.Metrics(),
 	}); err != nil {
 		log.Printf("component=websocket operation=write_metrics error=%q", err)
 	}

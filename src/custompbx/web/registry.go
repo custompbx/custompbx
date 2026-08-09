@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 type eventHandler func(*webStruct.MessageData) webStruct.UserResponse
@@ -32,8 +34,19 @@ type registeredEvent struct {
 }
 
 type handlerRegistry struct {
-	mx     sync.RWMutex
-	events map[string]registeredEvent
+	mx       sync.RWMutex
+	events   map[string]registeredEvent
+	requests atomic.Uint64
+	failures atomic.Uint64
+	denied   atomic.Uint64
+	latency  atomic.Uint64
+}
+
+type RegistryMetrics struct {
+	Requests            uint64  `json:"requests"`
+	Failures            uint64  `json:"failures"`
+	AuthorizationDenied uint64  `json:"authorization_denied"`
+	TotalHandlerTimeMS  float64 `json:"total_handler_time_ms"`
 }
 
 func newHandlerRegistry() *handlerRegistry {
@@ -101,10 +114,27 @@ func (r *handlerRegistry) Dispatch(data *webStruct.MessageData, wsContext *webSt
 	if !ok {
 		return webStruct.UserResponse{}, false
 	}
+	started := time.Now()
+	r.requests.Add(1)
+	defer func() { r.latency.Add(uint64(time.Since(started))) }()
 	if resp := checkAccessGroup(data, event.groups()); resp != nil {
+		r.denied.Add(1)
 		return *resp, true
 	}
-	return correlateEventResponse(data.Event, event.handler(data, wsContext)), true
+	response := correlateEventResponse(data.Event, event.handler(data, wsContext))
+	if response.Error != "" {
+		r.failures.Add(1)
+	}
+	return response, true
+}
+
+func (r *handlerRegistry) Metrics() RegistryMetrics {
+	return RegistryMetrics{
+		Requests:            r.requests.Load(),
+		Failures:            r.failures.Load(),
+		AuthorizationDenied: r.denied.Load(),
+		TotalHandlerTimeMS:  float64(r.latency.Load()) / float64(time.Millisecond),
+	}
 }
 
 // correlateEventResponse makes every registered operation terminal and
