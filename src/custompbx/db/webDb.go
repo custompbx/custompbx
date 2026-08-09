@@ -336,9 +336,13 @@ func DelWebUserTokenById(id int64) (string, int64) {
 func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
 	user, err := db.Query(
 		`WITH valid_token AS (
-			UPDATE web_users_tokens SET last_used=now()
-			WHERE token_hash=$1 AND (expires_at IS NULL OR expires_at > now())
-			RETURNING user_id
+			UPDATE web_users_tokens wt SET last_used=now()
+			FROM web_users wu
+			WHERE wt.token_hash=$1
+				AND (wt.expires_at IS NULL OR wt.expires_at > now())
+				AND wu.id = wt.user_id
+				AND wu.enabled = TRUE
+			RETURNING wt.user_id
 		) SELECT
 					wu.id as id,
 					wu.login as login,

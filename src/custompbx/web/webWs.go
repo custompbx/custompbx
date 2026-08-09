@@ -43,7 +43,7 @@ func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 		return webStruct.UserResponse{Error: "Unknown user", MessageType: data.Event}
 	}
 
-	if user.Login == "" || !CheckPassword(data.Password, []byte(user.Key)) {
+	if user.Login == "" || !user.Enabled || !CheckPassword(data.Password, []byte(user.Key)) {
 		return webStruct.UserResponse{Error: "Wrong Login", MessageType: data.Event}
 	}
 	token := tokenGenerator()
@@ -127,14 +127,14 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 		noToken := true
 		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
 	}
-	if data.Context.User == nil {
-		data.Context.SetUser(user)
-	}
-	if user.Id != data.Context.User.Id {
+	if data.Context.User != nil && user.Id != data.Context.User.Id {
 		log.Println("EVENT: ", data.Event, "USER: ", user.Login, " ACCESS DENIED! User changed in a single ws connection without logout")
 		noToken := true
 		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
 	}
+	// Refresh the connection identity on every message so role, locale, and
+	// enabled-state changes take effect without reconnecting.
+	data.Context.SetUser(user)
 	return user, webStruct.UserResponse{}
 }
 

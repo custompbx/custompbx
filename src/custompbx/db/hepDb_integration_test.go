@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"testing"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -90,6 +91,65 @@ func TestLegacyTokensAreHashedAndRemainValid(t *testing.T) {
 	}
 	if raw != nil || hash != HashToken("legacy-secret") {
 		t.Fatal("legacy token was not safely migrated")
+	}
+}
+
+func TestTokenExpiryAndDisabledUsersAreEnforced(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_DSN is not configured")
+	}
+	conn, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err = conn.Ping(); err != nil {
+		t.Fatal(err)
+	}
+	db = conn
+	_, err = db.Exec(`DROP TABLE IF EXISTS web_users_tokens; DROP TABLE IF EXISTS web_users; CREATE TABLE web_users (
+		id bigserial PRIMARY KEY, login text, group_id int, sip_id bigint, webrtc_lib text, ws text,
+		verto_ws text, stun text, key text, lang int, locale varchar(16) default 'en', avatar text, avatar_format text, enabled boolean
+	); CREATE TABLE web_users_tokens (
+		id bigserial PRIMARY KEY, user_id bigint REFERENCES web_users(id), token_hash varchar NOT NULL,
+		created timestamp DEFAULT now(), purpose varchar DEFAULT 'gui', expires_at timestamp, last_used timestamp
+	)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO web_users(id,login,group_id,webrtc_lib,ws,verto_ws,stun,key,lang,locale,avatar,avatar_format,enabled)
+		VALUES (1,'admin',1,'sipjs','','','','hash',0,'en','','',true), (2,'disabled',1,'sipjs','','','','hash',0,'en','','',false);
+		INSERT INTO web_users_tokens(user_id,token_hash,purpose,expires_at) VALUES
+		(1,$1,'gui',$3), (1,$2,'gui',$4), (2,$5,'gui',$4)`,
+		HashToken("expired"), HashToken("valid"), time.Now().Add(-time.Hour), time.Now().Add(time.Hour), HashToken("disabled"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, token := range []string{"expired", "disabled"} {
+		user, lookupErr := GetWebUserByToken(token)
+		if lookupErr != nil {
+			t.Fatal(lookupErr)
+		}
+		if user != nil && user.Id != 0 {
+			t.Fatalf("token %q authenticated user %+v", token, user)
+		}
+	}
+
+	user, err := GetWebUserByToken("valid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user == nil || user.Id != 1 {
+		t.Fatalf("valid token did not authenticate: %+v", user)
+	}
+	var lastUsed sql.NullTime
+	if err = db.QueryRow(`SELECT last_used FROM web_users_tokens WHERE token_hash=$1`, HashToken("valid")).Scan(&lastUsed); err != nil {
+		t.Fatal(err)
+	}
+	if !lastUsed.Valid {
+		t.Fatal("valid token last_used was not updated")
 	}
 }
 
