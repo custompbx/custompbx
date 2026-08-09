@@ -455,37 +455,45 @@ func FirstConnectData() {
 
 func ESLConnectKeeper(eventChannel chan interface{}, logsChannel chan mainStruct.LogType) {
 	log.Println("Connection to ESL")
-	tenSecondsTick := time.NewTicker(10 * time.Second)
+	connectionTick := time.NewTicker(time.Second)
 	reconcileTick := time.NewTicker(30 * time.Second)
-	defer tenSecondsTick.Stop()
+	defer connectionTick.Stop()
 	defer reconcileTick.Stop()
 	Connect(eventChannel, logsChannel)
-	go StartListenFSEvents()
-	requestFreeSwitchClockSync()
-	CollectAndSetESLDataESLData(eventChannel)
+	connected := initializeESLConnection(eventChannel)
+	failures := 0
+	nextAttempt := time.Now().Add(eslReconnectDelay(failures))
 
 	for {
 		select {
-		case <-tenSecondsTick.C:
+		case now := <-connectionTick.C:
 			if esl != nil && esl.Connected() {
 				daemonCache.SetESL(true, nil)
+				connected = true
+				failures = 0
+				continue
+			}
+			if connected {
+				daemonCache.SetESL(false, errors.New("ESL connection unavailable"))
+				eventChannel <- daemonCache.Snapshot()
+				connected = false
+				failures = 0
+				nextAttempt = now
+			}
+			if now.Before(nextAttempt) {
 				continue
 			}
 			log.Println("Reconnecting to ESL...")
 			daemonCache.SetESL(false, errors.New("ESL connection unavailable"))
 			daemonCache.RecordESLReconnect()
 			Connect(eventChannel, logsChannel)
-			if esl == nil || !esl.Connected() {
+			connected = initializeESLConnection(eventChannel)
+			if connected {
+				failures = 0
 				continue
 			}
-			switchName, _ := SendBgapiCmd(CommandSwitchname)
-			if switchName == "" || switchName != cache.GetCurrentInstanceName() {
-				log.Println("FS actual switchname is different from config file!!!")
-				continue
-			}
-			go StartListenFSEvents()
-			requestFreeSwitchClockSync()
-			CollectAndSetESLDataESLData(eventChannel)
+			failures++
+			nextAttempt = now.Add(eslReconnectDelay(failures))
 		case <-reconcileTick.C:
 			if esl != nil && esl.Connected() {
 				GetChannels(eventChannel)
@@ -496,6 +504,43 @@ func ESLConnectKeeper(eventChannel chan interface{}, logsChannel chan mainStruct
 			reloadDemoCDRModule()
 		}
 	}
+}
+
+const (
+	eslReconnectMinimum = time.Second
+	eslReconnectMaximum = 30 * time.Second
+)
+
+func eslReconnectDelay(failures int) time.Duration {
+	if failures < 0 {
+		failures = 0
+	}
+	delay := eslReconnectMinimum
+	for i := 0; i < failures && delay < eslReconnectMaximum; i++ {
+		delay *= 2
+		if delay >= eslReconnectMaximum {
+			return eslReconnectMaximum
+		}
+	}
+	return delay
+}
+
+func initializeESLConnection(eventChannel chan interface{}) bool {
+	if esl == nil || !esl.Connected() {
+		return false
+	}
+	switchName, _ := SendBgapiCmd(CommandSwitchname)
+	if switchName == "" || switchName != cache.GetCurrentInstanceName() {
+		log.Println("FS actual switchname is different from config file!!!")
+		_ = esl.Disconnect()
+		daemonCache.SetESL(false, errors.New("FreeSWITCH identity mismatch"))
+		eventChannel <- daemonCache.Snapshot()
+		return false
+	}
+	go StartListenFSEvents()
+	requestFreeSwitchClockSync()
+	CollectAndSetESLDataESLData(eventChannel)
+	return true
 }
 
 func Connect(eventChannel chan interface{}, logsChannel chan mainStruct.LogType) {
