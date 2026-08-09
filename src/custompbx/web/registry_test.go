@@ -21,6 +21,59 @@ func TestHandlerRegistryRejectsDuplicates(t *testing.T) {
 	}
 }
 
+func TestHandlerRegistryClassifiesAuthorizationPolicies(t *testing.T) {
+	tests := []struct {
+		name   string
+		groups accessGroups
+		want   authorizationPolicy
+	}{
+		{name: "admin", groups: adminOnly, want: policyAdminOnly},
+		{name: "admin and manager", groups: adminOrManager, want: policyAdminManager},
+		{name: "authenticated", groups: onlyAdminManagerAndUserGroup, want: policyAuthenticated},
+		{name: "custom", groups: func() []int { return []int{mainStruct.GetUserId()} }, want: policyCustom},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newHandlerRegistry()
+			if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+				return webStruct.UserResponse{}
+			}, tt.groups); err != nil {
+				t.Fatal(err)
+			}
+			got, ok := r.Policy("event")
+			if !ok || got != tt.want {
+				t.Fatalf("policy = %q, ok=%v, want %q", got, ok, tt.want)
+			}
+		})
+	}
+}
+
+func TestCriticalOperationsRemainAdminOnly(t *testing.T) {
+	events := []string{
+		eventSendFSCLICommand,
+		eventGetSettings,
+		eventSetSettings,
+		eventGetCDR,
+		eventGetHEP,
+		eventGetLogs,
+		eventDirDomainsGet,
+		eventACLListsGet,
+		eventCallcenterQueuesGet,
+		webStruct.GetSofiaProfiles,
+		eventDialplanGetContexts,
+	}
+	for _, event := range events {
+		policy, ok := coreEvents.Policy(event)
+		if !ok {
+			t.Fatalf("critical event %q is not registered", event)
+		}
+		if policy != policyAdminOnly {
+			t.Fatalf("critical event %q policy = %q, want %q", event, policy, policyAdminOnly)
+		}
+	}
+}
+
 func TestHandlerRegistryDispatch(t *testing.T) {
 	r := newHandlerRegistry()
 	h := func(data *webStruct.MessageData) webStruct.UserResponse {

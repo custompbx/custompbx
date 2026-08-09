@@ -15,9 +15,20 @@ import (
 type eventHandler func(*webStruct.MessageData) webStruct.UserResponse
 type contextEventHandler func(*webStruct.MessageData, *webStruct.WsContext) webStruct.UserResponse
 type accessGroups func() []int
+
+type authorizationPolicy string
+
+const (
+	policyAdminOnly     authorizationPolicy = "admin_only"
+	policyAdminManager  authorizationPolicy = "admin_manager"
+	policyAuthenticated authorizationPolicy = "authenticated"
+	policyCustom        authorizationPolicy = "custom"
+)
+
 type registeredEvent struct {
 	handler contextEventHandler
 	groups  accessGroups
+	policy  authorizationPolicy
 }
 
 type handlerRegistry struct {
@@ -47,8 +58,37 @@ func (r *handlerRegistry) RegisterWithContext(name string, handler contextEventH
 	if _, exists := r.events[name]; exists {
 		return fmt.Errorf("event %q already registered", name)
 	}
-	r.events[name] = registeredEvent{handler: handler, groups: groups}
+	r.events[name] = registeredEvent{handler: handler, groups: groups, policy: classifyAuthorizationPolicy(groups())}
 	return nil
+}
+
+func classifyAuthorizationPolicy(groups []int) authorizationPolicy {
+	wanted := make(map[int]struct{}, len(groups))
+	for _, group := range groups {
+		wanted[group] = struct{}{}
+	}
+	hasExactGroups := func(expected ...int) bool {
+		if len(wanted) != len(expected) {
+			return false
+		}
+		for _, group := range expected {
+			if _, ok := wanted[group]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+
+	switch {
+	case hasExactGroups(mainStruct.GetAdminId()):
+		return policyAdminOnly
+	case hasExactGroups(mainStruct.GetAdminId(), mainStruct.GetManagerId()):
+		return policyAdminManager
+	case hasExactGroups(mainStruct.GetAdminId(), mainStruct.GetManagerId(), mainStruct.GetUserId()):
+		return policyAuthenticated
+	default:
+		return policyCustom
+	}
 }
 
 func (r *handlerRegistry) Dispatch(data *webStruct.MessageData, wsContext *webStruct.WsContext) (webStruct.UserResponse, bool) {
@@ -83,6 +123,16 @@ func (r *handlerRegistry) Has(name string) bool {
 	defer r.mx.RUnlock()
 	_, ok := r.events[name]
 	return ok
+}
+
+func (r *handlerRegistry) Policy(name string) (authorizationPolicy, bool) {
+	r.mx.RLock()
+	defer r.mx.RUnlock()
+	event, ok := r.events[name]
+	if !ok {
+		return "", false
+	}
+	return event.policy, true
 }
 
 func (r *handlerRegistry) EventNames() []string {
