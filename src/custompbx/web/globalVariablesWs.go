@@ -8,6 +8,15 @@ import (
 	"log"
 )
 
+func sendGlobalVariableCommand(command string) {
+	_, err := fsesl.SendBgapiCmd(command)
+	if err != nil {
+		log.Printf("component=freeswitch operation=set_global_variable result=failed")
+		return
+	}
+	log.Printf("component=freeswitch operation=set_global_variable result=sent")
+}
+
 func GetGlobalVariables(data *webStruct.MessageData) webStruct.UserResponse {
 	items := pbxcache.GetGlobalVariableList()
 
@@ -30,9 +39,9 @@ func UpdateGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 	if variable.Type == "set" {
 		if variable.Name != data.Variable.Name {
-			log.Println(fsesl.SendBgapiCmd("global_setvar " + variable.Name + "="))
+			sendGlobalVariableCommand("global_setvar " + variable.Name + "=")
 		}
-		log.Println(fsesl.SendBgapiCmd("global_setvar " + data.Variable.Name + "=" + data.Variable.Value))
+		sendGlobalVariableCommand("global_setvar " + data.Variable.Name + "=" + data.Variable.Value)
 	}
 
 	res, err := pbxcache.UpdateGlobalVariable(variable, data.Variable.Name, data.Variable.Value, data.Variable.Type)
@@ -64,9 +73,9 @@ func SwitchGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	if variable.Type == "set" {
 		if data.Variable.Enabled {
-			log.Println(fsesl.SendBgapiCmd("global_setvar " + variable.Name + "=" + variable.Value))
+			sendGlobalVariableCommand("global_setvar " + variable.Name + "=" + variable.Value)
 		} else {
-			log.Println(fsesl.SendBgapiCmd("global_setvar " + variable.Name + "="))
+			sendGlobalVariableCommand("global_setvar " + variable.Name + "=")
 		}
 	}
 
@@ -97,7 +106,7 @@ func AddGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
 	}
 	if variable.Type == "set" {
-		log.Println(fsesl.SendBgapiCmd("global_setvar " + data.Variable.Name + "=" + data.Variable.Value))
+		sendGlobalVariableCommand("global_setvar " + data.Variable.Name + "=" + data.Variable.Value)
 	}
 	item := map[int64]*mainStruct.GlobalVariable{variable.Id: variable}
 	SaveGlobalVarsToFile(false)
@@ -124,7 +133,7 @@ func DelGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	SaveGlobalVarsToFile(false)
 	if variable.Type == "set" {
-		log.Println(fsesl.SendBgapiCmd("global_setvar " + variable.Name + "="))
+		sendGlobalVariableCommand("global_setvar " + variable.Name + "=")
 	}
 	return webStruct.UserResponse{MessageType: data.Event, Id: &res}
 }

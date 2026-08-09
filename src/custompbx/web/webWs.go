@@ -40,7 +40,7 @@ type templateObj struct {
 func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 	user := webcache.GetWebUser(data.Login)
 	if user == nil {
-		return webStruct.UserResponse{Error: "Unknown user", MessageType: data.Event}
+		return webStruct.UserResponse{Error: "Wrong Login", MessageType: data.Event}
 	}
 
 	if user.Login == "" || !user.Enabled || !CheckPassword(data.Password, []byte(user.Key)) {
@@ -54,6 +54,20 @@ func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 
 	data.Context.SetUser(user)
 	return webStruct.UserResponse{User: user, Token: token, MessageType: data.Event}
+}
+
+func logAuthorizationEvent(data *webStruct.MessageData, result, reason string, groupID int) {
+	var connectionID uint64
+	var userID int64
+	if data != nil && data.Context != nil {
+		connectionID = data.Context.ID
+		userID = data.Context.UserID()
+	}
+	operation := ""
+	if data != nil {
+		operation = data.Event
+	}
+	log.Printf("component=authorization connection_id=%d user_id=%d operation=%q result=%q reason=%q group_id=%d", connectionID, userID, operation, result, reason, groupID)
 }
 
 func createAPIToken(data *webStruct.MessageData) webStruct.UserResponse {
@@ -127,7 +141,7 @@ func loginOut(data *webStruct.MessageData) webStruct.UserResponse {
 func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
 	user, err := webcache.GetWebUserByToken(data.Token)
 	if err != nil || user == nil || user.Login == "" {
-		log.Println("EVENT: ", data.Event, "NO USER BY TOKEN")
+		logAuthorizationEvent(data, "denied", "invalid_session", 0)
 		if data.Context != nil {
 			data.Context.Subscriptions.Clear()
 		}
@@ -135,7 +149,7 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
 	}
 	if data.Context.User != nil && user.Id != data.Context.User.Id {
-		log.Println("EVENT: ", data.Event, "USER: ", user.Login, " ACCESS DENIED! User changed in a single ws connection without logout")
+		logAuthorizationEvent(data, "denied", "connection_identity_changed", user.GroupId)
 		noToken := true
 		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
 	}
@@ -147,15 +161,14 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 
 func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.UserResponse {
 	if data.Context.User == nil {
-		log.Println("EVENT: ", data.Event, "no user!")
+		logAuthorizationEvent(data, "denied", "missing_user", 0)
 		resp := noAccessResponse()
 		return &resp
 	}
 	user := data.Context.User
 	group := mainStruct.GetWebUserGroup(user.GroupId)
 	if !group.ValidateGroupAccess(groupList) {
-		log.Println("GROUP: ", user.GroupId, group, user.GroupId)
-		log.Println("EVENT: ", data.Event, "USER: ", user.Login, " ACCESS DENIED!")
+		logAuthorizationEvent(data, "denied", "insufficient_group", user.GroupId)
 		resp := noAccessResponse()
 		return &resp
 	}
@@ -165,10 +178,9 @@ func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.U
 
 func subscribeUser(data *webStruct.MessageData) *webStruct.UserResponse {
 	if data.Context.User == nil {
-		log.Println("EVENT: ", data.Event, "no user!")
+		logAuthorizationEvent(data, "denied", "missing_user", 0)
 		return &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "no_access"}
 	}
-	log.Println("EVENT: ", data.Event, "USER: ", data.Context.User.Login)
 	if data.KeepSubscription != nil && *data.KeepSubscription {
 		data.Context.Subscriptions.Set(data.Event)
 	}

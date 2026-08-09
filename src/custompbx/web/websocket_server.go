@@ -164,18 +164,16 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}
-	log.Println("EVENT: ", msg.Event)
+	log.Printf("component=websocket connection_id=%d user_id=%d operation=%q result=received", wsContext.ID, wsContext.UserID(), msg.Event)
 
 	// find user by token
 	user, response := messageUserLookup(msg.Data)
 	if user == nil {
-		log.Println("EVENT: ", msg.Event, "NO USER")
 		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
 	subsResp := subscribeUser(msg.Data)
 	if subsResp != nil {
-		log.Println("EVENT: ", msg.Event, "NO SUBS")
 		sendWSResponse(wsContext, subsResp, requestID)
 		return
 	}
