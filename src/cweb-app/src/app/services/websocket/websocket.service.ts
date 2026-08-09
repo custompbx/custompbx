@@ -2,7 +2,7 @@ import {Inject, Injectable, OnDestroy} from '@angular/core';
 import {EMPTY, Observable, ReplaySubject, Subject, Subscription, timer} from 'rxjs';
 import {distinctUntilChanged, filter, map, shareReplay} from 'rxjs/operators';
 import {WebSocketSubject, WebSocketSubjectConfig} from 'rxjs/webSocket';
-import {IWebsocketService, IWsMessage, IWsRequestData, WebSocketConfig} from './websocket.interfaces';
+import {IWebsocketService, IWsMessage, IWsRequestData, IWsRequestEnvelope, WebSocketConfig} from './websocket.interfaces';
 import {config} from './websocket.config';
 
 @Injectable({
@@ -116,7 +116,7 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
 
   public send(event: string, data: IWsRequestData = {}): boolean {
     if (event && this.isConnected) {
-      this.websocket$.next({event, data} as any);
+      this.websocket$.next({event, data} as IWsRequestEnvelope as any);
       return true;
     } else {
       return false;

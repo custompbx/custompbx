@@ -1,5 +1,22 @@
 {
-  "version": 2,
+  "version": 3,
+  "protocol": {
+    "request": {
+      "eventField": "event",
+      "dataField": "data",
+      "correlationField": "request_id",
+      "subscriptionField": "keep_subscription"
+    },
+    "response": {
+      "eventField": "MessageType",
+      "correlationField": "request_id",
+      "errorField": "error"
+    },
+    "compatibility": {
+      "correlationOptionalForLegacyClients": true,
+      "unknownFieldsAllowed": true
+    }
+  },
   "contracts": [
     {
       "name": "login",

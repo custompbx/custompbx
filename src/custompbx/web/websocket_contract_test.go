@@ -13,10 +13,29 @@ var websocketContractJSON []byte
 
 type websocketContractFixture struct {
 	Version                  int                         `json:"version"`
+	Protocol                 websocketProtocolContract   `json:"protocol"`
 	Contracts                []websocketContract         `json:"contracts"`
 	Mutations                []websocketMutationContract `json:"mutations"`
 	IncrementalDirectoryUser json.RawMessage             `json:"incrementalDirectoryUser"`
 	CorrelatedError          json.RawMessage             `json:"correlatedError"`
+}
+
+type websocketProtocolContract struct {
+	Request struct {
+		EventField        string `json:"eventField"`
+		DataField         string `json:"dataField"`
+		CorrelationField  string `json:"correlationField"`
+		SubscriptionField string `json:"subscriptionField"`
+	} `json:"request"`
+	Response struct {
+		EventField       string `json:"eventField"`
+		CorrelationField string `json:"correlationField"`
+		ErrorField       string `json:"errorField"`
+	} `json:"response"`
+	Compatibility struct {
+		CorrelationOptionalForLegacyClients bool `json:"correlationOptionalForLegacyClients"`
+		UnknownFieldsAllowed                bool `json:"unknownFieldsAllowed"`
+	} `json:"compatibility"`
 }
 
 type websocketMutationContract struct {
@@ -38,10 +57,59 @@ func loadWebsocketContracts(t *testing.T) websocketContractFixture {
 	if err := json.Unmarshal(websocketContractJSON, &fixture); err != nil {
 		t.Fatalf("decode websocket contracts: %v", err)
 	}
-	if fixture.Version != 2 {
-		t.Fatalf("contract version = %d, want 2", fixture.Version)
+	if fixture.Version != 3 {
+		t.Fatalf("contract version = %d, want 3", fixture.Version)
 	}
 	return fixture
+}
+
+func TestWebsocketEnvelopeContractMatchesWireTypes(t *testing.T) {
+	fixture := loadWebsocketContracts(t)
+	p := fixture.Protocol
+	if p.Request.EventField != "event" || p.Request.DataField != "data" ||
+		p.Request.CorrelationField != "request_id" || p.Request.SubscriptionField != "keep_subscription" {
+		t.Fatalf("unexpected request envelope contract: %+v", p.Request)
+	}
+	if p.Response.EventField != "MessageType" || p.Response.CorrelationField != "request_id" || p.Response.ErrorField != "error" {
+		t.Fatalf("unexpected response envelope contract: %+v", p.Response)
+	}
+	if !p.Compatibility.CorrelationOptionalForLegacyClients || !p.Compatibility.UnknownFieldsAllowed {
+		t.Fatalf("backward compatibility flags must remain enabled: %+v", p.Compatibility)
+	}
+
+	requestID := "contract-request-id"
+	keepSubscription := true
+	requestJSON, err := json.Marshal(webStruct.Message{
+		Event: "contract-event",
+		Data:  &webStruct.MessageData{RequestID: requestID, KeepSubscription: &keepSubscription},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request map[string]interface{}
+	if err := json.Unmarshal(requestJSON, &request); err != nil {
+		t.Fatal(err)
+	}
+	data, ok := request[p.Request.DataField].(map[string]interface{})
+	if !ok || data[p.Request.CorrelationField] != requestID || data[p.Request.SubscriptionField] != true {
+		t.Fatalf("request envelope does not match contract: %s", requestJSON)
+	}
+
+	responseJSON, err := json.Marshal(webStruct.UserResponse{
+		MessageType: "contract-event",
+		RequestID:   requestID,
+		Error:       "contract-error",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]interface{}
+	if err := json.Unmarshal(responseJSON, &response); err != nil {
+		t.Fatal(err)
+	}
+	if response[p.Response.EventField] != "contract-event" || response[p.Response.CorrelationField] != requestID || response[p.Response.ErrorField] != "contract-error" {
+		t.Fatalf("response envelope does not match contract: %s", responseJSON)
+	}
 }
 
 func TestWebsocketMutationContracts(t *testing.T) {
