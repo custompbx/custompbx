@@ -47,6 +47,7 @@ func (m *Message) Validate() error {
 }
 
 type MessageData struct {
+	RequestID        string                                    `json:"request_id,omitempty"`
 	Login            string                                    `json:"login"`
 	Payload          cfg.GeneralCfg                            `json:"payload,omitempty"`
 	Password         string                                    `json:"password"`
@@ -169,6 +170,7 @@ type Param struct {
 
 type UserResponse struct {
 	MessageType          string                              `json:"MessageType"`
+	RequestID            string                              `json:"request_id,omitempty"`
 	Token                string                              `json:"token,omitempty"`
 	TokensList           *[]mainStruct.WebUserToken          `json:"tokens_list,omitempty"`
 	Uuid                 *string                             `json:"uuid,omitempty"`

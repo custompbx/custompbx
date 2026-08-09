@@ -14,6 +14,14 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func TestCorrelateRequestResponse(t *testing.T) {
+	response := &webStruct.UserResponse{MessageType: "event"}
+	correlateRequestResponse(response, "request-42")
+	if response.RequestID != "request-42" {
+		t.Fatalf("request id = %q, want request-42", response.RequestID)
+	}
+}
+
 func TestMessageHandlerRejectsInvalidMessage(t *testing.T) {
 	context, client := testMessageHandlerContext(t)
 	go context.SendWaiter()

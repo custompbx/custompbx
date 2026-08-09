@@ -1,8 +1,8 @@
 import {Inject, Injectable, OnDestroy} from '@angular/core';
-import {EMPTY, Observable, ReplaySubject, Subject, Subscription, interval} from 'rxjs';
-import {distinctUntilChanged, filter, map, shareReplay, takeWhile} from 'rxjs/operators';
+import {EMPTY, Observable, ReplaySubject, Subject, Subscription, timer} from 'rxjs';
+import {distinctUntilChanged, filter, map, shareReplay} from 'rxjs/operators';
 import {WebSocketSubject, WebSocketSubjectConfig} from 'rxjs/webSocket';
-import {IWebsocketService, IWsMessage, WebSocketConfig} from './websocket.interfaces';
+import {IWebsocketService, IWsMessage, IWsRequestData, WebSocketConfig} from './websocket.interfaces';
 import {config} from './websocket.config';
 
 @Injectable({
@@ -16,16 +16,23 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
   private socketSub = new Subscription();
   private reconnectSub = new Subscription();
 
-  private reconnection$: Observable<number>;
   private websocket$: WebSocketSubject<IWsMessage<any>>;
   private wsMessages$: Subject<IWsMessage<any>>;
   private readonly connectionStatus = new ReplaySubject<boolean>(1);
+  private readonly connectionGeneration = new ReplaySubject<number>(1);
   private reconnectInterval: number;
   private reconnectAttempts: number;
   private isConnected = false;
   private destroyed = false;
+  private reconnectAttempt = 0;
+  private generationValue = 0;
+  private reconnectScheduled = false;
 
   public readonly status = this.connectionStatus.asObservable().pipe(
+    distinctUntilChanged(),
+    shareReplay({bufferSize: 1, refCount: true})
+  );
+  public readonly generation = this.connectionGeneration.asObservable().pipe(
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: true})
   );
@@ -45,6 +52,10 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
       },
       openObserver: {
         next: (event: Event) => {
+          this.reconnectScheduled = false;
+          this.reconnectAttempt = 0;
+          this.generationValue += 1;
+          this.connectionGeneration.next(this.generationValue);
           this.emitConnectionStatus(true);
         }
       }
@@ -80,22 +91,15 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
   * reconnect if not connecting or errors
   * */
   private reconnect(): void {
-    if (this.destroyed || this.reconnection$) return;
-
-    this.reconnection$ = interval(this.reconnectInterval)
-      .pipe(takeWhile((v, index) => index < this.reconnectAttempts && !this.websocket$));
-
+    if (this.destroyed || this.reconnectScheduled) return;
+    const cappedAttempt = Math.min(this.reconnectAttempt, Math.max(1, this.reconnectAttempts) - 1);
+    const delay = Math.min(this.reconnectInterval * Math.pow(2, cappedAttempt), 30000);
+    this.reconnectAttempt += 1;
+    this.reconnectScheduled = true;
     this.reconnectSub.unsubscribe();
-    this.reconnectSub = this.reconnection$.subscribe({
-      next: () => this.connect(),
-      complete: () => {
-        this.reconnection$ = null;
-
-        if (!this.websocket$ && !this.destroyed) {
-          this.wsMessages$.complete();
-          this.connectionStatus.complete();
-        }
-      }
+    this.reconnectSub = timer(delay).subscribe(() => {
+      this.reconnectScheduled = false;
+      this.connect();
     });
   }
 
@@ -110,11 +114,12 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
     );
   }
 
-  public send(event: string, data: any = {}): void {
+  public send(event: string, data: IWsRequestData = {}): boolean {
     if (event && this.isConnected) {
       this.websocket$.next({event, data} as any);
+      return true;
     } else {
-      console.error('Send error!');
+      return false;
     }
   }
 
@@ -122,12 +127,14 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
     if (this.destroyed) return;
     this.destroyed = true;
     this.isConnected = false;
+    this.reconnectScheduled = false;
     this.reconnectSub.unsubscribe();
     this.socketSub.unsubscribe();
     this.websocketSub.unsubscribe();
     this.websocket$?.complete();
     this.wsMessages$.complete();
     this.connectionStatus.complete();
+    this.connectionGeneration.complete();
   }
 
   private emitConnectionStatus(isConnected: boolean): void {

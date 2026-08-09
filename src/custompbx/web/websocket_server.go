@@ -139,11 +139,12 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 	}()
 	if err := msg.Validate(); err != nil {
 		wsContext.RecordHandlerFailure()
-		sendWSResponse(wsContext, &webStruct.UserResponse{Error: "invalid message", MessageType: "none"})
+		sendWSResponse(wsContext, &webStruct.UserResponse{Error: "invalid message", MessageType: "none"}, "")
 		return
 	}
+	requestID := msg.Data.RequestID
 	if !daemonCache.State.DatabaseConnection {
-		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: webStruct.BroadcastConnection})
+		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: webStruct.BroadcastConnection}, requestID)
 		return
 	}
 
@@ -154,13 +155,13 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 	// first check if it login request
 	if msg.Event == eventLogin {
 		resp := checkLogin(msg.Data)
-		sendWSResponse(wsContext, &resp)
+		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}
 	// allow without token
 	if msg.Event == "get_status" {
 		resp := webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection"}
-		sendWSResponse(wsContext, &resp)
+		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}
 	log.Println("EVENT: ", msg.Event)
@@ -169,18 +170,18 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 	user, response := messageUserLookup(msg.Data)
 	if user == nil {
 		log.Println("EVENT: ", msg.Event, "NO USER")
-		sendWSResponse(wsContext, &response)
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
 	subsResp := subscribeUser(msg.Data)
 	if subsResp != nil {
 		log.Println("EVENT: ", msg.Event, "NO SUBS")
-		sendWSResponse(wsContext, subsResp)
+		sendWSResponse(wsContext, subsResp, requestID)
 		return
 	}
 
 	resp := dispatchMessage(msg.Data, wsContext)
-	sendWSResponse(wsContext, &resp)
+	sendWSResponse(wsContext, &resp, requestID)
 }
 
 func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
@@ -190,8 +191,18 @@ func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext
 	return messageMainHandler(data)
 }
 
-func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse) {
+func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse, requestID string) {
+	if resp == nil {
+		return
+	}
+	correlateRequestResponse(resp, requestID)
 	if !wsContext.Enqueue(resp) {
 		_ = wsContext.CloseWithReason("outbound queue full")
+	}
+}
+
+func correlateRequestResponse(resp *webStruct.UserResponse, requestID string) {
+	if resp != nil {
+		resp.RequestID = requestID
 	}
 }
