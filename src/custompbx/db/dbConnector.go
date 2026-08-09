@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
@@ -116,4 +117,13 @@ func UpdateFSInstanceDescription(id int64, description string) error {
 
 func GetDB() *sql.DB {
 	return db
+}
+
+// Ping verifies the live database connection without exposing the configured
+// connection string to callers or logs.
+func Ping(ctx context.Context) error {
+	if db == nil {
+		return fmt.Errorf("database is not initialized")
+	}
+	return db.PingContext(ctx)
 }

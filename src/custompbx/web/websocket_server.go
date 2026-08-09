@@ -118,7 +118,14 @@ func HubMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(b.Metrics()); err != nil {
+	type runtimeMetrics struct {
+		webStruct.HubMetrics
+		Dependencies daemonCache.Metrics `json:"dependencies"`
+	}
+	if err := json.NewEncoder(w).Encode(runtimeMetrics{
+		HubMetrics:   b.Metrics(),
+		Dependencies: daemonCache.MetricsSnapshot(),
+	}); err != nil {
 		log.Printf("component=websocket operation=write_metrics error=%q", err)
 	}
 }
