@@ -46,6 +46,29 @@ describe('createEffectForActions', () => {
 
     expect(failures.length).toBe(2);
     expect(failures.every(action => action.type === 'StoreGotAclError')).toBeTrue();
+    expect(failures.every(action => action.operationFailed === true)).toBeTrue();
+    expect(failures.map(action => action.operationError)).toEqual(['rejected', 'offline']);
+  });
+
+  it('does not cancel an earlier mutation when another request starts', () => {
+    const source = new Subject<any>();
+    const firstResponse = new Subject<any>();
+    const secondResponse = new Subject<any>();
+    const responses = [firstResponse, secondResponse];
+    const ws = {universalSender: () => responses.shift()!} as any;
+    const results: any[] = [];
+
+    createEffectForActions(new Actions(source), ws, request, completed, failed)
+      .subscribe(action => results.push(action));
+    source.next(request({name: 'one'}));
+    source.next(request({name: 'two'}));
+    firstResponse.next({id: 1});
+    firstResponse.complete();
+    secondResponse.next({id: 2});
+    secondResponse.complete();
+
+    expect(results.length).toBe(2);
+    expect(results.every(action => action.type === 'StoreAclList')).toBeTrue();
   });
 
   it('can explicitly suppress operation feedback for quiet operations', () => {

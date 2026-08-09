@@ -26,6 +26,8 @@ export interface OperationFeedbackMetadata {
 
 export interface OperationFeedbackAction extends Action {
   operationFeedback?: OperationFeedbackMetadata | false;
+  operationFailed?: boolean;
+  operationError?: string;
 }
 
 const operationAliases: Readonly<Record<string, OperationKind>> = {

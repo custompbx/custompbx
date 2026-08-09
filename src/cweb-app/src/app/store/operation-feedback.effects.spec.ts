@@ -1,4 +1,4 @@
-import {hasOperationError, isConfirmedOperation, operationMessage} from './operation-feedback.effects';
+import {hasOperationError, isConfirmedOperation, isFailedOperation, operationMessage} from './operation-feedback.effects';
 import {operationKindFromType, withOperationFeedback} from '../services/operation-feedback';
 
 describe('operation feedback', () => {
@@ -70,5 +70,14 @@ describe('operation feedback', () => {
 
     expect(action.operationFeedback).toEqual({kind: 'add', sourceType: 'AddAclList'});
     expect(isConfirmedOperation(action)).toBeTrue();
+  });
+
+  it('recognizes one terminal failure with operation metadata', () => {
+    expect(isFailedOperation({
+      type: 'StoreGotAclError',
+      operationFeedback: {kind: 'add', sourceType: 'AddAclList'},
+      operationFailed: true,
+      operationError: 'offline',
+    })).toBeTrue();
   });
 });

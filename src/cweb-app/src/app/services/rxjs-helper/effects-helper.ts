@@ -1,6 +1,6 @@
 import {createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap} from 'rxjs/operators';
 import {Action} from '@ngrx/store';
 import {WsDataService} from '../ws-data.service';
 import {withOperationFeedback} from '../operation-feedback';
@@ -17,11 +17,13 @@ export function createEffectForActions(
   return createEffect(() =>
     actions.pipe(
       ofType(action1.type),
-      switchMap((action: any) => {
+      mergeMap((action: any) => {
         return ws.universalSender(action.type, action.payload).pipe(
           map((response: any) => {
             if (response.error) {
-              return action3({error: response.error});
+              return operationFeedback
+                ? {...withOperationFeedback(action3({error: response.error}), action.type), operationFailed: true, operationError: response.error}
+                : {...action3({error: response.error}), operationFeedback: false};
             }
             let completedAction: Action;
             switch (payloadType) {
@@ -40,7 +42,9 @@ export function createEffectForActions(
           }),
           catchError((error) => {
             const errorMessage = error instanceof Error ? error.message : error;
-            return of(action3({error: errorMessage}));
+            return of(operationFeedback
+              ? {...withOperationFeedback(action3({error: errorMessage}), action.type), operationFailed: true, operationError: String(errorMessage)}
+              : {...action3({error: errorMessage}), operationFeedback: false});
           })
         );
       })

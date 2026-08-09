@@ -22,6 +22,10 @@ export function isConfirmedOperation(action: OperationFeedbackAction & {payload?
     && !hasOperationError(action.payload.response);
 }
 
+export function isFailedOperation(action: OperationFeedbackAction): boolean {
+  return action.operationFailed === true && Boolean(operationMetadata(action));
+}
+
 export function operationMessage(type: string): string {
   const kind = operationKindFromType(type);
   return kind ? operationSuccessKey(kind) : 'feedback.changesSaved';
@@ -39,5 +43,12 @@ export class OperationFeedbackEffects {
       const metadata = operationMetadata(action);
       if (metadata) this.toast.success(this.i18n.translate(operationSuccessKey(metadata.kind)));
     })
+  ), {dispatch: false});
+
+  readonly failed$ = createEffect(() => this.actions$.pipe(
+    filter(isFailedOperation),
+    tap((action: OperationFeedbackAction) => this.toast.backendError(
+      action.operationError || action.type
+    ))
   ), {dispatch: false});
 }
