@@ -52,6 +52,9 @@ func (r *handlerRegistry) RegisterWithContext(name string, handler contextEventH
 }
 
 func (r *handlerRegistry) Dispatch(data *webStruct.MessageData, wsContext *webStruct.WsContext) (webStruct.UserResponse, bool) {
+	if data == nil {
+		return webStruct.UserResponse{}, false
+	}
 	r.mx.RLock()
 	event, ok := r.events[data.Event]
 	r.mx.RUnlock()
@@ -61,7 +64,18 @@ func (r *handlerRegistry) Dispatch(data *webStruct.MessageData, wsContext *webSt
 	if resp := checkAccessGroup(data, event.groups()); resp != nil {
 		return *resp, true
 	}
-	return event.handler(data, wsContext), true
+	return correlateEventResponse(data.Event, event.handler(data, wsContext)), true
+}
+
+// correlateEventResponse makes every registered operation terminal and
+// attributable to the request that produced it. Individual handlers may omit
+// MessageType (or return the historical generic "none" on an error); clients
+// must still be able to clear the loading state for the original operation.
+func correlateEventResponse(event string, response webStruct.UserResponse) webStruct.UserResponse {
+	if response.MessageType == "" || (response.Error != "" && response.MessageType == "none") {
+		response.MessageType = event
+	}
+	return response
 }
 
 func (r *handlerRegistry) Has(name string) bool {

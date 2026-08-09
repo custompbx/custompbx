@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "contracts": [
     {
       "name": "login",
@@ -47,6 +47,37 @@
     {"name": "cdr", "event": "[CDR] Get", "response": {"MessageType": "[CDR] Get", "exists": true, "cdr": [{"total": 1, "uuid": "contract-cdr", "caller_id_number": "1004", "destination_number": "1000"}]}},
     {"name": "logs", "event": "GetLogs", "response": {"MessageType": "GetLogs", "exists": true, "logs": [{"total": 1, "log_level": 6, "body": "Contract log record", "user_data": ""}]}},
     {"name": "hep", "event": "GetHEP", "response": {"MessageType": "GetHEP", "exists": true, "heps": [{"total": 1, "id": 1, "protocol_header": "SIP", "correlation_id": "contract-call-id"}]}}
+  ],
+  "mutations": [
+    {"domain":"directory","operation":"create","event":"AddDirectoryDomain","request":{"event":"AddDirectoryDomain","data":{"token":"contract-token","name":"contract.example"}}},
+    {"domain":"directory","operation":"update","event":"RenameDirectoryDomain","request":{"event":"RenameDirectoryDomain","data":{"token":"contract-token","id":1,"name":"renamed.example"}}},
+    {"domain":"directory","operation":"delete","event":"DeleteDirectoryDomain","request":{"event":"DeleteDirectoryDomain","data":{"token":"contract-token","id":1}}},
+    {"domain":"directory","operation":"enable","event":"SwitchDirectoryDomain","request":{"event":"SwitchDirectoryDomain","data":{"token":"contract-token","id":1,"enabled":true}}},
+    {"domain":"directory","operation":"disable","event":"SwitchDirectoryDomain","request":{"event":"SwitchDirectoryDomain","data":{"token":"contract-token","id":1,"enabled":false}}},
+
+    {"domain":"callcenter","operation":"create","event":"AddCallcenterQueue","request":{"event":"AddCallcenterQueue","data":{"token":"contract-token","name":"support@default"}}},
+    {"domain":"callcenter","operation":"update","event":"RenameCallcenterQueue","request":{"event":"RenameCallcenterQueue","data":{"token":"contract-token","id":1,"name":"sales@default"}}},
+    {"domain":"callcenter","operation":"delete","event":"DelCallcenterQueue","request":{"event":"DelCallcenterQueue","data":{"token":"contract-token","id":1}}},
+    {"domain":"callcenter","operation":"enable","event":"SwitchCallcenterSettings","request":{"event":"SwitchCallcenterSettings","data":{"token":"contract-token","id":1,"enabled":true}}},
+    {"domain":"callcenter","operation":"disable","event":"SwitchCallcenterSettings","request":{"event":"SwitchCallcenterSettings","data":{"token":"contract-token","id":1,"enabled":false}}},
+
+    {"domain":"sofia","operation":"create","event":"[Config] Add_sofia_profile","request":{"event":"[Config] Add_sofia_profile","data":{"token":"contract-token","name":"contract-profile"}}},
+    {"domain":"sofia","operation":"update","event":"[Config] Rename_sofia_profile","request":{"event":"[Config] Rename_sofia_profile","data":{"token":"contract-token","id":1,"name":"renamed-profile"}}},
+    {"domain":"sofia","operation":"delete","event":"[Config] Del_sofia_profile","request":{"event":"[Config] Del_sofia_profile","data":{"token":"contract-token","id":1}}},
+    {"domain":"sofia","operation":"enable","event":"[Config] Switch_sofia_profile","request":{"event":"[Config] Switch_sofia_profile","data":{"token":"contract-token","id":1,"enabled":true}}},
+    {"domain":"sofia","operation":"disable","event":"[Config] Switch_sofia_profile","request":{"event":"[Config] Switch_sofia_profile","data":{"token":"contract-token","id":1,"enabled":false}}},
+
+    {"domain":"acl","operation":"create","event":"AddAclList","request":{"event":"AddAclList","data":{"token":"contract-token","name":"contract-list"}}},
+    {"domain":"acl","operation":"update","event":"UpdateAclList","request":{"event":"UpdateAclList","data":{"token":"contract-token","id":1,"name":"renamed-list"}}},
+    {"domain":"acl","operation":"delete","event":"DelAclList","request":{"event":"DelAclList","data":{"token":"contract-token","id":1}}},
+    {"domain":"acl","operation":"enable","event":"SwitchAclNode","request":{"event":"SwitchAclNode","data":{"token":"contract-token","id":1,"enabled":true}}},
+    {"domain":"acl","operation":"disable","event":"SwitchAclNode","request":{"event":"SwitchAclNode","data":{"token":"contract-token","id":1,"enabled":false}}},
+
+    {"domain":"dialplan","operation":"create","event":"[Dialplan][Add] Context","request":{"event":"[Dialplan][Add] Context","data":{"token":"contract-token","name":"contract-context"}}},
+    {"domain":"dialplan","operation":"update","event":"[Dialplan][Rename] Context","request":{"event":"[Dialplan][Rename] Context","data":{"token":"contract-token","id":1,"name":"renamed-context"}}},
+    {"domain":"dialplan","operation":"delete","event":"[Dialplan][Delete] Context","request":{"event":"[Dialplan][Delete] Context","data":{"token":"contract-token","id":1}}},
+    {"domain":"dialplan","operation":"enable","event":"[Dialplan][Switch] Extension Continue","request":{"event":"[Dialplan][Switch] Extension Continue","data":{"token":"contract-token","id":1,"enabled":true}}},
+    {"domain":"dialplan","operation":"disable","event":"[Dialplan][Switch] Extension Continue","request":{"event":"[Dialplan][Switch] Extension Continue","data":{"token":"contract-token","id":1,"enabled":false}}}
   ],
   "incrementalDirectoryUser": {
     "MessageType": "GetDirectoryUsers",

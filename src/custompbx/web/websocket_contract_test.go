@@ -12,10 +12,18 @@ import (
 var websocketContractJSON []byte
 
 type websocketContractFixture struct {
-	Version                  int                 `json:"version"`
-	Contracts                []websocketContract `json:"contracts"`
-	IncrementalDirectoryUser json.RawMessage     `json:"incrementalDirectoryUser"`
-	CorrelatedError          json.RawMessage     `json:"correlatedError"`
+	Version                  int                         `json:"version"`
+	Contracts                []websocketContract         `json:"contracts"`
+	Mutations                []websocketMutationContract `json:"mutations"`
+	IncrementalDirectoryUser json.RawMessage             `json:"incrementalDirectoryUser"`
+	CorrelatedError          json.RawMessage             `json:"correlatedError"`
+}
+
+type websocketMutationContract struct {
+	Domain    string          `json:"domain"`
+	Operation string          `json:"operation"`
+	Event     string          `json:"event"`
+	Request   json.RawMessage `json:"request"`
 }
 
 type websocketContract struct {
@@ -30,10 +38,74 @@ func loadWebsocketContracts(t *testing.T) websocketContractFixture {
 	if err := json.Unmarshal(websocketContractJSON, &fixture); err != nil {
 		t.Fatalf("decode websocket contracts: %v", err)
 	}
-	if fixture.Version != 1 {
-		t.Fatalf("contract version = %d, want 1", fixture.Version)
+	if fixture.Version != 2 {
+		t.Fatalf("contract version = %d, want 2", fixture.Version)
 	}
 	return fixture
+}
+
+func TestWebsocketMutationContracts(t *testing.T) {
+	fixture := loadWebsocketContracts(t)
+	requiredDomains := []string{"directory", "callcenter", "sofia", "acl", "dialplan"}
+	requiredOperations := []string{"create", "update", "delete", "enable", "disable"}
+	covered := make(map[string]map[string]bool)
+
+	for _, contract := range fixture.Mutations {
+		if contract.Domain == "" || contract.Operation == "" || contract.Event == "" {
+			t.Fatalf("invalid mutation contract: %+v", contract)
+		}
+		var request webStruct.Message
+		if err := json.Unmarshal(contract.Request, &request); err != nil {
+			t.Fatalf("decode %s/%s request: %v", contract.Domain, contract.Operation, err)
+		}
+		if err := request.Validate(); err != nil {
+			t.Fatalf("validate %s/%s request: %v", contract.Domain, contract.Operation, err)
+		}
+		if request.Event != contract.Event {
+			t.Fatalf("%s/%s request event = %q, want %q", contract.Domain, contract.Operation, request.Event, contract.Event)
+		}
+		if covered[contract.Domain] == nil {
+			covered[contract.Domain] = make(map[string]bool)
+		}
+		covered[contract.Domain][contract.Operation] = true
+
+		t.Run(contract.Domain+"/"+contract.Operation, func(t *testing.T) {
+			successRegistry := buildCoreEvents(map[string]eventHandler{
+				contract.Event: func(*webStruct.MessageData) webStruct.UserResponse {
+					exists := true
+					return webStruct.UserResponse{Exists: &exists}
+				},
+			})
+			if !successRegistry.Has(contract.Event) {
+				t.Fatalf("mutation event %q is not registered", contract.Event)
+			}
+			ctx := adminContext()
+			request.Data.Context = ctx
+			request.Data.Event = request.Event
+			response, handled := successRegistry.Dispatch(request.Data, ctx)
+			if !handled || response.MessageType != contract.Event || response.Exists == nil || !*response.Exists {
+				t.Fatalf("success response = %+v, handled=%v", response, handled)
+			}
+
+			errorRegistry := buildCoreEvents(map[string]eventHandler{
+				contract.Event: func(*webStruct.MessageData) webStruct.UserResponse {
+					return webStruct.UserResponse{MessageType: "none", Error: "contract failure"}
+				},
+			})
+			response, handled = errorRegistry.Dispatch(request.Data, ctx)
+			if !handled || response.MessageType != contract.Event || response.Error != "contract failure" {
+				t.Fatalf("error response = %+v, handled=%v", response, handled)
+			}
+		})
+	}
+
+	for _, domain := range requiredDomains {
+		for _, operation := range requiredOperations {
+			if !covered[domain][operation] {
+				t.Errorf("missing %s/%s mutation contract", domain, operation)
+			}
+		}
+	}
 }
 
 func TestWebsocketContractsDispatchThroughCoreRegistry(t *testing.T) {

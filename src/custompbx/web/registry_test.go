@@ -46,6 +46,40 @@ func TestHandlerRegistryDispatch(t *testing.T) {
 	}
 }
 
+func TestHandlerRegistryCorrelatesTerminalResponses(t *testing.T) {
+	tests := []struct {
+		name     string
+		response webStruct.UserResponse
+		want     string
+	}{
+		{name: "empty success type", response: webStruct.UserResponse{}, want: "event"},
+		{name: "legacy generic error", response: webStruct.UserResponse{MessageType: "none", Error: "failed"}, want: "event"},
+		{name: "explicit response type", response: webStruct.UserResponse{MessageType: "connection", Error: "failed"}, want: "connection"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newHandlerRegistry()
+			if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+				return tt.response
+			}, func() []int { return []int{mainStruct.GetAdminId()} }); err != nil {
+				t.Fatal(err)
+			}
+			ctx := adminContext()
+			response, handled := r.Dispatch(messageData(ctx, "event"), ctx)
+			if !handled || response.MessageType != tt.want {
+				t.Fatalf("response = %+v, handled=%v, want MessageType %q", response, handled, tt.want)
+			}
+		})
+	}
+}
+
+func TestHandlerRegistryRejectsNilMessage(t *testing.T) {
+	if response, handled := newHandlerRegistry().Dispatch(nil, nil); handled || response.MessageType != "" {
+		t.Fatalf("response = %+v, handled=%v", response, handled)
+	}
+}
+
 func TestHandlerRegistryDispatchRejectsWrongGroup(t *testing.T) {
 	r := newHandlerRegistry()
 	if err := r.Register("event", func(data *webStruct.MessageData) webStruct.UserResponse {

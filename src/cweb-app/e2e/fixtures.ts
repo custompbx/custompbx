@@ -8,6 +8,7 @@ type ContractEntry = {name: string; event: string; response: JsonObject};
 type ContractFixture = {
   version: number;
   contracts: ContractEntry[];
+  mutations: Array<{domain: string; operation: string; event: string; request: JsonObject}>;
   incrementalDirectoryUser: JsonObject;
   correlatedError: JsonObject;
 };
@@ -31,7 +32,7 @@ function loadContracts(): ContractFixture {
   }
   if (!raw) throw new Error(`WebSocket contract fixture not found: ${candidates.join(', ')}`);
   const parsed = JSON.parse(raw) as ContractFixture;
-  if (parsed.version !== 1 || !Array.isArray(parsed.contracts)) {
+  if (parsed.version !== 2 || !Array.isArray(parsed.contracts) || !Array.isArray(parsed.mutations)) {
     throw new Error('Unsupported WebSocket contract fixture');
   }
   for (const contract of parsed.contracts) {
