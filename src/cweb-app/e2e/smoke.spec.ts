@@ -76,6 +76,18 @@ test('renders data pages without stuck loading or hidden pagination', async ({pa
   }
 });
 
+test('correlates backend errors and clears the page loading state', async ({page}) => {
+  const errors = collectBrowserErrors(page);
+  const ws = await installMockWebSocket(page);
+  await login(page);
+  await page.goto('logs');
+
+  ws.failNext('GetLogs');
+  await page.getByRole('button', {name: /get records/i}).click();
+  await expect(page.getByText('contract failure', {exact: false})).toBeVisible();
+  await expectHealthyPage(page, errors);
+});
+
 test('switches to RTL and back through the language menu', async ({page}) => {
   const errors = collectBrowserErrors(page);
   await installMockWebSocket(page);

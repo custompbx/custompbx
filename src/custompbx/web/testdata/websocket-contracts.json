@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "contracts": [
+    {
+      "name": "login",
+      "event": "login",
+      "response": {
+        "MessageType": "login",
+        "exists": true,
+        "token": "contract-token",
+        "user": {"id": 1, "login": "admin", "group_id": 1, "locale": "en", "lang": 0, "sip_id": {"Int64": 0, "Valid": false}}
+      }
+    },
+    {
+      "name": "directoryDomains",
+      "event": "GetDirectoryDomains",
+      "response": {"MessageType": "GetDirectoryDomains", "exists": true, "data": {"1": {"id": 1, "position": 1, "enabled": true, "name": "example.test"}}}
+    },
+    {
+      "name": "directoryUsers",
+      "event": "GetDirectoryUsers",
+      "response": {
+        "MessageType": "GetDirectoryUsers",
+        "exists": true,
+        "data": {
+          "domains": {"1": {"id": 1, "position": 1, "enabled": true, "name": "example.test"}},
+          "directory_users": {"5": {"id": 5, "position": 1, "enabled": true, "name": "1004", "cache": 1000, "cidr": "", "number_alias": "", "parent": {"id": 1, "position": 1, "enabled": true, "name": "example.test"}, "call_date": 0, "in_call": false, "talking": false, "last_uuid": "", "call_direction": "", "sip_register": true, "verto_register": false}}
+        }
+      }
+    },
+    {
+      "name": "directoryUserDetails",
+      "event": "GetDirectoryUserDetails",
+      "response": {
+        "MessageType": "GetDirectoryUserDetails",
+        "exists": true,
+        "data": {
+          "user": {"id": 5, "position": 1, "enabled": true, "name": "1004", "cache": 1000, "cidr": "", "number_alias": "", "parent": {"id": 1, "position": 1, "enabled": true, "name": "example.test"}},
+          "parameters": {"1": {"id": 1, "name": "password", "value": "test-only", "enabled": true}, "new": []},
+          "variables": {"2": {"id": 2, "name": "user_context", "value": "default", "enabled": true}, "new": []}
+        }
+      }
+    },
+    {"name": "callcenterQueues", "event": "GetCallcenterQueues", "response": {"MessageType": "GetCallcenterQueues", "exists": true, "data": {}}},
+    {"name": "sofiaProfiles", "event": "[Config] Get_sofia_profiles", "response": {"MessageType": "[Config] Get_sofia_profiles", "exists": true, "data": {"1": {"id": 1, "name": "internal", "enabled": true, "started": true}}}},
+    {"name": "sofiaProfileGateways", "event": "[Config] Get_sofia_profile_gateways", "response": {"MessageType": "[Config] Get_sofia_profile_gateways", "exists": true, "data": {}}},
+    {"name": "cdr", "event": "[CDR] Get", "response": {"MessageType": "[CDR] Get", "exists": true, "cdr": [{"total": 1, "uuid": "contract-cdr", "caller_id_number": "1004", "destination_number": "1000"}]}},
+    {"name": "logs", "event": "GetLogs", "response": {"MessageType": "GetLogs", "exists": true, "logs": [{"total": 1, "log_level": 6, "body": "Contract log record", "user_data": ""}]}},
+    {"name": "hep", "event": "GetHEP", "response": {"MessageType": "GetHEP", "exists": true, "heps": [{"total": 1, "id": 1, "protocol_header": "SIP", "correlation_id": "contract-call-id"}]}}
+  ],
+  "incrementalDirectoryUser": {
+    "MessageType": "GetDirectoryUsers",
+    "data": {"directory_users": {"id": 5, "position": 1, "enabled": true, "name": "1004", "cache": 1000, "cidr": "", "number_alias": "", "parent": {"id": 1, "position": 1, "enabled": true, "name": "example.test"}, "call_date": 0, "in_call": false, "talking": false, "last_uuid": "", "call_direction": "", "sip_register": true, "verto_register": false}}
+  },
+  "correlatedError": {"MessageType": "GetLogs", "error": "contract failure"}
+}

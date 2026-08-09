@@ -53,6 +53,7 @@ RUN npm ci
 
 COPY src/cweb-app/src ./src
 COPY src/cweb-app/e2e ./e2e
+COPY src/custompbx/web/testdata/websocket-contracts.json ./e2e/contracts/websocket-contracts.json
 COPY src/cweb-app/.browserslistrc ./
 COPY src/cweb-app/.postcssrc.json ./
 COPY src/cweb-app/angular.json ./

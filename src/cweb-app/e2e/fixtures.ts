@@ -1,69 +1,69 @@
 import {expect, Page, WebSocketRoute} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 
 type SentMessage = {event: string; data?: Record<string, unknown>};
-
-const admin = {
-  id: 1,
-  login: 'admin',
-  group_id: 1,
-  locale: 'en',
-  lang: 0,
-  sip_id: {Int64: 0, Valid: false},
+type JsonObject = Record<string, unknown>;
+type ContractEntry = {name: string; event: string; response: JsonObject};
+type ContractFixture = {
+  version: number;
+  contracts: ContractEntry[];
+  incrementalDirectoryUser: JsonObject;
+  correlatedError: JsonObject;
 };
 
-const domain = {id: 1, position: 1, enabled: true, name: 'example.test'};
-const baseUser = {
-  id: 5,
-  position: 1,
-  enabled: true,
-  name: '1004',
-  cache: 1000,
-  cidr: '',
-  number_alias: '',
-  parent: domain,
-  call_date: 0,
-  in_call: false,
-  talking: false,
-  last_uuid: '',
-  call_direction: '',
-  sip_register: true,
-  verto_register: false,
-};
+const fixture = loadContracts();
+const contractByEvent = new Map(fixture.contracts.map(contract => [contract.event, contract.response]));
+
+function loadContracts(): ContractFixture {
+  const candidates = [
+    resolve(process.cwd(), 'e2e/contracts/websocket-contracts.json'),
+    resolve(process.cwd(), '../custompbx/web/testdata/websocket-contracts.json'),
+  ];
+  let raw: string | undefined;
+  for (const candidate of candidates) {
+    try {
+      raw = readFileSync(candidate, 'utf8');
+      break;
+    } catch {
+      // Try the next supported repository/container layout.
+    }
+  }
+  if (!raw) throw new Error(`WebSocket contract fixture not found: ${candidates.join(', ')}`);
+  const parsed = JSON.parse(raw) as ContractFixture;
+  if (parsed.version !== 1 || !Array.isArray(parsed.contracts)) {
+    throw new Error('Unsupported WebSocket contract fixture');
+  }
+  for (const contract of parsed.contracts) {
+    if (!contract.name || !contract.event || contract.response?.['MessageType'] !== contract.event) {
+      throw new Error(`Invalid WebSocket contract: ${contract.name || '<unnamed>'}`);
+    }
+  }
+  return parsed;
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
 
 function responseFor(message: SentMessage): Record<string, unknown> {
   const event = message.event;
   const common = {MessageType: event, exists: true};
+  const contracted = contractByEvent.get(event);
+  if (contracted) return clone(contracted);
 
   switch (event) {
-    case 'login':
     case 'relogin':
-      return {...common, token: 'playwright-token', user: admin};
+      return {...clone(contractByEvent.get('login')!), MessageType: event};
     case 'logout':
     case '[Auth] Logout':
       return common;
-    case 'GetDirectoryDomains':
-      return {...common, data: {1: domain}};
-    case 'GetDirectoryUsers':
-      return {...common, data: {domains: {1: domain}, directory_users: {5: baseUser}}};
-    case 'GetDirectoryUserDetails':
-      return {
-        ...common,
-        data: {
-          user: baseUser,
-          parameters: {1: {id: 1, name: 'password', value: 'test-only', enabled: true}, new: []},
-          variables: {2: {id: 2, name: 'user_context', value: 'default', enabled: true}, new: []},
-        },
-      };
     case 'GetWebUsersByDirectory':
       return {...common, additional_data: {}};
     case '[Config][Get] Modules':
       return {...common, modules: {}};
     case 'GetDashboard':
       return {...common, data: {}};
-    case 'GetCallcenterQueues':
-      return {...common, data: {}};
-    case '[Config] Get_sofia_profiles':
-      return {...common, data: {1: {id: 1, name: 'internal', enabled: true, started: true}}};
     case '[Config] Get_sofia_global_settings':
     case '[Config] Get_sofia_profiles_params':
     case '[Config] Get_sofia_profile_gateways':
@@ -73,21 +73,10 @@ function responseFor(message: SentMessage): Record<string, unknown> {
     case '[Settings][Users][Update] Locale':
       return {
         ...common,
-        web_users: {1: {...admin, locale: message.data?.['value']}},
+        web_users: {1: {...(contractByEvent.get('login')?.['user'] as JsonObject), locale: message.data?.['value']}},
       };
-    case '[CDR] Get':
     case 'GetCDR':
-      return {
-        ...common,
-        cdr: [{total: 1, uuid: 'e2e-cdr', caller_id_number: '1004', destination_number: '1000'}],
-      };
-    case 'GetLogs':
-      return {...common, logs: [{total: 1, log_level: 6, body: 'E2E log record', user_data: ''}]};
-    case 'GetHEP':
-      return {
-        ...common,
-        heps: [{total: 1, id: 1, protocol_header: 'SIP', correlation_id: 'e2e-call-id'}],
-      };
+      return {...clone(contractByEvent.get('[CDR] Get')!), MessageType: event};
     case 'GetWebSettings':
     case 'get_settings':
       return {...common, web_settings: {}};
@@ -101,32 +90,43 @@ function responseFor(message: SentMessage): Record<string, unknown> {
 
 export interface MockSocketController {
   pushDirectoryUser(patch: Record<string, unknown>): void;
+  failNext(event: string, error?: string): void;
   received: SentMessage[];
 }
 
 export async function installMockWebSocket(page: Page): Promise<MockSocketController> {
   let socket: WebSocketRoute | undefined;
   const received: SentMessage[] = [];
+  const failures = new Map<string, string>();
 
   await page.routeWebSocket(/\/ws(?:\?.*)?$/, ws => {
     socket = ws;
     ws.onMessage(raw => {
       const message = JSON.parse(String(raw)) as SentMessage;
       received.push(message);
+      const failure = failures.get(message.event);
+      if (failure) {
+        failures.delete(message.event);
+        ws.send(JSON.stringify({...fixture.correlatedError, MessageType: message.event, error: failure}));
+        return;
+      }
       ws.send(JSON.stringify(responseFor(message)));
     });
   });
 
   return {
     received,
+    failNext(event, error = 'contract failure') {
+      failures.set(event, error);
+    },
     pushDirectoryUser(patch) {
       if (!socket) {
         throw new Error('WebSocket has not connected');
       }
-      socket.send(JSON.stringify({
-        MessageType: 'GetDirectoryUsers',
-        data: {directory_users: {...baseUser, ...patch}},
-      }));
+      const update = clone(fixture.incrementalDirectoryUser);
+      const data = update['data'] as JsonObject;
+      data['directory_users'] = {...(data['directory_users'] as JsonObject), ...patch};
+      socket.send(JSON.stringify(update));
     },
   };
 }
