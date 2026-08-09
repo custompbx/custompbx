@@ -83,7 +83,7 @@ func main() {
 	log.Println("FS SWITHNAME is " + switchName)
 
 	log.Println("Cache")
-	if daemonCache.State.DatabaseConnection {
+	if daemonCache.DatabaseConnected() {
 		pbxcache.InitRootDB()
 		db.InitCustomDB()
 		log.Println("Checking DB migration")
@@ -120,7 +120,8 @@ func main() {
 		db.InitHEPDb()
 		go func() { hepHandler.StartHepListener(db.SaveHEPPackets, cache.GetCurrentInstanceId()) }()
 	} else {
-		log.Printf("no service connections DB: %t ESL: %t\n", daemonCache.State.DatabaseConnection, daemonCache.State.ESLConnection)
+		state := daemonCache.Snapshot()
+		log.Printf("no service connections DB: %t ESL: %t\n", state.DatabaseConnection, state.ESLConnection)
 	}
 
 	log.Println("Web Handlers")
@@ -444,7 +445,7 @@ func freeswitchLogHandler(logsChannel chan mainStruct.LogType) {
 func turnServer() {
 	if cfg.CustomPbx.Web.StunPort < 3000 || cfg.CustomPbx.Web.StunPort > 65765 {
 		log.Println("STUN/TURN: stun port not in range 3000-65535 ")
-		daemonCache.State.StunServerStatus = false
+		daemonCache.SetStun(false)
 		return
 	}
 	udpListener, err := net.ListenPacket("udp4", "0.0.0.0:"+strconv.Itoa(cfg.CustomPbx.Web.StunPort))
@@ -471,16 +472,16 @@ func turnServer() {
 	})
 	if err != nil {
 		log.Println("STUN: ", err)
-		daemonCache.State.StunServerStatus = false
+		daemonCache.SetStun(false)
 		return
 	}
 
 	log.Println("STUN Server")
-	daemonCache.State.StunServerStatus = true
+	daemonCache.SetStun(true)
 	sigs := make(chan interface{}, 1)
 	<-sigs
 
-	daemonCache.State.StunServerStatus = false
+	daemonCache.SetStun(false)
 }
 
 func checkAndCreateCerts() (string, string, string, string) {

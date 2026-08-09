@@ -26,14 +26,14 @@ func newWebsocketIntegrationEnv(t *testing.T) websocketIntegrationEnv {
 	t.Helper()
 	oldPolicy := cfg.CustomPbx.Web.OriginPolicy
 	oldAllowed := cfg.CustomPbx.Web.AllowedOrigins
-	oldState := daemonCache.State
+	oldState := daemonCache.Snapshot()
 	oldLookup := messageUserLookup
 	oldRegistry := coreEvents
 	oldHub := b
 
 	cfg.CustomPbx.Web.OriginPolicy = cfg.OriginPolicyAllowAll
 	cfg.CustomPbx.Web.AllowedOrigins = nil
-	daemonCache.State = &mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true}
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true})
 	invoked := &atomic.Int64{}
 	coreEvents = buildCoreEvents(map[string]eventHandler{
 		eventDirDomainAdd: func(*webStruct.MessageData) webStruct.UserResponse {
@@ -62,7 +62,7 @@ func newWebsocketIntegrationEnv(t *testing.T) websocketIntegrationEnv {
 		b.Shutdown()
 		cfg.CustomPbx.Web.OriginPolicy = oldPolicy
 		cfg.CustomPbx.Web.AllowedOrigins = oldAllowed
-		daemonCache.State = oldState
+		daemonCache.SetState(*oldState)
 		messageUserLookup = oldLookup
 		coreEvents = oldRegistry
 		b = oldHub

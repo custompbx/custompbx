@@ -143,8 +143,8 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 		return
 	}
 	requestID := msg.Data.RequestID
-	if !daemonCache.State.DatabaseConnection {
-		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: webStruct.BroadcastConnection}, requestID)
+	if !daemonCache.DatabaseConnected() {
+		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: webStruct.BroadcastConnection}, requestID)
 		return
 	}
 
@@ -160,7 +160,7 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 	}
 	// allow without token
 	if msg.Event == "get_status" {
-		resp := webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection"}
+		resp := webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection"}
 		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}

@@ -146,12 +146,12 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 			data.Context.Subscriptions.Clear()
 		}
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
+		return nil, webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection", NoToken: &noToken}
 	}
 	if data.Context.User != nil && user.Id != data.Context.User.Id {
 		logAuthorizationEvent(data, "denied", "connection_identity_changed", user.GroupId)
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
+		return nil, webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection", NoToken: &noToken}
 	}
 	// Refresh the connection identity on every message so role, locale, and
 	// enabled-state changes take effect without reconnecting.
@@ -179,7 +179,7 @@ func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.U
 func subscribeUser(data *webStruct.MessageData) *webStruct.UserResponse {
 	if data.Context.User == nil {
 		logAuthorizationEvent(data, "denied", "missing_user", 0)
-		return &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "no_access"}
+		return &webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "no_access"}
 	}
 	if data.KeepSubscription != nil && *data.KeepSubscription {
 		data.Context.Subscriptions.Set(data.Event)

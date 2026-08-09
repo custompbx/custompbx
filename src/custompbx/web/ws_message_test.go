@@ -35,9 +35,9 @@ func TestMessageHandlerRejectsInvalidMessage(t *testing.T) {
 }
 
 func TestMessageHandlerReturnsDaemonStatusWhenDatabaseDown(t *testing.T) {
-	oldState := daemonCache.State
-	daemonCache.State = &mainStruct.DaemonState{DatabaseConnection: false, ESLConnection: true}
-	t.Cleanup(func() { daemonCache.State = oldState })
+	oldState := daemonCache.Snapshot()
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: false, ESLConnection: true})
+	t.Cleanup(func() { daemonCache.SetState(*oldState) })
 
 	context, client := testMessageHandlerContext(t)
 	go context.SendWaiter()

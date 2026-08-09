@@ -33,9 +33,9 @@ const (
 )
 
 func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, error) {
-	if !daemonCache.State.CdrDatabaseConnection || db == nil {
+	if !daemonCache.CDRConnected() || db == nil {
 		StartDB()
-		if !daemonCache.State.CdrDatabaseConnection {
+		if !daemonCache.CDRConnected() {
 			return nil, errors.New("no db connection")
 		}
 	}

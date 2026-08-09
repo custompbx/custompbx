@@ -156,7 +156,7 @@ func configureIntegrationDatabase(t *testing.T) {
 		Name: u.Path[1:], Host: u.Hostname(), Port: port,
 		User: u.User.Username(), Pass: password,
 	}
-	daemonCache.State = &mainStruct.DaemonState{}
+	daemonCache.SetState(mainStruct.DaemonState{})
 	db.DBConnect()
 	if err = db.GetDB().Ping(); err != nil {
 		t.Fatal(err)

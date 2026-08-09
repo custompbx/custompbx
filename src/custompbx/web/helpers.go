@@ -29,7 +29,7 @@ func successResponse(event string) webStruct.UserResponse {
 }
 
 func noAccessResponse() webStruct.UserResponse {
-	return webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "no_access"}
+	return webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "no_access"}
 }
 
 func dataResponse(event string, data interface{}) webStruct.UserResponse {

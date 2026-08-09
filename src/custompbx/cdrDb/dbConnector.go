@@ -19,7 +19,7 @@ var db *pgx.Conn
 
 func StartDB() {
 	dbInfo := ""
-	if daemonCache.State.CdrDatabaseConnection {
+	if daemonCache.CDRConnected() {
 		return
 	}
 	moduleName := webcache.GetWebSetting(webcache.CdrModule)
@@ -55,8 +55,7 @@ func StartDB() {
 	}
 
 	if dbInfo == "" {
-		daemonCache.State.CdrDatabaseConnection = false
-		daemonCache.State.CdrDataBaseError = errors.New("no config for cdr module " + moduleName)
+		daemonCache.SetCDR(false, errors.New("no config for cdr module "+moduleName))
 		return
 	}
 	dbInfo = strings.Replace(dbInfo, "hostaddr=", "host=", 1)
@@ -65,8 +64,7 @@ func StartDB() {
 	conn, err := pgx.Connect(context.Background(), dbInfo)
 	// if err != nil || conn == nil || conn.Ping() != nil {
 	if err != nil || conn == nil {
-		daemonCache.State.CdrDatabaseConnection = false
-		daemonCache.State.CdrDataBaseError = err
+		daemonCache.SetCDR(false, err)
 		log.Println(err)
 
 		return
@@ -77,5 +75,5 @@ func StartDB() {
 		conn.SetConnMaxLifetime(time.Hour)*/
 
 	db = conn
-	daemonCache.State.CdrDatabaseConnection = true
+	daemonCache.SetCDR(true, nil)
 }

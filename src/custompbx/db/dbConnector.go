@@ -18,22 +18,25 @@ func DBConnect() {
 	dbinfo := fmt.Sprintf("user=%s password=%s dbname=%s host=%s port=%s fallback_application_name=%s sslmode=disable",
 		cfg.CustomPbx.Db.User, cfg.CustomPbx.Db.Pass, cfg.CustomPbx.Db.Name, cfg.CustomPbx.Db.Host, strconv.Itoa(cfg.CustomPbx.Db.Port), cfg.AppName)
 	db, err = sql.Open("postgres", dbinfo)
-	if err != nil || db == nil || db.Ping() != nil {
-		daemonCache.State.DatabaseConnection = false
-		daemonCache.State.DataBaseError = err
+	if err != nil || db == nil {
+		daemonCache.SetDatabase(false, err)
+		return
+	}
+	if err = db.Ping(); err != nil {
+		daemonCache.SetDatabase(false, err)
 		return
 	}
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(25)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
-	daemonCache.State.DatabaseConnection = true
+	daemonCache.SetDatabase(true, nil)
 }
 
 func StartDB() {
 	DBConnect()
 	for {
-		if daemonCache.State.DatabaseConnection {
+		if daemonCache.DatabaseConnected() {
 			return
 		}
 		log.Println("Failed to connect to the database. Retrying in 5 seconds...")

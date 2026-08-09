@@ -92,7 +92,7 @@ func getPhoneCreds(data *webStruct.MessageData) webStruct.UserResponse {
 	creds.Ws = data.Context.User.Ws
 	creds.VertoWs = data.Context.User.VertoWs
 	creds.Stun = data.Context.User.Stun
-	if creds.Stun == "" && daemonCache.State.StunServerStatus {
+	if creds.Stun == "" && daemonCache.StunAvailable() {
 		creds.Stun = "stun:" + cfg.CustomPbx.Web.Host + ":" + strconv.Itoa(cfg.CustomPbx.Web.StunPort)
 	}
 

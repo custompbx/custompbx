@@ -468,11 +468,12 @@ func ESLConnectKeeper(eventChannel chan interface{}, logsChannel chan mainStruct
 		select {
 		case <-tenSecondsTick.C:
 			if esl != nil && esl.Connected() {
-				daemonCache.State.ESLConnection = true
+				daemonCache.SetESL(true, nil)
 				continue
 			}
 			log.Println("Reconnecting to ESL...")
-			daemonCache.State.ESLConnection = false
+			daemonCache.SetESL(false, errors.New("ESL connection unavailable"))
+			daemonCache.RecordESLReconnect()
 			Connect(eventChannel, logsChannel)
 			if esl == nil || !esl.Connected() {
 				continue
@@ -542,13 +543,16 @@ func Connect(eventChannel chan interface{}, logsChannel chan mainStruct.LogType)
 
 	esl, err = fsock.NewFSock(cfg.CustomPbx.Fs.Esl.Host+":"+strconv.Itoa(cfg.CustomPbx.Fs.Esl.Port), cfg.CustomPbx.Fs.Esl.Pass, cfg.CustomPbx.Fs.Esl.Timeout, evHandlers, &logHandler, evFilters, nil, 1)
 	if err != nil || esl == nil || !esl.Connected() {
-		daemonCache.State.ESLConnection = false
+		if err == nil {
+			err = errors.New("ESL connection unavailable")
+		}
+		daemonCache.SetESL(false, err)
 	} else {
-		daemonCache.State.ESLConnection = true
+		daemonCache.SetESL(true, nil)
 		log.Println("Esl connected.")
 	}
 
-	eventChannel <- daemonCache.State
+	eventChannel <- daemonCache.Snapshot()
 }
 
 func OneTimeConnectCommand(command string) string {
