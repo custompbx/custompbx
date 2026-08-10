@@ -213,7 +213,7 @@ func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext
 	if registeredResponse, ok := coreEvents.Dispatch(data, wsContext); ok {
 		return registeredResponse
 	}
-	return messageMainHandler(data)
+	return correlateEventResponse(data.Event, messageMainHandler(data))
 }
 
 func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse, requestID string) {

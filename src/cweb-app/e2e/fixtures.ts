@@ -32,7 +32,7 @@ function loadContracts(): ContractFixture {
   }
   if (!raw) throw new Error(`WebSocket contract fixture not found: ${candidates.join(', ')}`);
   const parsed = JSON.parse(raw) as ContractFixture;
-  if (parsed.version !== 2 || !Array.isArray(parsed.contracts) || !Array.isArray(parsed.mutations)) {
+  if (![2, 3].includes(parsed.version) || !Array.isArray(parsed.contracts) || !Array.isArray(parsed.mutations)) {
     throw new Error('Unsupported WebSocket contract fixture');
   }
   for (const contract of parsed.contracts) {
@@ -106,12 +106,21 @@ export async function installMockWebSocket(page: Page): Promise<MockSocketContro
       const message = JSON.parse(String(raw)) as SentMessage;
       received.push(message);
       const failure = failures.get(message.event);
+      const requestId = message.data?.['request_id'];
       if (failure) {
         failures.delete(message.event);
-        ws.send(JSON.stringify({...fixture.correlatedError, MessageType: message.event, error: failure}));
+        ws.send(JSON.stringify({
+          ...fixture.correlatedError,
+          MessageType: message.event,
+          error: failure,
+          ...(requestId ? {request_id: requestId} : {}),
+        }));
         return;
       }
-      ws.send(JSON.stringify(responseFor(message)));
+      ws.send(JSON.stringify({
+        ...responseFor(message),
+        ...(requestId ? {request_id: requestId} : {}),
+      }));
     });
   });
 

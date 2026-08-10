@@ -1,6 +1,6 @@
 import {fakeAsync, tick} from '@angular/core/testing';
 import {Subject} from 'rxjs';
-import {isSafeReadOperation, shouldRetryRead, WsDataService} from './ws-data.service';
+import {isSafeReadOperation, shouldRetryRead, stableRequestKey, WsDataService} from './ws-data.service';
 
 describe('WsDataService', () => {
   function createHarness() {
@@ -19,6 +19,57 @@ describe('WsDataService', () => {
     const service = new WsDataService(socket, {getToken: () => 'token'} as any);
     return {service, socket, messages, status, generation};
   }
+
+  it('builds stable request keys independent of object key order', () => {
+    expect(stableRequestKey('GetItems', 'GetItems', {filter: {b: 2, a: 1}}))
+      .toBe(stableRequestKey('GetItems', 'GetItems', {filter: {a: 1, b: 2}}));
+    expect(stableRequestKey('GetItems', 'GetItems', {id: 1}))
+      .not.toBe(stableRequestKey('GetItems', 'GetItems', {id: 2}));
+  });
+
+  it('shares an identical in-flight safe read between subscribers', () => {
+    const {service, socket, messages} = createHarness();
+    const first: any[] = [];
+    const second: any[] = [];
+    const request$ = service.universalSender('GetAclLists', {filter: {b: 2, a: 1}});
+
+    request$.subscribe(response => first.push(response));
+    service.universalSender('GetAclLists', {filter: {a: 1, b: 2}})
+      .subscribe(response => second.push(response));
+
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    const requestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({MessageType: 'GetAclLists', request_id: requestId, data: {items: []}});
+
+    expect(first).toEqual(second);
+    expect(first.length).toBe(1);
+  });
+
+  it('does not deduplicate safe reads with different payloads', () => {
+    const {service, socket} = createHarness();
+
+    service.universalSender('GetAclLists', {page: 1}).subscribe();
+    service.universalSender('GetAclLists', {page: 2}).subscribe();
+
+    expect(socket.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels an abandoned safe read and permits a fresh identical request', () => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+    const first = service.universalSender('GetAclLists', {}).subscribe(response => received.push(response));
+    const staleRequestId = socket.send.calls.mostRecent().args[1].request_id;
+
+    first.unsubscribe();
+    messages.next({MessageType: 'GetAclLists', request_id: staleRequestId, data: {stale: true}});
+    service.universalSender('GetAclLists', {}).subscribe(response => received.push(response));
+
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    const currentRequestId = socket.send.calls.mostRecent().args[1].request_id;
+    expect(currentRequestId).not.toBe(staleRequestId);
+    messages.next({MessageType: 'GetAclLists', request_id: currentRequestId, data: {items: []}});
+    expect(received).toEqual([{MessageType: 'GetAclLists', request_id: currentRequestId, data: {items: []}}]);
+  });
 
   it('subscribes before sending and matches a response by request id', () => {
     const {service, socket, messages} = createHarness();

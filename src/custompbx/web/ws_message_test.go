@@ -99,6 +99,31 @@ func TestMessageHandlerReturnsDaemonStatusWhenDatabaseDown(t *testing.T) {
 	}
 }
 
+func TestMessageHandlerCorrelatesUnknownEventFailure(t *testing.T) {
+	oldState := daemonCache.Snapshot()
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true})
+	t.Cleanup(func() { daemonCache.SetState(*oldState) })
+
+	oldLookup := messageUserLookup
+	messageUserLookup = func(*webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+		return &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}, webStruct.UserResponse{}
+	}
+	t.Cleanup(func() { messageUserLookup = oldLookup })
+
+	context, client := testMessageHandlerContext(t)
+	context.User = &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}
+	go context.SendWaiter()
+	messageHandler(&webStruct.Message{
+		Event: "MissingOperation",
+		Data:  &webStruct.MessageData{RequestID: "request-missing"},
+	}, context)
+
+	response := readWSResponse(t, client)
+	if response.MessageType != "MissingOperation" || response.RequestID != "request-missing" || response.ErrorCode != errorCodeUnknownEvent || response.Retryable {
+		t.Fatalf("unexpected unknown-event response: %+v", response)
+	}
+}
+
 func TestMessageHandlerReturnsTerminalResponseAfterPanic(t *testing.T) {
 	oldState := daemonCache.Snapshot()
 	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true})

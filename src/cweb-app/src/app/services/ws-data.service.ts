@@ -1,6 +1,6 @@
 import {Injectable, signal} from '@angular/core';
 import {defer, merge, Observable, of, Subject, Subscription, timer} from 'rxjs';
-import {catchError, distinctUntilChanged, filter, map, switchMap, take, tap, timeout} from 'rxjs/operators';
+import {catchError, distinctUntilChanged, filter, finalize, map, shareReplay, switchMap, take, tap, timeout} from 'rxjs/operators';
 import { WebsocketService } from './websocket';
 import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
@@ -37,6 +37,22 @@ export function shouldRetryRead(method: string, response: IMessage, attempt: num
     && Boolean(response.error);
 }
 
+export function stableRequestKey(method: string, responseType: string, data: Record<string, unknown>): string {
+  const normalize = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value && typeof value === 'object') {
+      return Object.keys(value as Record<string, unknown>)
+        .sort()
+        .reduce<Record<string, unknown>>((result, key) => {
+          result[key] = normalize((value as Record<string, unknown>)[key]);
+          return result;
+        }, {});
+    }
+    return value;
+  };
+  return `${method}\u0000${responseType}\u0000${JSON.stringify(normalize(data))}`;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -45,6 +61,7 @@ export class WsDataService {
   public readonly websocketService: WebsocketService;
   private readonly failureMessages = new Subject<WsFailure>();
   private readonly connected = signal(false);
+  private readonly inFlightReads = new Map<string, Observable<IMessage>>();
 
   readonly failures = this.failureMessages.asObservable();
 
@@ -81,6 +98,23 @@ export class WsDataService {
   }
 
   private request(method: string, data: Record<string, unknown>, responseType = method): Observable<any> {
+    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType);
+
+    const key = stableRequestKey(method, responseType, data);
+    return defer(() => {
+      const existing = this.inFlightReads.get(key);
+      if (existing) return existing;
+
+      const request$ = this.createRequest(method, data, responseType).pipe(
+        finalize(() => this.inFlightReads.delete(key)),
+        shareReplay({bufferSize: 1, refCount: true})
+      );
+      this.inFlightReads.set(key, request$);
+      return request$;
+    });
+  }
+
+  private createRequest(method: string, data: Record<string, unknown>, responseType: string): Observable<IMessage> {
     return this.requestAttempt(method, data, responseType, 0).pipe(
       tap(response => {
         if (response?.error) this.failureMessages.next(response as WsFailure);

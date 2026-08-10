@@ -52,4 +52,22 @@ describe('ToastService', () => {
       tone: 'error',
     }));
   });
+
+  it('suppresses only an identical toast while it is visible', fakeAsync(() => {
+    service.open('Saved', null, {duration: 100, tone: 'success'});
+    service.open('Saved', null, {duration: 100, tone: 'success'});
+    service.open('Saved', null, {duration: 100, tone: 'error'});
+
+    expect(service.messages().length).toBe(2);
+    tick(100);
+    service.open('Saved', null, {duration: 100, tone: 'success'});
+    expect(service.messages().length).toBe(1);
+  }));
+
+  it('suppresses semantically identical active error messages', () => {
+    service.error('Error: contract failure');
+    service.error('Error: contract failure!');
+
+    expect(service.messages().length).toBe(1);
+  });
 });
