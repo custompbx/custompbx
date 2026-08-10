@@ -26,6 +26,9 @@ describe('WsErrorMessageService', () => {
     expect(service.message({error_code: 'unknown_event'})).toBe('wsErrors.unsupportedOperation');
     expect(service.message({error_code: 'dependency_unavailable'})).toBe('wsErrors.serviceUnavailable');
     expect(service.message({error_code: 'request_timeout'})).toBe('wsErrors.requestTimedOut');
+    expect(service.message({error_code: 'authentication_failed'})).toBe('wsErrors.operationFailed');
+    expect(service.message({error_code: 'authentication_required'})).toBe('wsErrors.operationFailed');
+    expect(service.message({error_code: 'permission_denied'})).toBe('wsErrors.operationFailed');
     expect(service.message({error_code: 'websocket_disconnected'})).toBe('wsErrors.serviceUnavailable');
   });
 

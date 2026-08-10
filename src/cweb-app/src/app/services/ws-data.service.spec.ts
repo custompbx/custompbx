@@ -10,6 +10,7 @@ describe('WsDataService', () => {
     const socket = {
       status,
       generation,
+      messages,
       send: jasmine.createSpy('send').and.returnValue(true),
       on: jasmine.createSpy('on').and.callFake((event: string) =>
         new SubjectProxy(messages, event)
@@ -226,6 +227,25 @@ describe('WsDataService', () => {
 
     expect(received.length).toBe(1);
     expect(received[0].error_code).toBe('unknown_event');
+  }));
+
+  it('terminates a request when a correlated auth failure uses a legacy response type', fakeAsync(() => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+
+    service.universalSender('UpdateAclList', {id: 7}).subscribe(response => received.push(response));
+    const requestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({
+      MessageType: 'connection',
+      request_id: requestId,
+      error: 'authentication required',
+      error_code: 'authentication_required',
+      no_token: true,
+    });
+    tick(15001);
+
+    expect(received.length).toBe(1);
+    expect(received[0].error_code).toBe('authentication_required');
   }));
 
   it('ignores an uncorrelated malformed response and terminates by timeout', fakeAsync(() => {

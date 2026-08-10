@@ -3,6 +3,7 @@ import {Observable} from 'rxjs';
 export interface IWebsocketService {
   status: Observable<boolean>;
   generation: Observable<number>;
+  messages: Observable<IWsMessage<unknown>>;
   on<T>(message: string): Observable<IWsMessage<T>>;
   send(MessageType: string, data: IWsRequestData): boolean;
 }

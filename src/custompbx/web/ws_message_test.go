@@ -41,8 +41,42 @@ func TestMessageHandlerRejectsNilMessage(t *testing.T) {
 	messageHandler(nil, context)
 
 	response := readWSResponse(t, client)
-	if response.Error != "invalid message" || response.ErrorCode != errorCodeInvalidMessage || response.Retryable {
+	if response.MessageType != "none" || response.Error != "invalid message" || response.ErrorCode != errorCodeInvalidMessage || response.Retryable {
 		t.Fatalf("unexpected response: %+v", response)
+	}
+}
+
+func TestMessageHandlerCorrelatesLegacyAuthenticationFailure(t *testing.T) {
+	oldState := daemonCache.Snapshot()
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true})
+	t.Cleanup(func() { daemonCache.SetState(*oldState) })
+
+	oldLookup := messageUserLookup
+	messageUserLookup = func(*webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
+		noToken := true
+		response.NoToken = &noToken
+		return nil, response
+	}
+	t.Cleanup(func() { messageUserLookup = oldLookup })
+
+	context, client := testMessageHandlerContext(t)
+	go context.SendWaiter()
+	messageHandler(&webStruct.Message{
+		Event: "UpdateAclList",
+		Data:  &webStruct.MessageData{RequestID: "request-auth"},
+	}, context)
+
+	response := readWSResponse(t, client)
+	if response.MessageType != "connection" || response.RequestID != "request-auth" || response.ErrorCode != errorCodeAuthenticationRequired || response.NoToken == nil || !*response.NoToken {
+		t.Fatalf("unexpected authentication response: %+v", response)
+	}
+}
+
+func TestNoAccessResponseUsesStableCode(t *testing.T) {
+	response := noAccessResponse()
+	if response.MessageType != "no_access" || response.ErrorCode != errorCodePermissionDenied || response.Error != "access denied" || response.Retryable {
+		t.Fatalf("unexpected authorization response: %+v", response)
 	}
 }
 

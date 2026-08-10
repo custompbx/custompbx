@@ -9,6 +9,9 @@ const ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   dependency_unavailable: 'wsErrors.serviceUnavailable',
   internal_error: 'wsErrors.serverError',
   operation_failed: 'wsErrors.operationFailed',
+    authentication_failed: 'wsErrors.operationFailed',
+    authentication_required: 'wsErrors.operationFailed',
+    permission_denied: 'wsErrors.operationFailed',
   request_timeout: 'wsErrors.requestTimedOut',
   websocket_disconnected: 'wsErrors.serviceUnavailable',
 };

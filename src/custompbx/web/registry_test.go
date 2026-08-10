@@ -199,8 +199,8 @@ func TestHandlerRegistryDispatchRejectsWrongGroup(t *testing.T) {
 	if !ok {
 		t.Fatal("registered event was not dispatched")
 	}
-	if resp.MessageType != "no_access" {
-		t.Fatalf("message type = %q, want no_access", resp.MessageType)
+	if resp.MessageType != "no_access" || resp.ErrorCode != errorCodePermissionDenied || resp.Error != "access denied" || resp.Retryable {
+		t.Fatalf("unexpected authorization response: %+v", resp)
 	}
 }
 

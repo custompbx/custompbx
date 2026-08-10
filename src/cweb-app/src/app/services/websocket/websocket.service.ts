@@ -36,9 +36,11 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: true})
   );
+  public readonly messages: Observable<IWsMessage<unknown>>;
 
   constructor(@Inject(config) private wsConfig: WebSocketConfig) {
     this.wsMessages$ = new Subject<IWsMessage<any>>();
+    this.messages = this.wsMessages$.asObservable();
     this.reconnectInterval = wsConfig.reconnectInterval || 5000; // pause between connections
     this.reconnectAttempts = wsConfig.reconnectAttempts || 10; // number of connection attempts
 

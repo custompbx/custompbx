@@ -40,11 +40,11 @@ type templateObj struct {
 func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 	user := webcache.GetWebUser(data.Login)
 	if user == nil {
-		return webStruct.UserResponse{Error: "Wrong Login", MessageType: data.Event}
+		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
 	}
 
 	if user.Login == "" || !user.Enabled || !CheckPassword(data.Password, []byte(user.Key)) {
-		return webStruct.UserResponse{Error: "Wrong Login", MessageType: data.Event}
+		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
 	}
 	token := tokenGenerator()
 	_, err := webcache.SaveWebUserToken(user, token, "gui")
@@ -146,12 +146,18 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 			data.Context.Subscriptions.Clear()
 		}
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection", NoToken: &noToken}
+		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
+		response.Daemon = daemonCache.Snapshot()
+		response.NoToken = &noToken
+		return nil, response
 	}
 	if data.Context.User != nil && user.Id != data.Context.User.Id {
 		logAuthorizationEvent(data, "denied", "connection_identity_changed", user.GroupId)
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection", NoToken: &noToken}
+		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
+		response.Daemon = daemonCache.Snapshot()
+		response.NoToken = &noToken
+		return nil, response
 	}
 	// Refresh the connection identity on every message so role, locale, and
 	// enabled-state changes take effect without reconnecting.
@@ -179,7 +185,8 @@ func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.U
 func subscribeUser(data *webStruct.MessageData) *webStruct.UserResponse {
 	if data.Context.User == nil {
 		logAuthorizationEvent(data, "denied", "missing_user", 0)
-		return &webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "no_access"}
+		response := noAccessResponse()
+		return &response
 	}
 	if data.KeepSubscription != nil && *data.KeepSubscription {
 		data.Context.Subscriptions.Set(data.Event)

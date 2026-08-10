@@ -14,11 +14,14 @@ const (
 	configPageLimit  = 25
 	configMaxLimit   = 250
 
-	errorCodeInvalidMessage        = "invalid_message"
-	errorCodeUnknownEvent          = "unknown_event"
-	errorCodeDependencyUnavailable = "dependency_unavailable"
-	errorCodeInternal              = "internal_error"
-	errorCodeOperationFailed       = "operation_failed"
+	errorCodeInvalidMessage         = "invalid_message"
+	errorCodeUnknownEvent           = "unknown_event"
+	errorCodeDependencyUnavailable  = "dependency_unavailable"
+	errorCodeInternal               = "internal_error"
+	errorCodeOperationFailed        = "operation_failed"
+	errorCodeAuthenticationFailed   = "authentication_failed"
+	errorCodeAuthenticationRequired = "authentication_required"
+	errorCodePermissionDenied       = "permission_denied"
 )
 
 type paginatedResult struct {
@@ -31,6 +34,9 @@ func errorResponse(event, message string) webStruct.UserResponse {
 }
 
 func codedErrorResponse(event, code, message string, retryable bool) webStruct.UserResponse {
+	if event == "" {
+		event = "none"
+	}
 	return webStruct.UserResponse{
 		MessageType: event,
 		Error:       message,
@@ -44,7 +50,9 @@ func successResponse(event string) webStruct.UserResponse {
 }
 
 func noAccessResponse() webStruct.UserResponse {
-	return webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "no_access"}
+	response := codedErrorResponse("no_access", errorCodePermissionDenied, "access denied", false)
+	response.Daemon = daemonCache.Snapshot()
+	return response
 }
 
 func dataResponse(event string, data interface{}) webStruct.UserResponse {

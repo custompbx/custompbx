@@ -114,10 +114,12 @@ export class WsDataService {
   ): Observable<IMessage> {
     return defer(() => {
       const requestId = this.createRequestId();
-      const responseSources: Observable<IMessage>[] = [this.websocketService.on<IMessage>(responseType)];
-      if (responseType !== 'none') responseSources.push(this.websocketService.on<IMessage>('none'));
       const sent = new Subject<void>();
-      const matchingResponse$ = merge(...responseSources).pipe(
+      // Match on the complete wire stream. Authentication and authorization
+      // failures retain their legacy response types (connection/no_access),
+      // which must still terminate the request that produced them.
+      const matchingResponse$ = this.websocketService.messages.pipe(
+        map(message => message as IMessage),
         filter(message => message.request_id === requestId)
       );
       const disconnected$ = sent.pipe(
