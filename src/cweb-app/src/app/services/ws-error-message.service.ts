@@ -10,6 +10,7 @@ const ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   internal_error: 'wsErrors.serverError',
   operation_failed: 'wsErrors.operationFailed',
   request_timeout: 'wsErrors.requestTimedOut',
+  websocket_disconnected: 'wsErrors.serviceUnavailable',
 };
 
 @Injectable({providedIn: 'root'})

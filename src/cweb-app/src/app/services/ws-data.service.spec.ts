@@ -74,6 +74,38 @@ describe('WsDataService', () => {
     expect(socket.send).toHaveBeenCalledTimes(1);
   });
 
+  it('terminates an in-flight mutation immediately when its connection drops', () => {
+    const {service, socket, status} = createHarness();
+    const received: any[] = [];
+    const failures: any[] = [];
+
+    service.failures.subscribe(failure => failures.push(failure));
+    service.universalSender('UpdateAclList', {id: 7}).subscribe(response => received.push(response));
+    status.next(false);
+
+    expect(received.length).toBe(1);
+    expect(received[0].error_code).toBe('websocket_disconnected');
+    expect(failures.length).toBe(1);
+    expect(socket.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a not-yet-sent request queued through an offline status', () => {
+    const {service, socket, messages, status} = createHarness();
+    const received: any[] = [];
+    socket.send.and.returnValues(false, true);
+
+    service.universalSender('UpdateAclList', {id: 7}).subscribe(response => received.push(response));
+    status.next(false);
+    expect(received).toEqual([]);
+
+    status.next(true);
+    const requestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({MessageType: 'UpdateAclList', request_id: requestId, data: {id: 7}});
+
+    expect(received.length).toBe(1);
+    expect(received[0].data).toEqual({id: 7});
+  });
+
   it('terminates an unanswered mutation without replaying it', fakeAsync(() => {
     const {service, socket, status, generation} = createHarness();
     const received: any[] = [];
@@ -116,6 +148,47 @@ describe('WsDataService', () => {
     expect(received).toEqual([{MessageType: 'GetAclLists', request_id: secondRequestId, data: {items: []}}]);
     expect(failures).toEqual([]);
   }));
+
+  it('waits for reconnection before retrying a disconnected read and ignores its stale response', () => {
+    const {service, socket, messages, status} = createHarness();
+    const received: any[] = [];
+    const failures: any[] = [];
+
+    service.failures.subscribe(failure => failures.push(failure));
+    service.universalSender('GetAclLists', {}).subscribe(response => received.push(response));
+    const staleRequestId = socket.send.calls.mostRecent().args[1].request_id;
+
+    status.next(false);
+    messages.next({MessageType: 'GetAclLists', request_id: staleRequestId, data: {stale: true}});
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([]);
+
+    status.next(true);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    const currentRequestId = socket.send.calls.mostRecent().args[1].request_id;
+    expect(currentRequestId).not.toBe(staleRequestId);
+    messages.next({MessageType: 'GetAclLists', request_id: currentRequestId, data: {items: []}});
+
+    expect(received).toEqual([{MessageType: 'GetAclLists', request_id: currentRequestId, data: {items: []}}]);
+    expect(failures).toEqual([]);
+  });
+
+  it('reports the second disconnect instead of retrying a read indefinitely', () => {
+    const {service, socket, status} = createHarness();
+    const received: any[] = [];
+
+    service.universalSender('GetAclLists', {}).subscribe(response => received.push(response));
+    status.next(false);
+    status.next(true);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+
+    status.next(false);
+    status.next(true);
+
+    expect(received.length).toBe(1);
+    expect(received[0].error_code).toBe('websocket_disconnected');
+    expect(socket.send).toHaveBeenCalledTimes(2);
+  });
 
   it('does not retry a mutation even when the failure is retryable', fakeAsync(() => {
     const {service, socket, messages} = createHarness();

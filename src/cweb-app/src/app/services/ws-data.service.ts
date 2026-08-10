@@ -20,6 +20,7 @@ export interface WsFailure extends IMessage {
 
 const REQUEST_TIMEOUT_MS = 15000;
 const SAFE_READ_RETRY_DELAY_MS = 500;
+const WEBSOCKET_DISCONNECTED = 'websocket_disconnected';
 
 export function isSafeReadOperation(method: string): boolean {
   const normalized = method.trim();
@@ -94,11 +95,15 @@ export class WsDataService {
     attempt: number,
   ): Observable<IMessage> {
     return this.singleRequest(method, data, responseType).pipe(
-      switchMap(response => shouldRetryRead(method, response, attempt)
-        ? timer(SAFE_READ_RETRY_DELAY_MS).pipe(
+      switchMap(response => {
+        if (!shouldRetryRead(method, response, attempt)) return of(response);
+        const retryTrigger: Observable<unknown> = response.error_code === WEBSOCKET_DISCONNECTED
+          ? this.websocketService.status.pipe(filter(Boolean), take(1))
+          : timer(SAFE_READ_RETRY_DELAY_MS);
+        return retryTrigger.pipe(
           switchMap(() => this.requestAttempt(method, data, responseType, attempt + 1))
-        )
-        : of(response))
+        );
+      })
     );
   }
 
@@ -111,8 +116,22 @@ export class WsDataService {
       const requestId = this.createRequestId();
       const responseSources: Observable<IMessage>[] = [this.websocketService.on<IMessage>(responseType)];
       if (responseType !== 'none') responseSources.push(this.websocketService.on<IMessage>('none'));
-      const response$ = merge(...responseSources).pipe(
-        filter(message => message.request_id === requestId),
+      const sent = new Subject<void>();
+      const matchingResponse$ = merge(...responseSources).pipe(
+        filter(message => message.request_id === requestId)
+      );
+      const disconnected$ = sent.pipe(
+        take(1),
+        switchMap(() => this.websocketService.status.pipe(filter(connected => !connected), take(1))),
+        map((): IMessage => ({
+          MessageType: responseType,
+          request_id: requestId,
+          error: 'WebSocket connection was lost',
+          error_code: WEBSOCKET_DISCONNECTED,
+          retryable: true,
+        }))
+      );
+      const response$ = merge(matchingResponse$, disconnected$).pipe(
         take(1),
         timeout(REQUEST_TIMEOUT_MS),
         catchError(() => of<IMessage>({
@@ -129,10 +148,14 @@ export class WsDataService {
           token: this.cookie.getToken(),
           ...data,
           request_id: requestId
+        }, () => {
+          sent.next();
+          sent.complete();
         });
         return () => {
           responseSubscription.unsubscribe();
           sendSubscription.unsubscribe();
+          sent.complete();
         };
       });
     });
@@ -179,12 +202,17 @@ export class WsDataService {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   }
 
-  private sendWhenConnected(method: string, data: Record<string, unknown>): Subscription {
+  private sendWhenConnected(
+    method: string,
+    data: Record<string, unknown>,
+    onSent: () => void = () => undefined,
+  ): Subscription {
     if (this.websocketService.send(method, data)) {
+      onSent();
       return new Subscription();
     }
     return this.websocketService.status.pipe(filter(Boolean), take(1)).subscribe(() => {
-      this.websocketService.send(method, data);
+      if (this.websocketService.send(method, data)) onSent();
     });
   }
 }
