@@ -96,6 +96,27 @@ describe('WsDataService', () => {
     subscription.unsubscribe();
   });
 
+  it('requests daemon status once per connection generation', () => {
+    const {service, socket, generation, messages} = createHarness();
+    const received: any[] = [];
+    const subscription = service.watchDaemonStatus().subscribe(message => received.push(message));
+
+    generation.next(1);
+    generation.next(1);
+    generation.next(2);
+    messages.next({MessageType: 'connection', dbConnection: true, eslConnection: true});
+
+    expect(socket.send.calls.allArgs()).toEqual([
+      ['get_status', {}],
+      ['get_status', {}],
+    ]);
+    expect(received.length).toBe(1);
+
+    subscription.unsubscribe();
+    generation.next(3);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+  });
+
   it('sends a request queued while disconnected exactly once after connection', () => {
     const {service, socket, messages, status} = createHarness();
     socket.send.and.returnValues(false, true);

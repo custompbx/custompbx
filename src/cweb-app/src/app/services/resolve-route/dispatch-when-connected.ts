@@ -3,9 +3,7 @@ import {distinctUntilChanged, filter, take} from 'rxjs/operators';
 
 export interface ConnectionSource {
   readonly isConnected: boolean;
-  readonly websocketService: {
-    readonly status: Observable<boolean>;
-  };
+  readonly status: Observable<boolean>;
 }
 
 export interface ResolverDispatchOptions {
@@ -47,7 +45,7 @@ export function dispatchWhenConnected(
       return new Subscription();
     }
 
-    return trackActivePage(connection, connection.websocketService.status.pipe(
+    return trackActivePage(connection, connection.status.pipe(
       filter(connected => connected),
       take(1)
     ).subscribe(() => dispatch()));
@@ -58,7 +56,7 @@ export function dispatchWhenConnected(
     dispatch();
   }
 
-  const registration = connection.websocketService.status.pipe(
+  const registration = connection.status.pipe(
     distinctUntilChanged()
   ).subscribe(connected => {
     if (!connected) {

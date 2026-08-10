@@ -6,7 +6,7 @@ describe('dispatchWhenConnected', () => {
     const status = new BehaviorSubject<boolean>(true);
     const dispatch = jasmine.createSpy('dispatch');
 
-    dispatchWhenConnected({isConnected: true, websocketService: {status}}, dispatch);
+    dispatchWhenConnected({isConnected: true, status}, dispatch);
     status.next(true);
     status.next(false);
     status.next(false);
@@ -21,7 +21,7 @@ describe('dispatchWhenConnected', () => {
     const dispatch = jasmine.createSpy('dispatch');
 
     const subscription = dispatchWhenConnected(
-      {isConnected: false, websocketService: {status}},
+      {isConnected: false, status},
       dispatch
     );
     status.next(false);
@@ -36,7 +36,7 @@ describe('dispatchWhenConnected', () => {
 
   it('replaces the previous page refresh when a new route resolves', () => {
     const status = new BehaviorSubject<boolean>(true);
-    const connection = {isConnected: true, websocketService: {status}};
+    const connection = {isConnected: true, status};
     const oldPageDispatch = jasmine.createSpy('oldPageDispatch');
     const activePageDispatch = jasmine.createSpy('activePageDispatch');
 
@@ -55,7 +55,7 @@ describe('dispatchWhenConnected', () => {
     const dispatch = jasmine.createSpy('dispatch');
 
     dispatchWhenConnected(
-      {isConnected: true, websocketService: {status}},
+      {isConnected: true, status},
       dispatch,
       {refreshOnReconnect: false},
     );
@@ -67,7 +67,7 @@ describe('dispatchWhenConnected', () => {
 
   it('cancels a waiting one-shot route when navigation replaces it', () => {
     const status = new BehaviorSubject<boolean>(false);
-    const connection = {isConnected: false, websocketService: {status}};
+    const connection = {isConnected: false, status};
     const oldPageDispatch = jasmine.createSpy('oldPageDispatch');
     const activePageDispatch = jasmine.createSpy('activePageDispatch');
 

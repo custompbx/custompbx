@@ -22,7 +22,7 @@ export class AuthGuardService  {
     if (isPublicRoute) return true;
     if (!this.cookie.getToken()) return this.router.createUrlTree(['/login']);
 
-    return this.ws.websocketService.status.pipe(
+    return this.ws.status.pipe(
       filter((connected): connected is boolean => typeof connected === 'boolean'),
       take(1),
       map(connected => connected || this.router.createUrlTree(['/login']))

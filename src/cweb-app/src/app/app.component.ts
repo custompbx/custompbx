@@ -64,7 +64,7 @@ export class AppComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(message => toast.error(errorMessages.message(message)));
 
-    wsData.proceedMessageType('none')
+    wsData.observePush('none')
       .pipe(
         filter(isUncorrelatedWsError),
         takeUntilDestroyed(this.destroyRef)

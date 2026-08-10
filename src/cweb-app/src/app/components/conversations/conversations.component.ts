@@ -266,7 +266,7 @@ export class ConversationsComponent {
       }
     };
 
-    this.ws.websocketService.status.pipe(
+    this.ws.status.pipe(
       distinctUntilChanged(),
       filter(connected => connected),
       takeUntilDestroyed(this.destroyRef)

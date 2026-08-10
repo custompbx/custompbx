@@ -42,7 +42,7 @@ export class ConversationsEffects {
       ofType(GetNewConversationMessage.type),
       map((action) => action),
       switchMap(action => {
-          return this.ws.proceedMessageType(action.type).pipe(
+          return this.ws.observePush(action.type).pipe(
             map((response) => {
               return StoreGetNewConversationMessage({response});
             }),

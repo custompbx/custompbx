@@ -37,7 +37,7 @@ export class ServiceStatusComponent {
 
   // WebSocket Connection Status Signal
   // We use filter(Boolean) to ensure we only get boolean true/false states.
-  public isConnected = toSignal(this.ws.websocketService.status.pipe(
+  public isConnected = toSignal(this.ws.status.pipe(
     filter(val => typeof val === 'boolean')
   ), { initialValue: null });
 
@@ -143,11 +143,8 @@ export class ServiceStatusComponent {
    * This is only run once upon the first successful connection.
    */
   trackDaemonState() {
-    if (this.dDataSubscribed) {
-      this.ws.websocketService.send('get_status', {});
-      return;
-    }
-    this.ws.waitDaemonData().pipe(
+    if (this.dDataSubscribed) return;
+    this.ws.watchDaemonStatus().pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(payload => {
       this.daemonStatusReceived.set(true);

@@ -2,6 +2,7 @@ import {Injectable, signal} from '@angular/core';
 import {defer, merge, Observable, of, Subject, Subscription, timer} from 'rxjs';
 import {catchError, distinctUntilChanged, filter, finalize, map, shareReplay, switchMap, take, tap, timeout} from 'rxjs/operators';
 import { WebsocketService } from './websocket';
+import {IWsMessage} from './websocket/websocket.interfaces';
 import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
 import {Iuser} from '../store/auth/auth.reducers';
@@ -58,12 +59,12 @@ export function stableRequestKey(method: string, responseType: string, data: Rec
 })
 
 export class WsDataService {
-  public readonly websocketService: WebsocketService;
   private readonly failureMessages = new Subject<WsFailure>();
   private readonly connected = signal(false);
   private readonly inFlightReads = new Map<string, Observable<IMessage>>();
 
   readonly failures = this.failureMessages.asObservable();
+  readonly status: Observable<boolean>;
 
   public get isConnected(): boolean {
     return this.connected();
@@ -73,8 +74,8 @@ export class WsDataService {
     private wsService: WebsocketService,
     private cookie: CookiesStorageService
   ) {
-    this.websocketService = this.wsService;
-    this.websocketService.status.subscribe(connected => this.connected.set(connected));
+    this.status = this.wsService.status;
+    this.status.subscribe(connected => this.connected.set(connected));
   }
 
   logIn(login: string, password: string): Observable<any> {
@@ -132,7 +133,7 @@ export class WsDataService {
       switchMap(response => {
         if (!shouldRetryRead(method, response, attempt)) return of(response);
         const retryTrigger: Observable<unknown> = response.error_code === WEBSOCKET_DISCONNECTED
-          ? this.websocketService.status.pipe(filter(Boolean), take(1))
+          ? this.wsService.status.pipe(filter(Boolean), take(1))
           : timer(SAFE_READ_RETRY_DELAY_MS);
         return retryTrigger.pipe(
           switchMap(() => this.requestAttempt(method, data, responseType, attempt + 1))
@@ -152,13 +153,13 @@ export class WsDataService {
       // Match on the complete wire stream. Authentication and authorization
       // failures retain their legacy response types (connection/no_access),
       // which must still terminate the request that produced them.
-      const matchingResponse$ = this.websocketService.messages.pipe(
+      const matchingResponse$ = this.wsService.messages.pipe(
         map(message => message as IMessage),
         filter(message => message.request_id === requestId)
       );
       const disconnected$ = sent.pipe(
         take(1),
-        switchMap(() => this.websocketService.status.pipe(filter(connected => !connected), take(1))),
+        switchMap(() => this.wsService.status.pipe(filter(connected => !connected), take(1))),
         map((): IMessage => ({
           MessageType: responseType,
           request_id: requestId,
@@ -199,9 +200,9 @@ export class WsDataService {
 
   subscriptionSender(method: string, data: any): Observable<any> {
     return new Observable(subscriber => {
-      const messages = this.websocketService.on<IMessage>(method).subscribe(subscriber);
-      const generations = this.websocketService.generation.pipe(distinctUntilChanged()).subscribe(() => {
-        this.websocketService.send(method, {
+      const messages = this.wsService.on<IMessage>(method).subscribe(subscriber);
+      const generations = this.wsService.generation.pipe(distinctUntilChanged()).subscribe(() => {
+        this.wsService.send(method, {
           token: this.cookie.getToken(),
           ...data,
           keep_subscription: true
@@ -214,18 +215,26 @@ export class WsDataService {
     });
   }
 
-  proceedMessageType(method: string): Observable<any> {
-    return this.websocketService.on<IMessage>(method);
+  observePush<T = unknown>(method: string): Observable<IWsMessage<T>> {
+    return this.wsService.on<T>(method);
   }
 
-  waitDaemonData(): Observable<any> {
-    this.websocketService.send('get_status', {});
-    return this.websocketService.on<IMessage>(WS.ON.CONNECTION);
+  watchDaemonStatus(): Observable<IMessage> {
+    return new Observable(subscriber => {
+      const messages = this.wsService.on<IMessage>(WS.ON.CONNECTION).subscribe(subscriber);
+      const generations = this.wsService.generation.pipe(distinctUntilChanged()).subscribe(() => {
+        this.wsService.send('get_status', {});
+      });
+      return () => {
+        messages.unsubscribe();
+        generations.unsubscribe();
+      };
+    });
   }
 
   getStatus(): Observable<Iuser> {
-    this.websocketService.send('login');
-    return this.websocketService.on<IMessage>(WS.ON.STATUS).pipe(
+    this.wsService.send('login');
+    return this.wsService.on<IMessage>(WS.ON.STATUS).pipe(
       filter((action) => 'status' === action.MessageType),
       map(message => <Iuser>{})
     );
@@ -243,12 +252,12 @@ export class WsDataService {
     data: Record<string, unknown>,
     onSent: () => void = () => undefined,
   ): Subscription {
-    if (this.websocketService.send(method, data)) {
+    if (this.wsService.send(method, data)) {
       onSent();
       return new Subscription();
     }
-    return this.websocketService.status.pipe(filter(Boolean), take(1)).subscribe(() => {
-      if (this.websocketService.send(method, data)) onSent();
+    return this.wsService.status.pipe(filter(Boolean), take(1)).subscribe(() => {
+      if (this.wsService.send(method, data)) onSent();
     });
   }
 }
