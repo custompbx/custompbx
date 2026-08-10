@@ -460,40 +460,29 @@ func ESLConnectKeeper(eventChannel chan interface{}, logsChannel chan mainStruct
 	defer connectionTick.Stop()
 	defer reconcileTick.Stop()
 	Connect(eventChannel, logsChannel)
-	connected := initializeESLConnection(eventChannel)
-	failures := 0
-	nextAttempt := time.Now().Add(eslReconnectDelay(failures))
+	state := newESLReconnectState(initializeESLConnection(eventChannel), time.Now())
 
 	for {
 		select {
 		case now := <-connectionTick.C:
-			if esl != nil && esl.Connected() {
+			available := esl != nil && esl.Connected()
+			disconnected, attempt := state.observe(now, available)
+			if available {
 				daemonCache.SetESL(true, nil)
-				connected = true
-				failures = 0
 				continue
 			}
-			if connected {
+			if disconnected {
 				daemonCache.SetESL(false, errors.New("ESL connection unavailable"))
 				eventChannel <- daemonCache.Snapshot()
-				connected = false
-				failures = 0
-				nextAttempt = now
 			}
-			if now.Before(nextAttempt) {
+			if !attempt {
 				continue
 			}
 			log.Println("Reconnecting to ESL...")
 			daemonCache.SetESL(false, errors.New("ESL connection unavailable"))
 			daemonCache.RecordESLReconnect()
 			Connect(eventChannel, logsChannel)
-			connected = initializeESLConnection(eventChannel)
-			if connected {
-				failures = 0
-				continue
-			}
-			failures++
-			nextAttempt = now.Add(eslReconnectDelay(failures))
+			state.recordAttempt(now, initializeESLConnection(eventChannel))
 		case <-reconcileTick.C:
 			if esl != nil && esl.Connected() {
 				GetChannels(eventChannel)
@@ -504,6 +493,48 @@ func ESLConnectKeeper(eventChannel chan interface{}, logsChannel chan mainStruct
 			reloadDemoCDRModule()
 		}
 	}
+}
+
+type eslReconnectState struct {
+	connected   bool
+	failures    int
+	nextAttempt time.Time
+}
+
+func newESLReconnectState(connected bool, now time.Time) eslReconnectState {
+	return eslReconnectState{
+		connected:   connected,
+		nextAttempt: now.Add(eslReconnectDelay(0)),
+	}
+}
+
+// observe records the current socket state and reports whether callers should
+// publish a disconnect transition and attempt a reconnect. Keeping this state
+// machine independent of the socket makes disconnect/recovery behavior
+// deterministic and testable without a live FreeSWITCH process.
+func (state *eslReconnectState) observe(now time.Time, available bool) (disconnected bool, attempt bool) {
+	if available {
+		state.connected = true
+		state.failures = 0
+		return false, false
+	}
+	if state.connected {
+		state.connected = false
+		state.failures = 0
+		state.nextAttempt = now
+		disconnected = true
+	}
+	return disconnected, !now.Before(state.nextAttempt)
+}
+
+func (state *eslReconnectState) recordAttempt(now time.Time, connected bool) {
+	state.connected = connected
+	if connected {
+		state.failures = 0
+		return
+	}
+	state.failures++
+	state.nextAttempt = now.Add(eslReconnectDelay(state.failures))
 }
 
 const (
