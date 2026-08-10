@@ -146,7 +146,7 @@ func correlateEventResponse(event string, response webStruct.UserResponse) webSt
 		response.MessageType = event
 	}
 	if response.Error != "" && response.ErrorCode == "" {
-		response.ErrorCode = errorCodeOperationFailed
+		response.ErrorCode, response.Retryable = classifyOperationError(response.Error)
 	}
 	return response
 }

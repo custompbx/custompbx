@@ -207,7 +207,7 @@ func addRegex(data *webStruct.MessageData) webStruct.UserResponse {
 
 	regex, err := pbxcache.SetConditionRegex(condition, data.Regex.Field, data.Regex.Expression)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	regexes := regex.Condition.Regexes.Props()
@@ -232,7 +232,7 @@ func addAction(data *webStruct.MessageData) webStruct.UserResponse {
 
 	action, err := pbxcache.SetConditionAction(condition, data.Action.Application, data.Action.Data, data.Action.Inline)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	actions := action.Condition.Actions.Props()
@@ -257,7 +257,7 @@ func addAntiAction(data *webStruct.MessageData) webStruct.UserResponse {
 
 	antiAction, err := pbxcache.SetConditionAntiAction(condition, data.AntiAction.Application, data.AntiAction.Data)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	antiActions := antiAction.Condition.AntiActions.Props()
@@ -462,7 +462,7 @@ func addContext(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.SetContext(data.Name)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	items := make(map[int64]*mainStruct.Context)
 	items[res.Id] = res
@@ -486,7 +486,7 @@ func addExtension(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.SetContextExtension(context, data.Name, "")
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	items := []*mainStruct.Extension{res}
 
@@ -505,7 +505,7 @@ func addCondition(data *webStruct.MessageData) webStruct.UserResponse {
 
 	condition, err := pbxcache.SetExtensionCondition(extension, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "")
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	conditions := []*mainStruct.Condition{condition}
 	item := map[int64]*[]*mainStruct.Condition{condition.Extension.Id: &conditions}
@@ -529,7 +529,7 @@ func renameContext(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.RenameContext(context, data.Name)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	items := make(map[int64]*mainStruct.Context)
 	items[res.Id] = res
@@ -553,7 +553,7 @@ func renameExtension(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.RenameExtension(extension, data.Name)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	items := []*mainStruct.Extension{res}
 
@@ -572,7 +572,7 @@ func deleteContext(data *webStruct.MessageData) webStruct.UserResponse {
 
 	err := pbxcache.DeleteContext(context)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Id: &context.Id, MessageType: data.Event}
@@ -590,7 +590,7 @@ func deleteExtension(data *webStruct.MessageData) webStruct.UserResponse {
 
 	err := pbxcache.DeleteExtension(extension)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{AffectedId: &extension.Id, Id: &extension.Context.Id, MessageType: data.Event}
@@ -612,7 +612,7 @@ func switchExtensionContinue(data *webStruct.MessageData) webStruct.UserResponse
 
 	err := pbxcache.SwitchExtensionContinue(extension, data.Value)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	items := []*mainStruct.Extension{extension}

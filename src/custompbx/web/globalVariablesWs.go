@@ -103,7 +103,7 @@ func AddGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 	variable, err := pbxcache.SetGlobalVariable(data.Variable.Name, data.Variable.Value, data.Variable.Type, false)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	if variable.Type == "set" {
 		sendGlobalVariableCommand("global_setvar " + data.Variable.Name + "=" + data.Variable.Value)

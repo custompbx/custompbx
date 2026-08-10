@@ -23,6 +23,9 @@ describe('WsErrorMessageService', () => {
 
   it('maps stable protocol error codes to localized messages', () => {
     expect(service.message({error_code: 'invalid_message'})).toBe('wsErrors.invalidRequest');
+    expect(service.message({error_code: 'invalid_request'})).toBe('wsErrors.invalidRequest');
+    expect(service.message({error_code: 'not_found'})).toBe('wsErrors.operationFailed');
+    expect(service.message({error_code: 'conflict'})).toBe('wsErrors.operationFailed');
     expect(service.message({error_code: 'unknown_event'})).toBe('wsErrors.unsupportedOperation');
     expect(service.message({error_code: 'dependency_unavailable'})).toBe('wsErrors.serviceUnavailable');
     expect(service.message({error_code: 'request_timeout'})).toBe('wsErrors.requestTimedOut');

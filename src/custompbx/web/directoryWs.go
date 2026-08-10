@@ -23,7 +23,7 @@ func getDirectoryByParent(data *webStruct.MessageData, item interface{}) webStru
 		filter,
 	)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -40,7 +40,7 @@ func getDirectoryByParents(data *webStruct.MessageData, item interface{}) webStr
 		filter,
 	)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -53,7 +53,7 @@ func getDirectoryById(data *webStruct.MessageData, item interface{}) webStruct.U
 
 	res, err := intermediateDB.GetByIdArg(item, data.Id)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -71,7 +71,7 @@ func ImportXMLDomain(data *webStruct.MessageData) webStruct.UserResponse {
 
 	err := fsesl.ParseDirectoryXML(data.File)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	//items := pbxcache.GetDomains()
 
@@ -145,7 +145,7 @@ func addNewUser(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := altData.SetDirectoryDomainUser(domain.Id, data.Name, "", "", "")
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	userI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomainUser{Id: res})
@@ -181,7 +181,7 @@ func ImportXMLDomainUser(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	err = fsesl.ParseDirectoryUsersXML(domain.Id, data.File)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return successResponse(data.Event)

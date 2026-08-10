@@ -4,6 +4,7 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
+	"strings"
 
 	"github.com/custompbx/customorm"
 )
@@ -15,6 +16,9 @@ const (
 	configMaxLimit   = 250
 
 	errorCodeInvalidMessage         = "invalid_message"
+	errorCodeInvalidRequest         = "invalid_request"
+	errorCodeNotFound               = "not_found"
+	errorCodeConflict               = "conflict"
 	errorCodeUnknownEvent           = "unknown_event"
 	errorCodeDependencyUnavailable  = "dependency_unavailable"
 	errorCodeInternal               = "internal_error"
@@ -30,7 +34,39 @@ type paginatedResult struct {
 }
 
 func errorResponse(event, message string) webStruct.UserResponse {
-	return codedErrorResponse(event, errorCodeOperationFailed, message, false)
+	code, retryable := classifyOperationError(message)
+	return codedErrorResponse(event, code, message, retryable)
+}
+
+func dependencyErrorResponse(event string, err error) webStruct.UserResponse {
+	message := "dependency unavailable"
+	if err != nil {
+		message = err.Error()
+	}
+	return codedErrorResponse(event, errorCodeDependencyUnavailable, message, true)
+}
+
+// classifyOperationError gives legacy handlers the same stable wire contract as
+// newer handlers while their human-readable error text remains backward compatible.
+func classifyOperationError(message string) (string, bool) {
+	normalized := strings.ToLower(strings.TrimSpace(message))
+	switch {
+	case normalized == "":
+		return errorCodeInternal, false
+	case strings.Contains(normalized, "not found"), strings.Contains(normalized, "not added"):
+		return errorCodeNotFound, false
+	case strings.Contains(normalized, "already exists"):
+		return errorCodeConflict, false
+	case normalized == "empty data",
+		normalized == "no id",
+		strings.HasPrefix(normalized, "wrong "),
+		strings.Contains(normalized, "too many"),
+		strings.Contains(normalized, "to many"),
+		strings.Contains(normalized, "dynamic variable name"):
+		return errorCodeInvalidRequest, false
+	default:
+		return errorCodeOperationFailed, false
+	}
 }
 
 func codedErrorResponse(event, code, message string, retryable bool) webStruct.UserResponse {
