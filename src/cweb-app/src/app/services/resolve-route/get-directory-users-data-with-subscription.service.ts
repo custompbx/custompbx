@@ -22,6 +22,6 @@ export class GetDirectoryUsersDataWithSubscriptionService  {
       this.store.dispatch(new SubscriptionList({values: [new GetWebUsersByDirectory(null).type, new GetDirectoryUsers(null).type]}));
       this.store.dispatch(new GetDirectoryUsers(null));
       this.store.dispatch(new GetWebUsersByDirectory(null));
-    });
+    }, {refreshOnReconnect: false});
   }
 }

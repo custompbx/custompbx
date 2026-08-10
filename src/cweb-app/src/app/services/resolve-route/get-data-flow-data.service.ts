@@ -22,6 +22,6 @@ export class GetDataFlowDataService  {
       this.store.dispatch(new SubscriptionList({values: [new GetDashboard(null).type, new GetModules(null).type]}));
       this.store.dispatch(new GetModules(null));
       this.store.dispatch(new GetDashboard(null));
-    });
+    }, {refreshOnReconnect: false});
   }
 }
