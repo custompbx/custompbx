@@ -12,7 +12,7 @@ import (
 
 func runCLICommand(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty command", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty command")
 	}
 	res := fsesl.OneTimeConnectCommand(strings.TrimSpace(data.Name))
 
@@ -21,7 +21,7 @@ func runCLICommand(data *webStruct.MessageData) webStruct.UserResponse {
 
 func RealFSCLIConnect(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty command", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty command")
 	}
 	res := fsesl.OneTimeConnectCommand(strings.TrimSpace(data.Name))
 
@@ -30,7 +30,7 @@ func RealFSCLIConnect(data *webStruct.MessageData) webStruct.UserResponse {
 
 func RealFSCLICommand(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty command", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty command")
 	}
 	res := fsesl.OneTimeConnectCommand(strings.TrimSpace(data.Name))
 
@@ -41,7 +41,7 @@ func GetLogs(data *webStruct.MessageData) webStruct.UserResponse {
 	limit, offset := normalizePagination(data.DBRequest.Limit, data.DBRequest.Offset)
 	logs, err := db.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order, cache.GetCurrentInstanceId())
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Logs: &logs, MessageType: data.Event}
@@ -51,7 +51,7 @@ func getHEP(data *webStruct.MessageData) webStruct.UserResponse {
 	limit, offset := normalizePagination(data.DBRequest.Limit, data.DBRequest.Offset)
 	heps, err := db.GetHEPList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{HEPs: &heps, MessageType: data.Event}
@@ -59,11 +59,11 @@ func getHEP(data *webStruct.MessageData) webStruct.UserResponse {
 
 func GetHEPDetails(data *webStruct.MessageData) webStruct.UserResponse {
 	if len(data.ArrVal) == 0 {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 	heps, err := db.GetHEPDetailsList(data.ArrVal, cache.GetCurrentInstanceId())
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{HEPsDetails: &heps, MessageType: data.Event}
@@ -78,17 +78,17 @@ func GetInstances(data *webStruct.MessageData) webStruct.UserResponse {
 
 func UpdateInstanceDescription(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "no id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no id")
 	}
 
 	instance := cache.GetFSInstances().GetById(data.Id)
 	if instance == nil {
-		return webStruct.UserResponse{Error: "instance not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "instance not found")
 	}
 
 	err := pbxcache.UpdateFSInstanceDescription(instance, data.Value)
 	if err != nil {
-		return webStruct.UserResponse{Error: "can't update", MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	item := map[int64]*mainStruct.FsInstance{instance.Id: instance}
 

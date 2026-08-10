@@ -18,7 +18,7 @@ func getCDR(data *webStruct.MessageData) webStruct.UserResponse {
 	offset := data.DBRequest.Offset * limit
 	cdr, err := cdrDb.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	/*
 		if cdr == nil {
@@ -30,37 +30,46 @@ func getCDR(data *webStruct.MessageData) webStruct.UserResponse {
 
 func getPhoneCreds(data *webStruct.MessageData) webStruct.UserResponse {
 	if !data.Context.User.SipId.Valid {
-		return webStruct.UserResponse{Error: "no config", MessageType: data.Event}
+		return notFoundResponse(data.Event, "no config")
 	}
 
 	userI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomainUser{Id: data.Context.User.SipId.Int64})
-	if err != nil || userI == nil {
-		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if userI == nil {
+		return notFoundResponse(data.Event, "user not found")
 	}
 	directoryUser, ok := userI.(altStruct.DirectoryDomainUser)
 	if !ok {
-		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "user not found")
 	}
 
 	param, err := intermediateDB.GetByValue(
 		&altStruct.DirectoryDomainUserParameter{Name: "password", Parent: &directoryUser},
 		map[string]bool{"Parent": true, "Name": true},
 	)
-	if err != nil || len(param) == 0 {
-		return webStruct.UserResponse{Error: "user password not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if len(param) == 0 {
+		return notFoundResponse(data.Event, "user password not found")
 	}
 	directoryUserParam, ok := param[0].(altStruct.DirectoryDomainUserParameter)
 	if !ok {
-		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "user not found")
 	}
 
 	domainI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomain{Id: directoryUser.Parent.Id})
-	if err != nil || domainI == nil {
-		return webStruct.UserResponse{Error: "user domain not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if domainI == nil {
+		return notFoundResponse(data.Event, "user domain not found")
 	}
 	domain, ok := domainI.(altStruct.DirectoryDomain)
 	if !ok {
-		return webStruct.UserResponse{Error: "user domain not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "user domain not found")
 	}
 
 	password := directoryUserParam.Value
@@ -70,18 +79,21 @@ func getPhoneCreds(data *webStruct.MessageData) webStruct.UserResponse {
 			&altStruct.DirectoryDomainParameter{Name: "password", Parent: &domain},
 			map[string]bool{"Parent": true, "Name": true},
 		)
-		if err != nil || len(paramI) == 0 {
-			return webStruct.UserResponse{Error: "domain directory password not found", MessageType: data.Event}
+		if err != nil {
+			return dependencyErrorResponse(data.Event, err)
+		}
+		if len(paramI) == 0 {
+			return notFoundResponse(data.Event, "domain directory password not found")
 		}
 		domainParam, ok := paramI[0].(altStruct.DirectoryDomainParameter)
 		if !ok {
-			return webStruct.UserResponse{Error: "domain directory not found", MessageType: data.Event}
+			return notFoundResponse(data.Event, "domain directory not found")
 		}
 
 		password = domainParam.Value
 	}
 	if password == "" || (data.Context.User.Ws == "" && data.Context.User.VertoWs == "") /*|| user.Stun == ""*/ {
-		return webStruct.UserResponse{Error: "no enough params params", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no enough params params")
 	}
 
 	creds := webStruct.PhoneCreds{}

@@ -46,6 +46,18 @@ func dependencyErrorResponse(event string, err error) webStruct.UserResponse {
 	return codedErrorResponse(event, errorCodeDependencyUnavailable, message, true)
 }
 
+func invalidRequestResponse(event, message string) webStruct.UserResponse {
+	return codedErrorResponse(event, errorCodeInvalidRequest, message, false)
+}
+
+func notFoundResponse(event, message string) webStruct.UserResponse {
+	return codedErrorResponse(event, errorCodeNotFound, message, false)
+}
+
+func operationFailedResponse(event, message string) webStruct.UserResponse {
+	return codedErrorResponse(event, errorCodeOperationFailed, message, false)
+}
+
 // classifyOperationError gives legacy handlers the same stable wire contract as
 // newer handlers while their human-readable error text remains backward compatible.
 func classifyOperationError(message string) (string, bool) {
@@ -58,7 +70,15 @@ func classifyOperationError(message string) (string, bool) {
 	case strings.Contains(normalized, "already exists"):
 		return errorCodeConflict, false
 	case normalized == "empty data",
+		normalized == "empty command",
+		normalized == "empty request",
 		normalized == "no id",
+		normalized == "no config",
+		normalized == "no mandatory params",
+		normalized == "unknown command",
+		normalized == "unknown config",
+		normalized == "wrong usage",
+		strings.Contains(normalized, "no enough params"),
 		strings.HasPrefix(normalized, "wrong "),
 		strings.Contains(normalized, "too many"),
 		strings.Contains(normalized, "to many"),

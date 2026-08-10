@@ -39,7 +39,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 
 	module := altData.GetConfInstanceByStruct(item, parent)
 	if module == nil {
-		return webStruct.UserResponse{Error: "unknown config", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "unknown config")
 	}
 	var res interface{}
 	var err error
@@ -50,7 +50,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 			filterStr,
 		)
 		if err != nil {
-			return errorResponse(data.Event, err.Error())
+			return dependencyErrorResponse(data.Event, err)
 		}
 		//TODO: with total all the time
 		filterStr.Count = true
@@ -59,14 +59,14 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 			filterStr,
 		)
 		if err != nil {
-			return errorResponse(data.Event, err.Error())
+			return dependencyErrorResponse(data.Event, err)
 		}
 		if len(resCount) == 0 {
-			return errorResponse(data.Event, "can't count total")
+			return operationFailedResponse(data.Event, "can't count total")
 		}
 		total, ok := resCount[0].(int64)
 		if !ok {
-			return errorResponse(data.Event, "can't get total")
+			return operationFailedResponse(data.Event, "can't get total")
 		}
 		res = paginatedResult{Items: res, Total: total}
 	} else {
@@ -77,7 +77,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 	}
 
 	if err != nil {
-		return errorResponse(data.Event, err.Error())
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return dataResponse(data.Event, res)
@@ -90,13 +90,13 @@ func getConferenceLayoutConfig() *altStruct.ConfigurationsList {
 
 func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	if data.Name != "layout" && data.Name != "group" {
-		return webStruct.UserResponse{Error: "wrong usage", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong usage")
 	}
 	var parent interface{}
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true}}
 	parent, err := altData.GetCurrentConfigByName(mainStruct.ConfConferenceLayouts)
 	if err != nil {
-		return webStruct.UserResponse{Error: "parent error", MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	if parent == (*altStruct.ConfigurationsList)(nil) {
 		exists := false
@@ -105,7 +105,7 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 
 	module := altData.GetConfInstanceByStruct(item, parent)
 	if module == nil {
-		return webStruct.UserResponse{Error: "unknown config", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "unknown config")
 	}
 	var res interface{}
 
@@ -115,7 +115,7 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 	)
 
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -129,7 +129,7 @@ func getConfigInnerParent(data *webStruct.MessageData, item interface{}) webStru
 		filter,
 	)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: &res, MessageType: data.Event}
@@ -141,11 +141,11 @@ func delConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 	}*/
 	res, err := intermediateDB.GetByIdFromDB(item)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	err = intermediateDB.DeleteById(item)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: &res, MessageType: data.Event}
@@ -155,12 +155,12 @@ func setConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 	log.Printf("%+v", item)
 	res, err := intermediateDB.InsertItem(item)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	result, err := intermediateDB.GetByIdArg(item, res)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: &result, MessageType: data.Event}
@@ -172,11 +172,11 @@ func updateConfig(data *webStruct.MessageData, item interface{}) webStruct.UserR
 		A []string
 	})
 	if !ok {
-		return webStruct.UserResponse{Error: "no mandatory params", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no mandatory params")
 	}
 	result, err := intermediateDB.UpdateFunc(items.S, items.A)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	var returnList bool
@@ -200,7 +200,7 @@ func GetConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 		map[string]bool{"Parent": true},
 	)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	result := pbxcache.GetConfigs(res)
@@ -210,18 +210,21 @@ func GetConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func reloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "configuration not found")
 	}
 	res, err := intermediateDB.GetByValue(
 		&altStruct.ConfigurationsList{Id: data.Id},
 		map[string]bool{"Id": true},
 	)
-	if err != nil || len(res) == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if len(res) == 0 {
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 	module, ok := res[0].(altStruct.ConfigurationsList)
 	if !ok {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 
 	comm := "reload " + mainStruct.GetModuleNameByConfName(module.Name)
@@ -230,7 +233,7 @@ func reloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	_, err = fsesl.SendBgapiCmd(comm)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{MessageType: data.Event}
@@ -238,19 +241,22 @@ func reloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func unloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "configuration not found")
 	}
 	res, err := intermediateDB.GetByValue(
 		&altStruct.ConfigurationsList{Id: data.Id},
 		map[string]bool{"Id": true},
 	)
-	if err != nil || len(res) == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if len(res) == 0 {
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 	module, ok := res[0].(altStruct.ConfigurationsList)
 
 	if !ok {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 
 	comm := "unload " + mainStruct.GetModuleNameByConfName(module.Name)
@@ -259,7 +265,7 @@ func unloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	_, err = fsesl.SendBgapiCmd(comm)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{MessageType: data.Event}
@@ -267,20 +273,23 @@ func unloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func loadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "configuration not found")
 	}
 	res, err := intermediateDB.GetByValue(
 		&altStruct.ConfigurationsList{Id: data.Id},
 		map[string]bool{"Id": true},
 	)
 
-	if err != nil || len(res) == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if len(res) == 0 {
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 	module, ok := res[0].(altStruct.ConfigurationsList)
 
 	if !ok {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "configuration not found")
 	}
 
 	comm := "load " + mainStruct.GetModuleNameByConfName(module.Name)
@@ -289,14 +298,14 @@ func loadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	_, err = fsesl.SendBgapiCmd(comm)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	return webStruct.UserResponse{MessageType: data.Event}
 }
 
 func switchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 || data.Enabled == nil {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "configuration not found")
 	}
 
 	err := intermediateDB.UpdateByIdByValuesMap(
@@ -304,7 +313,7 @@ func switchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 		map[string]bool{"Enabled": true},
 	)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	res, err := intermediateDB.GetByValue(
@@ -312,7 +321,7 @@ func switchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 		map[string]bool{"Parent": true},
 	)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	result := pbxcache.GetConfigs(res)
@@ -322,13 +331,13 @@ func switchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func importConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	confName := data.Name + ".conf"
 	err := fsesl.GetXMLModuleConfiguration(confName)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	if confName == mainStruct.ConfConference {
@@ -340,7 +349,7 @@ func importConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func TruncateModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "configuration not found", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "configuration not found")
 	}
 
 	// if conference delete conference layouts too
@@ -362,7 +371,7 @@ func TruncateModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 
 	err := intermediateDB.DeleteById(&altStruct.ConfigurationsList{Id: data.Id})
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	res, err := intermediateDB.GetByValue(
@@ -370,7 +379,7 @@ func TruncateModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 		map[string]bool{"Parent": true},
 	)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	result := pbxcache.GetConfigs(res)
@@ -379,12 +388,12 @@ func TruncateModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 
 func ImportXMLModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.File == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	err := fsesl.ParseConfigXML(data.File)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return invalidRequestResponse(data.Event, err.Error())
 	}
 
 	res, err := intermediateDB.GetByValue(
@@ -392,7 +401,7 @@ func ImportXMLModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 		map[string]bool{"Parent": true},
 	)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	result := pbxcache.GetConfigs(res)
@@ -408,7 +417,7 @@ func importConfAllModules(data *webStruct.MessageData) webStruct.UserResponse {
 
 func fromScratchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	confName := data.Name + ".conf"
@@ -419,33 +428,39 @@ func fromScratchConfModules(data *webStruct.MessageData) webStruct.UserResponse 
 
 func runProfileCommand(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong id")
 	}
 
 	profileI, err := intermediateDB.GetByIdFromDB(&altStruct.ConfigSofiaProfile{Id: data.Id})
-	if err != nil || profileI == nil {
-		return webStruct.UserResponse{Error: "profile not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if profileI == nil {
+		return notFoundResponse(data.Event, "profile not found")
 	}
 	profile, ok := profileI.(altStruct.ConfigSofiaProfile)
 	if !ok {
-		return webStruct.UserResponse{Error: "profile not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "profile not found")
 	}
 	if data.Name == "" || !mainStruct.CheckCommand(data.Name) {
-		return webStruct.UserResponse{Error: "unknown command", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "unknown command")
 	}
 
 	if (data.Name == mainStruct.CommandSofiaProfileKillgw || data.Name == mainStruct.CommandSofiaProfileStartgw) && data.IdInt == 0 {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 	gatewayName := ""
 	if data.Name == mainStruct.CommandSofiaProfileKillgw || data.Name == mainStruct.CommandSofiaProfileStartgw {
 		gatewayI, err := intermediateDB.GetByIdFromDB(&altStruct.ConfigSofiaProfileGateway{Id: data.IdInt})
-		if err != nil || gatewayI == nil {
-			return webStruct.UserResponse{Error: "gateway not found", MessageType: data.Event}
+		if err != nil {
+			return dependencyErrorResponse(data.Event, err)
+		}
+		if gatewayI == nil {
+			return notFoundResponse(data.Event, "gateway not found")
 		}
 		gateway, ok := gatewayI.(altStruct.ConfigSofiaProfileGateway)
 		if !ok {
-			return webStruct.UserResponse{Error: "gateway not found", MessageType: data.Event}
+			return notFoundResponse(data.Event, "gateway not found")
 		}
 		gatewayName = gateway.Name
 	}
@@ -454,7 +469,7 @@ func runProfileCommand(data *webStruct.MessageData) webStruct.UserResponse {
 
 	_, err = fsesl.SendBgapiCmd(command)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{MessageType: data.Event}
@@ -476,31 +491,31 @@ func runProfileCommand(data *webStruct.MessageData) webStruct.UserResponse {
 func ImportCallcenterAgentsAdnTiers(data *webStruct.MessageData) webStruct.UserResponse {
 	fsesl.GetCallcenterAgents()
 	fsesl.GetCallcenterTiers()
-	return webStruct.UserResponse{}
+	return successResponse(data.Event)
 }
 
 func runCallcenterQueueCommand(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong id")
 	}
 
 	queueI, err := intermediateDB.GetByIdFromDB(&altStruct.ConfigCallcenterQueue{Id: data.Id})
 	if err != nil {
-		return webStruct.UserResponse{Error: "queue not found", MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	queue, ok := queueI.(altStruct.ConfigCallcenterQueue)
 	if !ok {
-		return webStruct.UserResponse{Error: "queue not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "queue not found")
 	}
 	if data.Name == "" || !mainStruct.CheckQueueCommand(data.Name) {
-		return webStruct.UserResponse{Error: "unknown command", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "unknown command")
 	}
 
 	command := fmt.Sprintf("callcenter_config queue %s %s", data.Name, queue.Name)
 
 	_, err = fsesl.SendBgapiCmd(command)
 	if err != nil {
-		return webStruct.UserResponse{MessageType: data.Event, Error: err.Error()}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{MessageType: data.Event}
