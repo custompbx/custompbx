@@ -25,16 +25,16 @@ func GetGlobalVariables(data *webStruct.MessageData) webStruct.UserResponse {
 
 func UpdateGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Variable.Id == 0 || data.Variable.Name == "" || data.Variable.Value == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	if mainStruct.IsDynamicGlobalVar(data.Variable.Name) {
-		return webStruct.UserResponse{Error: "Dynamic variable name", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "dynamic variable name")
 	}
 
 	variable := pbxcache.GetGlobalVariableById(data.Variable.Id)
 	if variable == nil {
-		return webStruct.UserResponse{Error: "variable not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "variable not found")
 	}
 
 	if variable.Type == "set" {
@@ -46,7 +46,7 @@ func UpdateGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.UpdateGlobalVariable(variable, data.Variable.Name, data.Variable.Value, data.Variable.Type)
 	if err != nil || res == 0 {
-		return webStruct.UserResponse{Error: "can't add", MessageType: data.Event}
+		return operationFailedResponse(data.Event, "can't update")
 	}
 	item := map[int64]*mainStruct.GlobalVariable{variable.Id: variable}
 	SaveGlobalVarsToFile(false)
@@ -55,21 +55,21 @@ func UpdateGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 func SwitchGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Variable.Id == 0 {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	if mainStruct.IsDynamicGlobalVar(data.Variable.Name) {
-		return webStruct.UserResponse{Error: "Dynamic variable name", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "dynamic variable name")
 	}
 
 	variable := pbxcache.GetGlobalVariableById(data.Variable.Id)
 	if variable == nil {
-		return webStruct.UserResponse{Error: "variableeter not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "variable not found")
 	}
 
 	res, err := pbxcache.SwitchGlobalVariable(variable, data.Variable.Enabled)
 	if err != nil || res == 0 {
-		return webStruct.UserResponse{Error: "can't change", MessageType: data.Event}
+		return operationFailedResponse(data.Event, "can't change")
 	}
 	if variable.Type == "set" {
 		if data.Variable.Enabled {
@@ -86,19 +86,19 @@ func SwitchGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 func AddGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Variable.Id != 0 || data.Variable.Name == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 	if data.Variable.Type == "" {
 		data.Variable.Type = "set"
 	}
 
 	if mainStruct.IsDynamicGlobalVar(data.Variable.Name) {
-		return webStruct.UserResponse{Error: "Dynamic variable name", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "dynamic variable name")
 	}
 
 	variable := pbxcache.GetGlobalVariableByName(data.Variable.Name)
 	if variable != nil {
-		return webStruct.UserResponse{Error: "variable name already exists", MessageType: data.Event}
+		return codedErrorResponse(data.Event, errorCodeConflict, "variable name already exists", false)
 	}
 
 	variable, err := pbxcache.SetGlobalVariable(data.Variable.Name, data.Variable.Value, data.Variable.Type, false)
@@ -115,21 +115,21 @@ func AddGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 
 func DelGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Variable.Id == 0 {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	if mainStruct.IsDynamicGlobalVar(data.Variable.Name) {
-		return webStruct.UserResponse{Error: "Dynamic variable name", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "dynamic variable name")
 	}
 
 	variable := pbxcache.GetGlobalVariableById(data.Variable.Id)
 	if variable == nil {
-		return webStruct.UserResponse{Error: "variableeter not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "variable not found")
 	}
 
 	res := pbxcache.DelGlobalVariable(variable)
 	if res == 0 {
-		return webStruct.UserResponse{Error: "can't delete", MessageType: data.Event}
+		return operationFailedResponse(data.Event, "can't delete")
 	}
 	SaveGlobalVarsToFile(false)
 	if variable.Type == "set" {
@@ -146,21 +146,21 @@ func ImportGlobalVariables(data *webStruct.MessageData) webStruct.UserResponse {
 
 func MoveGlobalVariable(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong id")
 	}
 
 	if data.CurrentIndex == 0 || data.PreviousIndex == 0 {
-		return webStruct.UserResponse{Error: "wrong position", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong position")
 	}
 
 	variable := pbxcache.GetGlobalVariableById(data.Id)
 	if variable == nil || variable.Position != data.PreviousIndex {
-		return webStruct.UserResponse{Error: "variable not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "variable not found")
 	}
 
 	err := pbxcache.MoveGlobalVariable(variable, data.CurrentIndex)
 	if err != nil {
-		return webStruct.UserResponse{Error: "can't move action", MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	items := pbxcache.GetGlobalVariableList()

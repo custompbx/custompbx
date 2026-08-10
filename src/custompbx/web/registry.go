@@ -245,7 +245,7 @@ func unsubscribe(data *webStruct.MessageData, wsContext *webStruct.WsContext) we
 
 func updateSettings(data *webStruct.MessageData) webStruct.UserResponse {
 	if err := data.Payload.Web.NormalizeAndValidateOrigins(); err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: "settings"}
+		return invalidRequestResponse("settings", err.Error())
 	}
 	data.Payload.Web.Route = normalizeRoute(data.Payload.Web.Route)
 	data.Payload.XMLCurl.Route = normalizeRoute(data.Payload.XMLCurl.Route)
@@ -488,7 +488,7 @@ func getDirectoryUsers(data *webStruct.MessageData) webStruct.UserResponse {
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomain{}, adminOnly())
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	var ids []int64
 	for _, d := range domains {
@@ -502,7 +502,7 @@ func getDirectoryUsers(data *webStruct.MessageData) webStruct.UserResponse {
 	resp2 := getUserForConfig(data, getDirectoryByParents, &altStruct.DirectoryDomainUser{}, adminOnly())
 	users, ok := resp2.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "users not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "users not found")
 	}
 	directoryCache := cache.GetDirectoryCache()
 	for k, u := range users {
@@ -524,7 +524,7 @@ func getDirectoryUserDetails(data *webStruct.MessageData) webStruct.UserResponse
 	userMsg := getUserForConfig(data, getDirectoryById, &altStruct.DirectoryDomainUser{}, adminOnly())
 	user, ok := userMsg.Data.(altStruct.DirectoryDomainUser)
 	if !ok {
-		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "user not found")
 	}
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUserParameter{}, adminOnly())
 	resp2 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUserVariable{}, adminOnly())
@@ -568,7 +568,7 @@ func updateDirectoryUserVariable(data *webStruct.MessageData) webStruct.UserResp
 func updateDirectoryUserCache(data *webStruct.MessageData) webStruct.UserResponse {
 	cacheValue, err := strconv.ParseUint(data.Value, 10, 32)
 	if err != nil {
-		return webStruct.UserResponse{Error: "wrong data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong data")
 	}
 	return getUserForConfig(data, updateConfig, struct {
 		S interface{}
@@ -635,7 +635,7 @@ func getDirectoryGroups(data *webStruct.MessageData) webStruct.UserResponse {
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomain{}, adminOnly())
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	var ids []int64
 	for _, d := range domains {
@@ -657,7 +657,7 @@ func getDirectoryGroupUsers(data *webStruct.MessageData) webStruct.UserResponse 
 	resp0 := getUserForConfig(data, getDirectoryById, &altStruct.DirectoryDomainGroup{}, adminOnly())
 	group, ok := resp0.Data.(altStruct.DirectoryDomainGroup)
 	if !ok || group.Id == 0 || group.Parent.Id == 0 {
-		return webStruct.UserResponse{Error: "group not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "group not found")
 	}
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainGroupUser{}, adminOnly())
 	data.Id = group.Parent.Id
@@ -697,7 +697,7 @@ func getDirectoryUserGateways(data *webStruct.MessageData) webStruct.UserRespons
 	data.Id = 0
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	for _, d := range domains {
 		domain, ok := d.(altStruct.DirectoryDomain)
@@ -710,7 +710,7 @@ func getDirectoryUserGateways(data *webStruct.MessageData) webStruct.UserRespons
 	resp2 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUser{}, adminOnly())
 	users, ok := resp2.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "users not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "users not found")
 	}
 	var ids []int64
 	for _, u := range users {
@@ -813,24 +813,30 @@ func registerCoreModuleEvents(r *handlerRegistry, overrides map[string]eventHand
 
 func autoloadModule(data *webStruct.MessageData) webStruct.UserResponse {
 	res, err := intermediateDB.GetByIdFromDB(&altStruct.ConfigurationsList{Id: data.Id})
-	if err != nil || res == nil {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if res == nil {
+		return notFoundResponse(data.Event, "module not found")
 	}
 	module, ok := res.(altStruct.ConfigurationsList)
 	if !ok {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "module not found")
 	}
 	module.Module = mainStruct.GetModuleNameByConfName(module.Name)
 	result, err := intermediateDB.GetByValue(&altStruct.ConfigPostLoadModule{Name: module.Module, Parent: getConfParent(altData.GetConfNameByStruct(&altStruct.ConfigPostLoadModule{}))}, map[string]bool{"Parent": true, "Name": true})
-	if err != nil || module.Module == "" {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+	if module.Module == "" {
+		return notFoundResponse(data.Event, "module not found")
+	}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
 	}
 	if len(result) == 0 {
 		return getUserForConfig(data, setConfig, &altStruct.ConfigPostLoadModule{Name: module.Module, Enabled: true, Parent: getConfParent(altData.GetConfNameByStruct(&altStruct.ConfigPostLoadModule{}))}, adminOnly())
 	}
 	postloadMod, ok := result[0].(altStruct.ConfigPostLoadModule)
 	if !ok {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "module not found")
 	}
 	return getUserForConfig(data, updateConfig, struct {
 		S interface{}

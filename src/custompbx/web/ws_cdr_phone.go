@@ -20,11 +20,6 @@ func getCDR(data *webStruct.MessageData) webStruct.UserResponse {
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
-	/*
-		if cdr == nil {
-			return webStruct.UserResponse{Error: "nothing", MessageType: data.Event}
-		}*/
-
 	return webStruct.UserResponse{CDR: &cdr, MessageType: data.Event}
 }
 

@@ -136,9 +136,6 @@ func getConfigInnerParent(data *webStruct.MessageData, item interface{}) webStru
 }
 
 func delConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
-	/*	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "no id", MessageType: data.Event}
-	}*/
 	res, err := intermediateDB.GetByIdFromDB(item)
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
