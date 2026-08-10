@@ -12,9 +12,14 @@ import {ConversationsComponent} from "./components/conversations/conversations.c
 import {ToastContainerComponent} from './components/toast-container/toast-container.component';
 import {ConfirmationDialogComponent} from './components/confirmation-dialog/confirmation-dialog.component';
 import {IconSpriteService} from './services/icon-sprite.service';
-import {WsDataService} from './services/ws-data.service';
+import {IMessage, WsDataService} from './services/ws-data.service';
 import {ToastService} from './services/toast.service';
 import {LocaleService} from './i18n/locale.service';
+import {WsErrorMessageService} from './services/ws-error-message.service';
+
+export function isUncorrelatedWsError(message: IMessage): boolean {
+  return !message?.request_id && typeof message?.error === 'string' && message.error.length > 0;
+}
 
 @Component({
   standalone: true,
@@ -41,6 +46,7 @@ export class AppComponent {
     wsData: WsDataService,
     toast: ToastService,
     locale: LocaleService,
+    errorMessages: WsErrorMessageService,
   ) {
     iconSprite.load();
     router.events
@@ -54,12 +60,16 @@ export class AppComponent {
           if (this.compact()) this.menuOpen = false;
       });
 
+    wsData.failures
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(message => toast.error(errorMessages.message(message)));
+
     wsData.proceedMessageType('none')
       .pipe(
-        filter(message => typeof message?.error === 'string' && message.error.length > 0),
+        filter(isUncorrelatedWsError),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(message => toast.error(message.error));
+      .subscribe(message => toast.error(errorMessages.message(message)));
   }
 
   onRouterOutletActivate(event: unknown): void {

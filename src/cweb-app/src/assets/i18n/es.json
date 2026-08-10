@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Cambios guardados.","itemAdded":"Elemento añadido.","itemRemoved":"Elemento eliminado.","statusUpdated":"Estado actualizado.","importCompleted":"Importación completada.","itemsPasted":"Elementos pegados.","itemRenamed":"Elemento renombrado.","orderUpdated":"Orden actualizado.","reloadCompleted":"Recarga completada.","moduleUnloaded":"Módulo descargado.","moduleLoaded":"Módulo cargado.","autoloadUpdated":"Carga automática actualizada.","itemCleared":"Elemento borrado.","configurationCleared":"Configuración borrada.","configurationCreated":"Configuración creada.","commandCompleted":"Comando completado.","errorWithDetail":"Error: {{message}}"},
+    "wsErrors": {"invalidRequest":"El servidor no pudo interpretar la solicitud.","unsupportedOperation":"El servidor no admite esta operaci\u00f3n.","serviceUnavailable":"Un servicio necesario no est\u00e1 disponible temporalmente. Int\u00e9ntelo de nuevo.","serverError":"El servidor no pudo completar la solicitud.","operationFailed":"No se pudo completar la operaci\u00f3n.","requestTimedOut":"El servidor no respondi\u00f3 a tiempo. Int\u00e9ntelo de nuevo."},
     "common":  {
                    "language":  "Idioma",
                    "loading":  "Cargando",

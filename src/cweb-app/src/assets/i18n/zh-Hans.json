@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"更改已保存。","itemAdded":"项目已添加。","itemRemoved":"项目已删除。","statusUpdated":"状态已更新。","importCompleted":"导入已完成。","itemsPasted":"项目已粘贴。","itemRenamed":"项目已重命名。","orderUpdated":"顺序已更新。","reloadCompleted":"重新加载已完成。","moduleUnloaded":"模块已卸载。","moduleLoaded":"模块已加载。","autoloadUpdated":"自动加载设置已更新。","itemCleared":"项目已清除。","configurationCleared":"配置已清除。","configurationCreated":"配置已创建。","commandCompleted":"命令已完成。","errorWithDetail":"错误：{{message}}"},
+    "wsErrors":  {"invalidRequest":"\u670d\u52a1\u5668\u65e0\u6cd5\u7406\u89e3\u8be5\u8bf7\u6c42\u3002","unsupportedOperation":"\u670d\u52a1\u5668\u4e0d\u652f\u6301\u6b64\u64cd\u4f5c\u3002","serviceUnavailable":"\u6240\u9700\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528\u3002\u8bf7\u91cd\u8bd5\u3002","serverError":"\u670d\u52a1\u5668\u65e0\u6cd5\u5b8c\u6210\u8be5\u8bf7\u6c42\u3002","operationFailed":"\u65e0\u6cd5\u5b8c\u6210\u64cd\u4f5c\u3002","requestTimedOut":"\u670d\u52a1\u5668\u672a\u53ca\u65f6\u54cd\u5e94\u3002\u8bf7\u91cd\u8bd5\u3002"},
     "common":  {
                    "language":  "语言",
                    "loading":  "加载中",

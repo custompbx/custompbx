@@ -45,10 +45,4 @@ export class OperationFeedbackEffects {
     })
   ), {dispatch: false});
 
-  readonly failed$ = createEffect(() => this.actions$.pipe(
-    filter(isFailedOperation),
-    tap((action: OperationFeedbackAction) => this.toast.backendError(
-      action.operationError || action.type
-    ))
-  ), {dispatch: false});
 }

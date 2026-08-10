@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Modifications enregistrées.","itemAdded":"Élément ajouté.","itemRemoved":"Élément supprimé.","statusUpdated":"Statut mis à jour.","importCompleted":"Importation terminée.","itemsPasted":"Éléments collés.","itemRenamed":"Élément renommé.","orderUpdated":"Ordre mis à jour.","reloadCompleted":"Rechargement terminé.","moduleUnloaded":"Module déchargé.","moduleLoaded":"Module chargé.","autoloadUpdated":"Chargement automatique mis à jour.","itemCleared":"Élément effacé.","configurationCleared":"Configuration effacée.","configurationCreated":"Configuration créée.","commandCompleted":"Commande terminée.","errorWithDetail":"Erreur : {{message}}"},
+    "wsErrors": {"invalidRequest":"Le serveur n'a pas pu comprendre la requ\u00eate.","unsupportedOperation":"Cette op\u00e9ration n'est pas prise en charge par le serveur.","serviceUnavailable":"Un service requis est temporairement indisponible. R\u00e9essayez.","serverError":"Le serveur n'a pas pu terminer la requ\u00eate.","operationFailed":"L'op\u00e9ration n'a pas pu \u00eatre termin\u00e9e.","requestTimedOut":"Le serveur n'a pas r\u00e9pondu \u00e0 temps. R\u00e9essayez."},
     "common":  {
                    "language":  "Langue",
                    "loading":  "Chargement",

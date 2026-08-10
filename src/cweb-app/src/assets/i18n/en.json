@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Changes saved successfully.","itemAdded":"Item added successfully.","itemRemoved":"Item removed successfully.","statusUpdated":"Status updated successfully.","importCompleted":"Import completed successfully.","itemsPasted":"Items pasted successfully.","itemRenamed":"Item renamed successfully.","orderUpdated":"Order updated successfully.","reloadCompleted":"Reload completed successfully.","moduleUnloaded":"Module unloaded successfully.","moduleLoaded":"Module loaded successfully.","autoloadUpdated":"Autoload setting updated successfully.","itemCleared":"Item cleared successfully.","configurationCleared":"Configuration cleared successfully.","configurationCreated":"Configuration created successfully.","commandCompleted":"Command completed successfully.","errorWithDetail":"Error: {{message}}"},
+    "wsErrors": {"invalidRequest":"The server could not understand the request.","unsupportedOperation":"This operation is not supported by the server.","serviceUnavailable":"A required service is temporarily unavailable. Please try again.","serverError":"The server could not complete the request.","operationFailed":"The operation could not be completed.","requestTimedOut":"The server did not respond in time. Please try again."},
     "common":  {
                    "language":  "Language",
                    "loading":  "Loading",

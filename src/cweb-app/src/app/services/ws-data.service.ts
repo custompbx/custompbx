@@ -1,6 +1,6 @@
 import {Injectable, signal} from '@angular/core';
-import {defer, Observable, Subscription} from 'rxjs';
-import {distinctUntilChanged, filter, map, take, timeout} from 'rxjs/operators';
+import {defer, merge, Observable, of, Subject, Subscription, timer} from 'rxjs';
+import {catchError, distinctUntilChanged, filter, map, switchMap, take, tap, timeout} from 'rxjs/operators';
 import { WebsocketService } from './websocket';
 import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
@@ -14,13 +14,38 @@ export interface IMessage {
   retryable?: boolean;
 }
 
+export interface WsFailure extends IMessage {
+  error: string;
+}
+
+const REQUEST_TIMEOUT_MS = 15000;
+const SAFE_READ_RETRY_DELAY_MS = 500;
+
+export function isSafeReadOperation(method: string): boolean {
+  const normalized = method.trim();
+  return normalized === 'get_settings'
+    || normalized.startsWith('Get')
+    || /\[get\]/i.test(normalized)
+    || /^get_/i.test(normalized);
+}
+
+export function shouldRetryRead(method: string, response: IMessage, attempt: number): boolean {
+  return attempt === 0
+    && isSafeReadOperation(method)
+    && response.retryable === true
+    && Boolean(response.error);
+}
+
 @Injectable({
   providedIn: 'root'
 })
 
 export class WsDataService {
   public readonly websocketService: WebsocketService;
+  private readonly failureMessages = new Subject<WsFailure>();
   private readonly connected = signal(false);
+
+  readonly failures = this.failureMessages.asObservable();
 
   public get isConnected(): boolean {
     return this.connected();
@@ -55,14 +80,50 @@ export class WsDataService {
   }
 
   private request(method: string, data: Record<string, unknown>, responseType = method): Observable<any> {
+    return this.requestAttempt(method, data, responseType, 0).pipe(
+      tap(response => {
+        if (response?.error) this.failureMessages.next(response as WsFailure);
+      })
+    );
+  }
+
+  private requestAttempt(
+    method: string,
+    data: Record<string, unknown>,
+    responseType: string,
+    attempt: number,
+  ): Observable<IMessage> {
+    return this.singleRequest(method, data, responseType).pipe(
+      switchMap(response => shouldRetryRead(method, response, attempt)
+        ? timer(SAFE_READ_RETRY_DELAY_MS).pipe(
+          switchMap(() => this.requestAttempt(method, data, responseType, attempt + 1))
+        )
+        : of(response))
+    );
+  }
+
+  private singleRequest(
+    method: string,
+    data: Record<string, unknown>,
+    responseType: string,
+  ): Observable<IMessage> {
     return defer(() => {
       const requestId = this.createRequestId();
-      const response$ = this.websocketService.on<IMessage>(responseType).pipe(
+      const responseSources: Observable<IMessage>[] = [this.websocketService.on<IMessage>(responseType)];
+      if (responseType !== 'none') responseSources.push(this.websocketService.on<IMessage>('none'));
+      const response$ = merge(...responseSources).pipe(
         filter(message => message.request_id === requestId),
         take(1),
-        timeout(15000)
+        timeout(REQUEST_TIMEOUT_MS),
+        catchError(() => of<IMessage>({
+          MessageType: responseType,
+          request_id: requestId,
+          error: 'request timed out',
+          error_code: 'request_timeout',
+          retryable: true,
+        }))
       );
-      return new Observable(subscriber => {
+      return new Observable<IMessage>(subscriber => {
         const responseSubscription = response$.subscribe(subscriber);
         const sendSubscription = this.sendWhenConnected(method, {
           token: this.cookie.getToken(),

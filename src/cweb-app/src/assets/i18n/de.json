@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Änderungen gespeichert.","itemAdded":"Element hinzugefügt.","itemRemoved":"Element entfernt.","statusUpdated":"Status aktualisiert.","importCompleted":"Import abgeschlossen.","itemsPasted":"Elemente eingefügt.","itemRenamed":"Element umbenannt.","orderUpdated":"Reihenfolge aktualisiert.","reloadCompleted":"Neuladen abgeschlossen.","moduleUnloaded":"Modul entladen.","moduleLoaded":"Modul geladen.","autoloadUpdated":"Autoload-Einstellung aktualisiert.","itemCleared":"Element geleert.","configurationCleared":"Konfiguration geleert.","configurationCreated":"Konfiguration erstellt.","commandCompleted":"Befehl abgeschlossen.","errorWithDetail":"Fehler: {{message}}"},
+    "wsErrors": {"invalidRequest":"Der Server konnte die Anfrage nicht verstehen.","unsupportedOperation":"Dieser Vorgang wird vom Server nicht unterst\u00fctzt.","serviceUnavailable":"Ein ben\u00f6tigter Dienst ist vor\u00fcbergehend nicht verf\u00fcgbar. Bitte erneut versuchen.","serverError":"Der Server konnte die Anfrage nicht abschlie\u00dfen.","operationFailed":"Der Vorgang konnte nicht abgeschlossen werden.","requestTimedOut":"Der Server hat nicht rechtzeitig geantwortet. Bitte erneut versuchen."},
     "common":  {
                    "language":  "Sprache",
                    "loading":  "Wird geladen",

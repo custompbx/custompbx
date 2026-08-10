@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Değişiklikler kaydedildi.","itemAdded":"Öğe eklendi.","itemRemoved":"Öğe kaldırıldı.","statusUpdated":"Durum güncellendi.","importCompleted":"İçe aktarma tamamlandı.","itemsPasted":"Öğeler yapıştırıldı.","itemRenamed":"Öğe yeniden adlandırıldı.","orderUpdated":"Sıralama güncellendi.","reloadCompleted":"Yeniden yükleme tamamlandı.","moduleUnloaded":"Modül kaldırıldı.","moduleLoaded":"Modül yüklendi.","autoloadUpdated":"Otomatik yükleme güncellendi.","itemCleared":"Öğe temizlendi.","configurationCleared":"Yapılandırma temizlendi.","configurationCreated":"Yapılandırma oluşturuldu.","commandCompleted":"Komut tamamlandı.","errorWithDetail":"Hata: {{message}}"},
+    "wsErrors": {"invalidRequest":"Sunucu iste\u011fi anlayamad\u0131.","unsupportedOperation":"Bu i\u015flem sunucu taraf\u0131ndan desteklenmiyor.","serviceUnavailable":"Gerekli bir hizmet ge\u00e7ici olarak kullan\u0131lam\u0131yor. L\u00fctfen tekrar deneyin.","serverError":"Sunucu iste\u011fi tamamlayamad\u0131.","operationFailed":"\u0130\u015flem tamamlanamad\u0131.","requestTimedOut":"Sunucu zaman\u0131nda yan\u0131t vermedi. L\u00fctfen tekrar deneyin."},
     "common":  {
                    "language":  "Dil",
                    "loading":  "Yükleniyor",

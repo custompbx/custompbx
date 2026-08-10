@@ -1,6 +1,6 @@
 import {fakeAsync, tick} from '@angular/core/testing';
 import {Subject} from 'rxjs';
-import {WsDataService} from './ws-data.service';
+import {isSafeReadOperation, shouldRetryRead, WsDataService} from './ws-data.service';
 
 describe('WsDataService', () => {
   function createHarness() {
@@ -76,15 +76,95 @@ describe('WsDataService', () => {
 
   it('terminates an unanswered mutation without replaying it', fakeAsync(() => {
     const {service, socket, status, generation} = createHarness();
-    let errors = 0;
+    const received: any[] = [];
+    const failures: any[] = [];
 
-    service.universalSender('update', {id: 7}).subscribe({error: () => errors++});
+    service.failures.subscribe(failure => failures.push(failure));
+    service.universalSender('update', {id: 7}).subscribe(response => received.push(response));
     tick(15001);
     status.next(false);
     generation.next(2);
     status.next(true);
 
-    expect(errors).toBe(1);
+    expect(received[0].error_code).toBe('request_timeout');
+    expect(failures[0].error_code).toBe('request_timeout');
+    expect(socket.send).toHaveBeenCalledTimes(1);
+  }));
+
+  it('retries one retryable read with a fresh request id', fakeAsync(() => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+    const failures: any[] = [];
+
+    service.failures.subscribe(failure => failures.push(failure));
+    service.universalSender('GetAclLists', {}).subscribe(response => received.push(response));
+    const firstRequestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({
+      MessageType: 'GetAclLists',
+      request_id: firstRequestId,
+      error: 'database unavailable',
+      error_code: 'dependency_unavailable',
+      retryable: true,
+    });
+    tick(500);
+
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    const secondRequestId = socket.send.calls.mostRecent().args[1].request_id;
+    expect(secondRequestId).not.toBe(firstRequestId);
+    messages.next({MessageType: 'GetAclLists', request_id: secondRequestId, data: {items: []}});
+
+    expect(received).toEqual([{MessageType: 'GetAclLists', request_id: secondRequestId, data: {items: []}}]);
+    expect(failures).toEqual([]);
+  }));
+
+  it('does not retry a mutation even when the failure is retryable', fakeAsync(() => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+
+    service.universalSender('UpdateAclList', {id: 7}).subscribe(response => received.push(response));
+    const requestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({
+      MessageType: 'UpdateAclList',
+      request_id: requestId,
+      error: 'database unavailable',
+      error_code: 'dependency_unavailable',
+      retryable: true,
+    });
+    tick(501);
+
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(received[0].error_code).toBe('dependency_unavailable');
+  }));
+
+  it('accepts a correlated unknown-event failure without waiting for timeout', fakeAsync(() => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+
+    service.universalSender('MissingOperation', {}).subscribe(response => received.push(response));
+    const requestId = socket.send.calls.mostRecent().args[1].request_id;
+    messages.next({
+      MessageType: 'none',
+      request_id: requestId,
+      error: 'unknown event',
+      error_code: 'unknown_event',
+      retryable: false,
+    });
+    tick(15001);
+
+    expect(received.length).toBe(1);
+    expect(received[0].error_code).toBe('unknown_event');
+  }));
+
+  it('ignores an uncorrelated malformed response and terminates by timeout', fakeAsync(() => {
+    const {service, socket, messages} = createHarness();
+    const received: any[] = [];
+
+    service.universalSender('update', {id: 7}).subscribe(response => received.push(response));
+    messages.next({MessageType: 'update', data: {invalid: true}});
+    tick(15001);
+
+    expect(received.length).toBe(1);
+    expect(received[0].error_code).toBe('request_timeout');
     expect(socket.send).toHaveBeenCalledTimes(1);
   }));
 
@@ -97,6 +177,22 @@ describe('WsDataService', () => {
     generation.next(2);
 
     expect(socket.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WebSocket retry policy', () => {
+  it('recognizes only read-shaped operations as safe to retry', () => {
+    expect(isSafeReadOperation('GetDirectoryUsers')).toBeTrue();
+    expect(isSafeReadOperation('[Config][Get] Sofia')).toBeTrue();
+    expect(isSafeReadOperation('get_settings')).toBeTrue();
+    expect(isSafeReadOperation('UpdateDirectoryUser')).toBeFalse();
+  });
+
+  it('allows only the first retryable read failure to retry', () => {
+    const failure = {MessageType: 'GetDirectoryUsers', error: 'offline', retryable: true};
+    expect(shouldRetryRead('GetDirectoryUsers', failure, 0)).toBeTrue();
+    expect(shouldRetryRead('GetDirectoryUsers', failure, 1)).toBeFalse();
+    expect(shouldRetryRead('UpdateDirectoryUser', failure, 0)).toBeFalse();
   });
 });
 

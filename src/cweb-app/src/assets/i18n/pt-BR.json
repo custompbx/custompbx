@@ -1,5 +1,6 @@
 {
     "feedback": {"changesSaved":"Alterações salvas.","itemAdded":"Item adicionado.","itemRemoved":"Item removido.","statusUpdated":"Status atualizado.","importCompleted":"Importação concluída.","itemsPasted":"Itens colados.","itemRenamed":"Item renomeado.","orderUpdated":"Ordem atualizada.","reloadCompleted":"Recarga concluída.","moduleUnloaded":"Módulo descarregado.","moduleLoaded":"Módulo carregado.","autoloadUpdated":"Carregamento automático atualizado.","itemCleared":"Item limpo.","configurationCleared":"Configuração limpa.","configurationCreated":"Configuração criada.","commandCompleted":"Comando concluído.","errorWithDetail":"Erro: {{message}}"},
+    "wsErrors": {"invalidRequest":"O servidor n\u00e3o conseguiu entender a solicita\u00e7\u00e3o.","unsupportedOperation":"Esta opera\u00e7\u00e3o n\u00e3o \u00e9 compat\u00edvel com o servidor.","serviceUnavailable":"Um servi\u00e7o necess\u00e1rio est\u00e1 temporariamente indispon\u00edvel. Tente novamente.","serverError":"O servidor n\u00e3o conseguiu concluir a solicita\u00e7\u00e3o.","operationFailed":"N\u00e3o foi poss\u00edvel concluir a opera\u00e7\u00e3o.","requestTimedOut":"O servidor n\u00e3o respondeu a tempo. Tente novamente."},
     "common":  {
                    "language":  "Idioma",
                    "loading":  "Carregando",
