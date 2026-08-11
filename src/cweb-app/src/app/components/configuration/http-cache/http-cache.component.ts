@@ -1,8 +1,8 @@
 import {computed, Component, effect, OnDestroy, OnInit} from '@angular/core';
 
-import {Ihttpcache, Iitem, IvertoParameterItem} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem, IvertoParameterItem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -32,7 +32,7 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {KeyValuePadPositionComponent} from "../../key-value-pad-position/key-value-pad-position.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
-import {toSignal} from "@angular/core/rxjs-interop";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TranslocoPipe} from '@jsverse/transloco';
 
 @Component({
@@ -44,10 +44,10 @@ imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, Ke
 })
 export class HttpCacheComponent implements OnInit, OnDestroy {
 
-  private configState = toSignal(this.store.pipe(select(selectConfigurationState)), {initialValue: {} as any});
-  public list = computed(() => this.configState().http_cache as Ihttpcache);
-  public loadCounter = computed(() => this.configState().loadCounter || 0);
-  public errorMessage = computed(() => this.configState().http_cache?.errorMessage || null);
+  private readonly selectModule = createConfigurationModuleSelector('http_cache');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('http_cache'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
   public selectedIndex: number;

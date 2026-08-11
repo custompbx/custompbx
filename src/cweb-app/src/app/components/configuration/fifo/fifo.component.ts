@@ -1,8 +1,8 @@
 import {computed, Component, effect, OnDestroy, OnInit} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Iitem, Ififo, IfifoMember} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem, IfifoMember} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -23,7 +23,7 @@ import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
-import {toSignal} from "@angular/core/rxjs-interop";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
@@ -34,10 +34,10 @@ standalone: true,
 })
 export class FifoComponent implements OnInit, OnDestroy {
 
-  private configState = toSignal(this.store.pipe(select(selectConfigurationState)), {initialValue: {} as any});
-  public list = computed(() => this.configState().fifo as Ififo);
-  public loadCounter = computed(() => this.configState().loadCounter || 0);
-  public errorMessage = computed(() => this.configState().fifo?.errorMessage || null);
+  private readonly selectModule = createConfigurationModuleSelector('fifo');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('fifo'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
   private newFifoName: string;

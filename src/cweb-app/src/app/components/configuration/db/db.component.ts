@@ -1,7 +1,6 @@
-import {Component, inject, computed, OnInit, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Component, inject, OnInit, effect} from '@angular/core';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl} from '@angular/forms';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
@@ -13,7 +12,7 @@ import {
   SwitchDbParameter,
   UpdateDbParameter
 } from '../../../store/config/db/config.actions.db'; // Changed path
-import {Iitem, IsimpleModule, State} from '../../../store/config/config.state.struct';
+import {Iitem} from '../../../store/config/config.state.struct';
 import {SimpleConfigPageComponent} from "../simple-config-page/simple-config-page.component";
 import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 

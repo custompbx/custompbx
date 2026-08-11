@@ -1,10 +1,10 @@
-import {Component, computed, effect, OnDestroy, OnInit} from '@angular/core';
+import {Component, effect, OnDestroy, OnInit} from '@angular/core';
 
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {AbstractControl, FormsModule} from '@angular/forms';
-import {IodbcCdr, Iitem, IodbcField, Itable} from '../../../store/config/config.state.struct';
+import {Iitem, IodbcField, Itable} from '../../../store/config/config.state.struct';
 import {ToastService} from '../../../services/toast.service';
 import {
   AddOdbcCdrField,
@@ -20,7 +20,7 @@ import {
 import {ActivatedRoute} from '@angular/router';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
-import {toSignal} from "@angular/core/rxjs-interop";
+import {createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
@@ -34,9 +34,9 @@ imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, Ta
 })
 export class OdbcCdrComponent implements OnInit, OnDestroy {
 
-  private configState = toSignal(this.store.pipe(select(selectConfigurationState)), {initialValue: {} as any});
-  public list = computed(() => this.configState().odbc_cdr as IodbcCdr);
-  public loadCounter = computed(() => this.configState().loadCounter || 0);
+  private readonly selectModule = createConfigurationModuleSelector('odbc_cdr');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
   public newTableName: string;
   public selectedIndex: number;
   private lastErrorMessage: string;

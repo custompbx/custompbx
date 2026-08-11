@@ -54,6 +54,28 @@ describe('feature selectors', () => {
     expect(selectAlsaError.projector(alsa)).toBeNull();
   });
 
+  it('creates isolated selectors for medium configuration modules', () => {
+    const moduleKeys = [
+      'lcr',
+      'fifo',
+      'distributor',
+      'osp',
+      'odbc_cdr',
+      'directory',
+      'http_cache',
+    ] as const;
+
+    moduleKeys.forEach(key => {
+      const selectModule = createConfigurationModuleSelector(key);
+      const selectError = createConfigurationModuleErrorSelector(key);
+      const module = selectModule.projector(configInitial);
+
+      expect(Object.keys(module)).toHaveSize(0);
+      expect(selectModule.projector(configInitial)).toBe(module);
+      expect(selectError.projector(module)).toBeNull();
+    });
+  });
+
   it('projects operational data without exposing whole feature states', () => {
     expect(selectCdrData.projector(cdrInitial)).toBe(cdrInitial.cdrData);
     expect(selectHepDetails.projector(hepInitial)).toBe(hepInitial.hepDetails);

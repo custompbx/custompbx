@@ -1,7 +1,7 @@
 import {computed, Component, effect, OnDestroy, OnInit} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
@@ -13,14 +13,14 @@ import {
   SwitchDistributorNode, UpdateDistributorList,
   UpdateDistributorNode
 } from '../../../store/config/distributor/config.actions.distributor';
-import {Idistributor, IdistributorNode, Inode} from '../../../store/config/config.state.struct';
+import {IdistributorNode, Inode} from '../../../store/config/config.state.struct';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
-import {toSignal} from "@angular/core/rxjs-interop";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TranslocoPipe} from '@jsverse/transloco';
 
 @Component({
@@ -32,10 +32,10 @@ standalone: true,
 })
 export class DistributorComponent implements OnInit, OnDestroy {
 
-  private configState = toSignal(this.store.pipe(select(selectConfigurationState)), {initialValue: {} as any});
-  public list = computed(() => this.configState().distributor as Idistributor);
-  public loadCounter = computed(() => this.configState().loadCounter || 0);
-  public errorMessage = computed(() => this.configState().distributor?.errorMessage || null);
+  private readonly selectModule = createConfigurationModuleSelector('distributor');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('distributor'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
   private newItemName: string;
