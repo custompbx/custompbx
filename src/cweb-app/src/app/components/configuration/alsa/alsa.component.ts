@@ -14,7 +14,7 @@ import {
 } from '../../../store/config/alsa/config.actions.alsa';
 import {Iitem} from '../../../store/config/config.state.struct';
 import {SimpleConfigPageComponent} from "../simple-config-page/simple-config-page.component";
-import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
   standalone: true,
@@ -33,7 +33,7 @@ export class AlsaComponent implements OnInit { // Removed OnDestroy
   // Select only this module so unrelated configuration events do not rerender the page.
   private readonly selectModule = createConfigurationModuleSelector('alsa');
   public list = this.store.selectSignal(this.selectModule);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('alsa'));
   // --- Local Component State ---
   public selectedIndex: number = 0;

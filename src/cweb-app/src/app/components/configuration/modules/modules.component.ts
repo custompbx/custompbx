@@ -20,6 +20,7 @@ import {CodeEditorComponent} from "../../code-editor/code-editor.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
@@ -35,10 +36,11 @@ export class ModulesComponent {
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
   private bottomSheet = inject(ConfirmationService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   private pageState = this.store.selectSignal(selectModulesPageState);
   public list = computed(() => this.pageState().moduleCatalog);
-  public loadCounter = computed(() => this.pageState().loadCounter);
+  public loadCounter = this.requestTracker.countSignal('configuration');
   private lastErrorMessage = computed(() => this.pageState().errorMessage || '');
 
   public autoload = computed(() => {

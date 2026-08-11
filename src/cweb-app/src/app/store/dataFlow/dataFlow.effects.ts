@@ -2,12 +2,11 @@ import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
 import {WsDataService} from '../../services/ws-data.service';
-import {catchError, concatMap, map, switchMap} from 'rxjs/operators';
+import {catchError, map, switchMap} from 'rxjs/operators';
 import {
   DataFlowActionTypes,
   GetDashboard,
   StoreGetDashboard,
-  ReduceLoadCounter,
   Failure,
   UnSubscribe, SubscriptionList, PersistentSubscription
 } from './dataFlow.actions';
@@ -30,10 +29,7 @@ export class DataFlowEffects {
       map((action: GetDashboard) => action),
       switchMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
-            concatMap((response) => [
-              new StoreGetDashboard({response}),
-              new ReduceLoadCounter(),
-            ]),
+            map(response => new StoreGetDashboard({response})),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));

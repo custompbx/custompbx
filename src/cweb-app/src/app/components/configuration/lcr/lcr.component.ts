@@ -23,7 +23,7 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
-import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
@@ -36,7 +36,7 @@ export class LcrComponent implements OnInit, OnDestroy {
 
   private readonly selectModule = createConfigurationModuleSelector('lcr');
   public list = this.store.selectSignal(this.selectModule);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('lcr'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');

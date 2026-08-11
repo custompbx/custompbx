@@ -20,6 +20,13 @@ describe('WsRequestTrackerService', () => {
     expect(classifyWsRequestScope('GetDirectoryUsers')).toBe('directory');
     expect(classifyWsRequestScope('[Dialplan][Get] Contexts')).toBe('dialplan');
     expect(classifyWsRequestScope('GetDialplanDirectory')).toBe('global');
+    expect(classifyWsRequestScope('[CDR] Get')).toBe('cdr');
+    expect(classifyWsRequestScope('GetHEPDetails')).toBe('hep');
+    expect(classifyWsRequestScope('GetLogs')).toBe('logs');
+    expect(classifyWsRequestScope('SendFSCLICommand')).toBe('fscli');
+    expect(classifyWsRequestScope('GetInstances')).toBe('instances');
+    expect(classifyWsRequestScope('UpdateGlobalVariable')).toBe('globalVariables');
+    expect(classifyWsRequestScope('GetDashboard')).toBe('dashboard');
     expect(classifyWsRequestScope('[Config] Get_acl')).toBe('configuration');
   });
 

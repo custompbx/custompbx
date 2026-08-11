@@ -9,7 +9,6 @@ import * as pluginDataLabels from 'chartjs-plugin-datalabels';
 import {ActivatedRoute} from '@angular/router';
 import {
   selectConfigurationError,
-  selectConfigurationLoadCounter,
   selectSofia,
 } from '../../store/config/config.selectors';
 import {FormsModule} from "@angular/forms";
@@ -20,8 +19,8 @@ import {LocalizedNumberPipe} from '../../i18n/localized-number.pipe';
 import {
   selectDashboardData,
   selectDashboardError,
-  selectDashboardLoadCounter,
 } from '../../store/dataFlow/data-flow.selectors';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 
 interface ChartDataMap {
   [key: string]: ChartDataset[];
@@ -122,17 +121,15 @@ export class DashboardComponent implements OnDestroy {
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public readonly list = this.store.selectSignal(selectDashboardData);
-  private readonly dashboardLoadCounter = this.store.selectSignal(selectDashboardLoadCounter);
   private readonly dashboardError = this.store.selectSignal(selectDashboardError);
-  private readonly configurationLoadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
   private readonly configurationError = this.store.selectSignal(selectConfigurationError);
   private readonly sofia = this.store.selectSignal(selectSofia);
 
-  // Expose the combined loadCounter
   public loadCounter = computed(() =>
-    Math.max(this.dashboardLoadCounter(), this.configurationLoadCounter())
+    this.requestTracker.count('dashboard') + this.requestTracker.count('configuration')
   );
 
   // --- Computed Chart Data (Replacing pieData and barData assignment logic) ---

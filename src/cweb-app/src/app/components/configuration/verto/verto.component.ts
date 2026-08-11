@@ -5,7 +5,7 @@ import {AppState} from '../../../store/app.states';
 import {
   createConfigurationModuleErrorSelector,
   createConfigurationModuleSelector,
-  selectConfigurationLoadCounter,
+  injectConfigurationLoadCounter,
 } from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
@@ -44,7 +44,7 @@ export class VertoComponent {
   private _snackBar = inject(ToastService);
 
   public list = this.store.selectSignal(createConfigurationModuleSelector('verto'));
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('verto'));
 
   public newProfileName: string = '';

@@ -12,5 +12,4 @@ export const selectNewWebUsersTemplateVariables = createSelector(selectSettingsS
 export const selectWebGroups = createSelector(selectSettingsState, state => state.webGroups);
 export const selectWssUris = createSelector(selectSettingsState, state => state.wssUris);
 export const selectVertoWsUris = createSelector(selectSettingsState, state => state.vertoWsUris);
-export const selectSettingsLoadCounter = createSelector(selectSettingsState, state => state.loadCounter);
 export const selectSettingsError = createSelector(selectSettingsState, state => state.errorMessage);

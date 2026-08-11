@@ -5,7 +5,6 @@ import {
   selectCallcenter,
   selectCallcenterError,
   selectConfigurationError,
-  selectConfigurationLoadCounter,
   selectConfigurationModuleCatalog,
   selectModulesPageState,
   selectSofia,
@@ -51,20 +50,17 @@ import {initialState as dashboardInitial} from './dataFlow/dataFlow.reducers';
 import {
   selectDashboardData,
   selectDashboardError,
-  selectDashboardLoadCounter,
 } from './dataFlow/data-flow.selectors';
 import {initialState as dialplanInitial} from './dialplan/dialplan.reducers';
 import {
   selectDialplanContexts,
   selectDialplanDebug,
   selectDialplanError,
-  selectDialplanLoadCounter,
   selectStaticDialplan,
 } from './dialplan/dialplan.selectors';
 import {initialState as settingsInitial} from './settings/settings.reducers';
 import {
   selectSettingsError,
-  selectSettingsLoadCounter,
   selectWebGroups,
   selectWebUsers,
   selectWssUris,
@@ -90,13 +86,12 @@ describe('feature selectors', () => {
     expect(selectDirectoryError.projector(directoryInitial)).toBeNull();
   });
 
-  it('isolates configuration collections and progress state', () => {
+  it('isolates configuration collections', () => {
     const callcenter = selectCallcenter.projector(configInitial);
     const sofia = selectSofia.projector(configInitial);
 
     expect(callcenter).toBe(selectCallcenter.projector(configInitial));
     expect(sofia).toBe(selectSofia.projector(configInitial));
-    expect(selectConfigurationLoadCounter.projector(configInitial)).toBe(configInitial.loadCounter);
     expect(selectCallcenterError.projector(callcenter)).toBeNull();
   });
 
@@ -159,12 +154,12 @@ describe('feature selectors', () => {
   it('composes only the state required by the modules page', () => {
     const moduleCatalog = selectConfigurationModuleCatalog.projector(configInitial);
     const postLoadModules = createConfigurationModuleSelector('post_load_modules').projector(configInitial);
-    const pageState = selectModulesPageState.projector(moduleCatalog, postLoadModules, 2, 'failed');
+    const pageState = selectModulesPageState.projector(moduleCatalog, postLoadModules, 'failed');
 
     expect(moduleCatalog['acl']).toBe(configInitial.acl);
     expect(moduleCatalog['errorMessage']).toBeUndefined();
     expect(moduleCatalog['loadCounter']).toBeUndefined();
-    expect(pageState).toEqual({moduleCatalog, postLoadModules, loadCounter: 2, errorMessage: 'failed'});
+    expect(pageState).toEqual({moduleCatalog, postLoadModules, errorMessage: 'failed'});
   });
 
   it('projects operational data without exposing whole feature states', () => {
@@ -192,12 +187,10 @@ describe('feature selectors', () => {
 
   it('isolates dashboard and dialplan page data', () => {
     expect(selectDashboardData.projector(dashboardInitial)).toBe(dashboardInitial.dashboardData);
-    expect(selectDashboardLoadCounter.projector(dashboardInitial)).toBe(0);
     expect(selectDashboardError.projector(dashboardInitial)).toBe('');
     expect(selectDialplanContexts.projector(dialplanInitial)).toBe(dialplanInitial.contexts);
     expect(selectDialplanDebug.projector(dialplanInitial)).toBe(dialplanInitial.debug);
     expect(selectStaticDialplan.projector(dialplanInitial)).toBeFalse();
-    expect(selectDialplanLoadCounter.projector(dialplanInitial)).toBe(0);
     expect(selectDialplanError.projector(dialplanInitial)).toBe('');
   });
 
@@ -205,7 +198,6 @@ describe('feature selectors', () => {
     expect(selectWebUsers.projector(settingsInitial)).toBe(settingsInitial.webUsers);
     expect(selectWebGroups.projector(settingsInitial)).toBe(settingsInitial.webGroups);
     expect(selectWssUris.projector(settingsInitial)).toBe(settingsInitial.wssUris);
-    expect(selectSettingsLoadCounter.projector(settingsInitial)).toBe(0);
     expect(selectSettingsError.projector(settingsInitial)).toBeNull();
     expect(selectConversationMessages.projector(conversationsInitial)).toBe(conversationsInitial.conversations);
     expect(selectConversationCalls.projector(conversationsInitial)).toBe(conversationsInitial.calls);

@@ -137,10 +137,6 @@ export function reducer(state = initialState, action: All): State {
       };
     }
 
-    case DialplanActionTypes.REDUCE_LOAD_COUNTER: {
-      return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
-    }
-
     case DialplanActionTypes.SWITCH_DIALPLAN_STATIC:
     case DialplanActionTypes.DIALPLAN_SETTINGS:
     case DialplanActionTypes.DIALPLAN_DEBUG:

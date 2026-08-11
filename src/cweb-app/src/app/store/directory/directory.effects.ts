@@ -106,7 +106,6 @@ import {
   SwitchDirectoryUserVariable,
   StoreSwitchDirectoryUserVariable,
   ImportDirectory,
-  ReduceLoadCounter,
   SwitchDirectoryUserGatewayParameter,
   StoreSwitchDirectoryUserGatewayParameter,
   GetWebUsersByDirectory,
@@ -149,10 +148,7 @@ export class DirectoryEffects {
       map((action: ImportDirectory) => action),
       switchMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
-            concatMap((response) => [
-              new GetDirectoryDomains(null),
-              new ReduceLoadCounter(),
-            ]),
+            map(() => new GetDirectoryDomains(null)),
             catchError((error) => {
               console.log(error);
               return of(new UpdateFailure({error: error}));

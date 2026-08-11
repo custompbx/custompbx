@@ -120,12 +120,6 @@ const isNumeric = (val: string): boolean => {
 
 export function reducer(state = initialState, action: All | SettingsAll): State {
   switch (action.type) {
-    case DirectoryActionTypes.ReduceLoadCounter: {
-      return {
-        ...state,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
-      };
-    }
     case DirectoryActionTypes.CreateWebDirectoryUsersByTemplate:
     case DirectoryActionTypes.GetWebDirectoryUsersTemplateForm:
     case DirectoryActionTypes.GetWebDirectoryUsersTemplatesList:

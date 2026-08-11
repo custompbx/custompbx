@@ -8,10 +8,10 @@ import {FormsModule} from "@angular/forms";
 import {ResizeInputDirective} from "../../directives/resize-input.directive";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectFsCliData,
   selectFsCliError,
-  selectFsCliLoadCounter,
 } from '../../store/operational.selectors';
 
 @Component({
@@ -26,9 +26,10 @@ export class FsCliComponent {
   // --- Dependency Injection using inject() ---
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectFsCliData);
-  public loadCounter = this.store.selectSignal(selectFsCliLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('fscli');
   private lastErrorMessage = this.store.selectSignal(selectFsCliError);
 
   // --- Local State as Signal (for two-way binding) ---

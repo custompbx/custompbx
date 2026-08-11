@@ -3,6 +3,8 @@ import {createSelector} from '@ngrx/store';
 import {selectConfigurationState} from '../app.states';
 import {Icallcenter, Isofia, State} from './config.state.struct';
 
+export {injectConfigurationLoadCounter} from './config.loading';
+
 type ConfigurationModuleKey = Exclude<keyof State, 'errorMessage' | 'loadCounter'>;
 
 /**
@@ -39,11 +41,6 @@ export const selectCallcenter = createSelector(
 export const selectSofia = createSelector(
   selectConfigurationState,
   state => state.sofia ?? EMPTY_SOFIA,
-);
-
-export const selectConfigurationLoadCounter = createSelector(
-  selectConfigurationState,
-  state => state.loadCounter,
 );
 
 export const selectConfigurationError = createSelector(
@@ -91,12 +88,10 @@ export const selectConfigurationModuleCatalog = createSelector(
 export const selectModulesPageState = createSelector(
   selectConfigurationModuleCatalog,
   selectPostLoadModules,
-  selectConfigurationLoadCounter,
   selectConfigurationError,
-  (moduleCatalog, postLoadModules, loadCounter, errorMessage) => ({
+  (moduleCatalog, postLoadModules, errorMessage) => ({
     moduleCatalog,
     postLoadModules,
-    loadCounter,
     errorMessage,
   }),
 );

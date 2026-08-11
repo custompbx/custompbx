@@ -7,7 +7,14 @@ export type WsRequestScope =
   | 'callcenter'
   | 'directory'
   | 'settings'
-  | 'dialplan';
+  | 'dialplan'
+  | 'cdr'
+  | 'hep'
+  | 'logs'
+  | 'fscli'
+  | 'instances'
+  | 'globalVariables'
+  | 'dashboard';
 
 export interface PendingWsRequest {
   requestId: string;
@@ -31,6 +38,13 @@ export function classifyWsRequestScope(method: string): WsRequestScope {
     || normalized.includes('[directory]')) return 'directory';
   if (normalized.includes('[dialplan]')
     || normalized.startsWith('dialplanget')) return 'dialplan';
+  if (normalized.includes('[cdr]')) return 'cdr';
+  if (normalized === 'gethep' || normalized === 'gethepdetails') return 'hep';
+  if (normalized === 'getlogs') return 'logs';
+  if (normalized === 'sendfsclicommand') return 'fscli';
+  if (normalized === 'getinstances' || normalized === 'updateinstancedescription') return 'instances';
+  if (normalized.includes('globalvariable')) return 'globalVariables';
+  if (normalized.includes('dashboard')) return 'dashboard';
   if (normalized.includes('[config]')) return 'configuration';
   return 'global';
 }

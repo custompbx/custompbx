@@ -73,7 +73,6 @@ import {
   DeleteNewRegex,
   SwitchExtensionContinue,
   StoreSwitchExtensionContinue,
-  ReduceLoadCounter,
   SwitchDialplanDebug,
   StoreSwitchDialplanDebug,
   DialplanDebug,
@@ -102,10 +101,7 @@ export class DialplanEffects {
       map((action: GetContexts) => action),
       switchMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
-            concatMap((response) => [
-              new GetContexts(null),
-              new ReduceLoadCounter(),
-            ]),
+            map(() => new GetContexts(null)),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));

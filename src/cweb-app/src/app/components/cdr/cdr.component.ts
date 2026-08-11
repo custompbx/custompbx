@@ -1,4 +1,4 @@
-import {Component, inject, signal, effect} from '@angular/core';
+import {Component, computed, inject, signal, effect} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
@@ -11,10 +11,10 @@ import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectCdrData,
   selectCdrError,
-  selectCdrLoadCounter,
   selectCdrSettings,
 } from '../../store/operational.selectors';
 
@@ -43,9 +43,12 @@ export class CdrComponent { // Removed OnDestroy
   // --- Dependency Injection using inject() ---
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectCdrData);
-  public loadCounter = this.store.selectSignal(selectCdrLoadCounter);
+  public loadCounter = computed(() =>
+    this.requestTracker.count('cdr') + this.requestTracker.count('settings')
+  );
   private storeSettings = this.store.selectSignal(selectCdrSettings);
   private lastErrorMessage = this.store.selectSignal(selectCdrError);
 

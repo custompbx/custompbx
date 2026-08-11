@@ -23,7 +23,7 @@ import {Inode} from '../../../store/config/config.state.struct';
 import {
   createConfigurationModuleSelector,
   selectConfigurationError,
-  selectConfigurationLoadCounter,
+  injectConfigurationLoadCounter,
 } from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
@@ -53,7 +53,7 @@ export class AclComponent { // Removed OnDestroy
   private route = inject(ActivatedRoute);
 
   public list = this.store.selectSignal(createConfigurationModuleSelector('acl'));
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   public lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
 

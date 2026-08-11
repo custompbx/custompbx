@@ -11,11 +11,11 @@ import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {SvgSeqDiagramComponent} from "../svg-seq-diagram/svg-seq-diagram.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectHepData,
   selectHepDetails,
   selectHepError,
-  selectHepLoadCounter,
 } from '../../store/operational.selectors';
 
 export interface IfilterField {
@@ -110,10 +110,11 @@ export class HepComponent implements OnInit, OnDestroy {
   // --- Dependency Injection using inject() ---
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectHepData);
   public details = this.store.selectSignal(selectHepDetails);
-  public loadCounter = this.store.selectSignal(selectHepLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('hep');
   private lastErrorMessage = this.store.selectSignal(selectHepError);
   // Compute pageTotal dynamically based on the first item in hepData
   public pageTotal = computed(() => {

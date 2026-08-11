@@ -23,10 +23,10 @@ import {ResizeInputDirective} from "../../directives/resize-input.directive";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {resolvePositionedReorder} from '../../utils/reorder';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectGlobalVariables,
   selectGlobalVariablesError,
-  selectGlobalVariablesLoadCounter,
   selectNewGlobalVariables,
 } from '../../store/operational.selectors';
 
@@ -45,10 +45,11 @@ export class GlobalVariablesComponent implements OnInit { // Removed OnDestroy
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectGlobalVariables);
   public newList = this.store.selectSignal(selectNewGlobalVariables);
-  public loadCounter = this.store.selectSignal(selectGlobalVariablesLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('globalVariables');
   public lastErrorMessage = this.store.selectSignal(selectGlobalVariablesError);
 
   // --- Local State as Signal ---

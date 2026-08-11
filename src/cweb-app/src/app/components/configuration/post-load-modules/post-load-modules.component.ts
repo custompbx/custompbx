@@ -6,7 +6,7 @@ import {AppState} from '../../../store/app.states';
 import {
   createConfigurationModuleSelector,
   selectConfigurationError,
-  selectConfigurationLoadCounter,
+  injectConfigurationLoadCounter,
 } from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ToastService} from '../../../services/toast.service';
@@ -36,7 +36,7 @@ export class PostLoadModulesComponent {
   public globalSettingsMask: object = {};
 
   public list = this.store.selectSignal(createConfigurationModuleSelector('post_load_modules'));
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
   public selectedIndex: number = 0;

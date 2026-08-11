@@ -85,7 +85,6 @@ export enum DialplanActionTypes {
   STORE_MOVE_ANTIACTION = '[Dialplan]{Store}[Move] Antiaction',
 
   IMPORT_DIALPLAN = '[Dialplan][Import]',
-  REDUCE_LOAD_COUNTER = '[Reduce][Load] Counter',
 
   DIALPLAN_DEBUG = '[Dialplan] Debug',
   STORE_DIALPLAN_DEBUG = '[Dialplan][Store] Debug',
@@ -102,11 +101,6 @@ export enum DialplanActionTypes {
 export class Failure implements Action {
   readonly type = DialplanActionTypes.UPDATE_FAILURE;
   constructor(public payload: any) {}
-}
-
-export class ReduceLoadCounter implements Action {
-  readonly type = DialplanActionTypes.REDUCE_LOAD_COUNTER;
-  // constructor(public payload: any) {}
 }
 
 export class ImportDialplan implements Action {
@@ -531,7 +525,6 @@ export class StoreClearDialplanDebug implements Action {
 
 export type All =
   | Failure
-  | ReduceLoadCounter
   | ImportDialplan
   | GetContexts
   | StoreGetContexts

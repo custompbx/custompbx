@@ -24,7 +24,7 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
-import {createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
+import {createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
@@ -37,7 +37,7 @@ export class DirectoryComponent implements OnInit, OnDestroy {
 
   private readonly selectModule = createConfigurationModuleSelector('directory');
   public list = this.store.selectSignal(this.selectModule);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   public newProfileName: string;
   public selectedIndex: number;
   private lastErrorMessage: string;

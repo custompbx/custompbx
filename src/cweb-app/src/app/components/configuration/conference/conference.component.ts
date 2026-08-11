@@ -6,7 +6,7 @@ import { AppState } from '../../../store/app.states';
 import {
   createConfigurationModuleErrorSelector,
   createConfigurationModuleSelector,
-  selectConfigurationLoadCounter,
+  injectConfigurationLoadCounter,
 } from '../../../store/config/config.selectors';
 import { AbstractControl, FormsModule } from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
@@ -99,7 +99,7 @@ export class ConferenceComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   public list = this.store.selectSignal(createConfigurationModuleSelector('conference'));
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('conference'));
 
   // --- Local Component State (Variables) ---

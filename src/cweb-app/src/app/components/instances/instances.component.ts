@@ -1,4 +1,4 @@
-import {Component, effect} from '@angular/core';
+import {Component, effect, inject} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {Store} from '@ngrx/store';
 import {AppState} from '../../store/app.states';
@@ -10,11 +10,11 @@ import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectCurrentInstanceId,
   selectInstances,
   selectInstancesError,
-  selectInstancesLoadCounter,
 } from '../../store/operational.selectors';
 
 
@@ -27,10 +27,12 @@ standalone: true,
 })
 export class InstancesComponent {
 
+  private readonly requestTracker = inject(WsRequestTrackerService);
+
   public selectedIndex = 0;
 
   public readonly list = this.store.selectSignal(selectInstances) as () => Iinstances;
-  public readonly loadCounter = this.store.selectSignal(selectInstancesLoadCounter);
+  public readonly loadCounter = this.requestTracker.countSignal('instances');
   public readonly currentInstanceId = this.store.selectSignal(selectCurrentInstanceId);
   private readonly errorMessage = this.store.selectSignal(selectInstancesError);
   private lastShownError: string | null = null;

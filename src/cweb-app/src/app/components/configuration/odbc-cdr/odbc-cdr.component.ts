@@ -20,7 +20,7 @@ import {
 import {ActivatedRoute} from '@angular/router';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
-import {createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
+import {createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
@@ -36,7 +36,7 @@ export class OdbcCdrComponent implements OnInit, OnDestroy {
 
   private readonly selectModule = createConfigurationModuleSelector('odbc_cdr');
   public list = this.store.selectSignal(this.selectModule);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   public newTableName: string;
   public selectedIndex: number;
   private lastErrorMessage: string;

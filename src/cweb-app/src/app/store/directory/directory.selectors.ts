@@ -57,11 +57,6 @@ export const selectDirectoryGatewayDetails = createSelector(
   state => state.gatewayDetails,
 );
 
-export const selectDirectoryLoadCounter = createSelector(
-  selectDirectoryState,
-  state => state.loadCounter,
-);
-
 export const selectDirectoryError = createSelector(
   selectDirectoryState,
   state => state.errorMessage,

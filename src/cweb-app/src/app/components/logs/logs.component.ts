@@ -10,10 +10,10 @@ import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectLogsData,
   selectLogsError,
-  selectLogsLoadCounter,
 } from '../../store/operational.selectors';
 
 export interface IfilterField {
@@ -39,9 +39,10 @@ export class LogsComponent {
   // --- Dependency Injection using inject() ---
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectLogsData);
-  public loadCounter = this.store.selectSignal(selectLogsLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('logs');
   private lastErrorMessage = this.store.selectSignal(selectLogsError);
   // Compute pageTotal dynamically based on the first item in logsData
   public pageTotal = computed(() => {

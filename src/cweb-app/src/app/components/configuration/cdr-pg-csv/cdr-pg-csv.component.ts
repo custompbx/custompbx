@@ -6,7 +6,7 @@ import {Ifield, Iitem} from '../../../store/config/config.state.struct';
 import {
   createConfigurationModuleErrorSelector,
   createConfigurationModuleSelector,
-  selectConfigurationLoadCounter,
+  injectConfigurationLoadCounter,
 } from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
 import {
@@ -39,7 +39,7 @@ export class CdrPgCsvComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   public list = this.store.selectSignal(createConfigurationModuleSelector('cdr_pg_csv'));
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('cdr_pg_csv'));
 
   // --- Local Component State (Variables) ---
