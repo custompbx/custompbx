@@ -1,5 +1,6 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.amrwb';
 
 export function reducer(state = initialState, action: All): State {
@@ -56,12 +57,10 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.amrwb.settings;
-
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...rest, new: state.amrwb.settings.new || []},
+          ...state.amrwb, settings: removeEntity(state.amrwb.settings, id),
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +73,27 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         amrwb: <IsimpleModule>{
-          ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data},
+          ...state.amrwb, settings: upsertEntity(state.amrwb.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewAmrwbParameter: {
-      const rest = [
-        ...state.amrwb.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
+          ...state.amrwb, settings: appendDraft(state.amrwb.settings),
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewAmrwbParameter: {
-      const rest = [
-        ...state.amrwb.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.amrwb.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
+          ...state.amrwb, settings: dropDraft(state.amrwb.settings, action.payload.index),
           errorMessage: null,
         },
       };
@@ -113,20 +101,10 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddAmrwbParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.amrwb.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.amrwb.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.amrwb.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         amrwb: <IsimpleModule>{
-          ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data, new: rest},
+          ...state.amrwb, settings: commitDraft(state.amrwb.settings, data, action.payload.index),
           errorMessage: action.payload.response.error || null,
         },
       };
