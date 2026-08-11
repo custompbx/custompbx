@@ -39,7 +39,6 @@ describe('directory reducer subscription reconciliation', () => {
     }));
     expect(updated.users[6]).toEqual(seeded.users[6]);
     expect(updated.domains).toEqual(seeded.domains);
-    expect(updated.loadCounter).toBe(0);
   });
 
   it('applies repeated authoritative updates to the same stable entity', () => {

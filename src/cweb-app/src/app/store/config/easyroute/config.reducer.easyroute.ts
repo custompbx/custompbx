@@ -13,7 +13,7 @@ export function reducer(state = initialState, action: All): State {
         easyroute: {
           ...state.easyroute,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotEasyrouteError: {
@@ -23,7 +23,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +31,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          easyroute: {...state.easyroute, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          easyroute: {...state.easyroute, exists: action.payload.response.exists}
         };
       }
 
       if (!state.easyroute) {
-        state = {...state, easyroute: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, easyroute: <IsimpleModule>{}};
       }
 
       return {
@@ -49,14 +47,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelEasyrouteParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.easyroute.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.easyroute.settings;
@@ -67,7 +64,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute, settings: {...rest, new: state.easyroute.settings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -81,7 +77,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute, settings: {...state.easyroute.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -97,7 +92,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute, settings: {...state.easyroute.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -114,7 +108,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute, settings: {...state.easyroute.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -136,7 +129,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute, settings: {...state.easyroute.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

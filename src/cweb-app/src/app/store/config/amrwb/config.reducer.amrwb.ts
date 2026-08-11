@@ -13,7 +13,7 @@ export function reducer(state = initialState, action: All): State {
         amrwb: {
           ...state.amrwb,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotAmrwbError: {
@@ -23,7 +23,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +31,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          amrwb: {...state.amrwb, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          amrwb: {...state.amrwb, exists: action.payload.response.exists}
         };
       }
 
       if (!state.amrwb) {
-        state = {...state, amrwb: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, amrwb: <IsimpleModule>{}};
       }
 
       return {
@@ -49,14 +47,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelAmrwbParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.amrwb.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.amrwb.settings;
@@ -67,7 +64,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb, settings: {...rest, new: state.amrwb.settings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -81,7 +77,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -97,7 +92,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -114,7 +108,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -136,7 +129,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

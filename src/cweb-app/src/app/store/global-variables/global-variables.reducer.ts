@@ -4,14 +4,12 @@ import {mergeEntityRecord, reconcileValue} from '../entity-state';
 export interface State {
   globalVariables: IglobalVariables;
   newGlobalVariables: Array<IglobalVariable>;
-  loadCounter: number;
   errorMessage: string | null;
 }
 
 export const initialState: State = {
   globalVariables: <IglobalVariables>{},
   newGlobalVariables: [],
-  loadCounter: 0,
   errorMessage: '',
 };
 
@@ -40,8 +38,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.DelGlobalVariable: {
       return {
         ...state,
-        errorMessage: null,
-        loadCounter: state.loadCounter + 1
+        errorMessage: null
       };
     }
 
@@ -49,7 +46,6 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         errorMessage: action.payload.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -60,7 +56,6 @@ export function reducer(state = initialState, action: All): State {
         ...state,
         globalVariables: reconcileValue(state.globalVariables, action.payload.response.global_variables || {}),
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -74,7 +69,6 @@ export function reducer(state = initialState, action: All): State {
           ...rest,
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -86,7 +80,6 @@ export function reducer(state = initialState, action: All): State {
         ...state,
         globalVariables: mergeEntityRecord(state.globalVariables, data),
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -102,7 +95,6 @@ export function reducer(state = initialState, action: All): State {
           ...rest
         ],
         errorMessage: null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -119,7 +111,6 @@ export function reducer(state = initialState, action: All): State {
           ...rest
         ],
         errorMessage: null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -142,7 +133,6 @@ export function reducer(state = initialState, action: All): State {
           ...rest
         ],
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

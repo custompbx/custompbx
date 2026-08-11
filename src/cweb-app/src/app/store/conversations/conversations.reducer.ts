@@ -14,7 +14,6 @@ import {mergeEntityList, reconcileValue} from '../entity-state';
 export interface State {
   conversations: { [index: number]: Array<Messages> };
   calls: { [index: number]: Array<Messages> };
-  loadCounter: number;
   errorMessage: string | null;
   user: Iuser;
   scrollDown: boolean;
@@ -44,7 +43,6 @@ export interface Calls {
 export const initialState: State = {
   conversations: {},
   calls: {},
-  loadCounter: 0,
   errorMessage: '',
   user: {},
   scrollDown: false,
@@ -72,7 +70,6 @@ export function reducer(state: State = initialState, action): State {
       return {
         ...state,
         errorMessage: null,
-        loadCounter: state.loadCounter + 1,
         scrollDown: false,
         event: nullEvent,
       };
@@ -82,7 +79,6 @@ export function reducer(state: State = initialState, action): State {
       return {
         ...state,
         errorMessage: action.payload.error || null,
-        loadCounter: Math.max(0, state.loadCounter - 1),
         scrollDown: false,
         event: null,
       };
@@ -115,7 +111,6 @@ export function reducer(state: State = initialState, action): State {
           ? state.conversations
           : {...state.conversations, [id]: messages},
         errorMessage: error || null,
-        loadCounter: Math.max(0, state.loadCounter - 1),
         scrollDown: isFirst === 0,
         event: nullEvent,
       };
@@ -138,7 +133,6 @@ export function reducer(state: State = initialState, action): State {
           ? state.calls
           : {...state.calls, [id]: messages},
         errorMessage: error || null,
-        loadCounter: Math.max(0, state.loadCounter - 1),
         scrollDown: isFirst === 0,
         event: nullEvent,
       };

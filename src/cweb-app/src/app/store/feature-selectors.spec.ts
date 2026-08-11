@@ -158,7 +158,6 @@ describe('feature selectors', () => {
 
     expect(moduleCatalog['acl']).toBe(configInitial.acl);
     expect(moduleCatalog['errorMessage']).toBeUndefined();
-    expect(moduleCatalog['loadCounter']).toBeUndefined();
     expect(pageState).toEqual({moduleCatalog, postLoadModules, errorMessage: 'failed'});
   });
 

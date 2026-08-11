@@ -4,14 +4,12 @@ import {All as SettingsAll, SettingsActionTypes} from '../settings/settings.acti
 export interface State {
   cdrData: Array<object>;
   settings: object;
-  loadCounter: number;
   errorMessage: string | null;
 }
 
 export const initialState: State = {
   cdrData: [],
   settings: {},
-  loadCounter: 0,
   errorMessage: '',
 };
 
@@ -20,14 +18,13 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
     case CDRActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
     case SettingsActionTypes.SaveWebSettings:
     case SettingsActionTypes.GetWebSettings:
     case CDRActionTypes.GET_CDR: {
-      return {...state, loadCounter: state.loadCounter + 1, errorMessage: null};
+      return {...state, errorMessage: null};
     }
 
     case SettingsActionTypes.StoreGotWebError:
@@ -35,7 +32,6 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
         return {
           ...state,
           errorMessage: action.payload.error,
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         };
     }
 
@@ -44,7 +40,6 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
       return {
         ...state,
         settings: action.payload.response['web_settings'] || {},
-        loadCounter: Math.max(0, state.loadCounter - 1),
         errorMessage: null};
     }
 
@@ -54,7 +49,6 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
         ...state,
         cdrData: action.payload.response.cdr || [],
         errorMessage: null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

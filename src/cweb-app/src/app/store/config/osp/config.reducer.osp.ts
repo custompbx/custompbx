@@ -21,7 +21,7 @@ export function reducer(state = initialState, action: All): State {
         osp: {
           ...state.osp,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotOspError: {
@@ -31,7 +31,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -42,8 +41,7 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          osp: {...state.osp, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          osp: {...state.osp, exists: action.payload.response.exists}
         };
       }
 
@@ -58,14 +56,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
     case ConfigActionTypes.StoreAddOspProfile:
     case ConfigActionTypes.StoreUpdateOspProfile: {
       const data = action.payload.response.data;
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const osp = state.osp || <Iosp>{};
@@ -78,14 +75,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelOspParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.osp.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.osp.settings;
@@ -96,7 +92,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, settings: {...rest, new: state.osp.settings.new || []},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -110,7 +105,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, settings: {...state.osp.settings, [data.id]: data},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -126,7 +120,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, settings: {...state.osp.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -143,7 +136,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, settings: {...state.osp.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -165,7 +157,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, settings: {...state.osp.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -174,7 +165,7 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const profile = state.osp.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...profile.parameters.new || []];
 
@@ -195,7 +186,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -243,7 +233,7 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const profile = state.osp.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = profile.parameters;
@@ -257,7 +247,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -265,11 +254,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data;
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.osp.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -281,7 +270,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -290,11 +278,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data;
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.osp.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -306,7 +294,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -314,7 +301,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.id;
       const profile = state.osp.profiles[id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.parameters?.new || [],
@@ -329,14 +316,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewOspProfileParameter: {
       const profile = state.osp.profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.parameters.new.slice(0, action.payload.index),
@@ -353,18 +339,17 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelOspProfile: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.osp.profiles[data.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = state.osp.profiles;
@@ -375,7 +360,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.osp, profiles: {...rest},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

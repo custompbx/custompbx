@@ -13,7 +13,7 @@ export function reducer(state = initialState, action: All): State {
         dialplan_directory: {
           ...state.dialplan_directory,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotDialplanDirectoryError: {
@@ -23,7 +23,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +31,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          dialplan_directory: {...state.dialplan_directory, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          dialplan_directory: {...state.dialplan_directory, exists: action.payload.response.exists}
         };
       }
 
       if (!state.dialplan_directory) {
-        state = {...state, dialplan_directory: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, dialplan_directory: <IsimpleModule>{}};
       }
 
       return {
@@ -49,14 +47,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelDialplanDirectoryParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.dialplan_directory.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.dialplan_directory.settings;
@@ -67,7 +64,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory, settings: {...rest, new: state.dialplan_directory.settings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -81,7 +77,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory, settings: {...state.dialplan_directory.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -97,7 +92,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory, settings: {...state.dialplan_directory.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -114,7 +108,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory, settings: {...state.dialplan_directory.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -136,7 +129,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.dialplan_directory, settings: {...state.dialplan_directory.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

@@ -97,7 +97,7 @@ export function reducer(state = initialState, action: All): State {
         conference: {
           ...state.conference,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1
+        }
       };
     }
 
@@ -109,7 +109,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -122,13 +121,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          conference: {...state.conference, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          conference: {...state.conference, exists: action.payload.response.exists}
         };
       }
 
       if (!state.conference) {
-        state = {...state, conference: <Iconference>{}, loadCounter: 0};
+        state = {...state, conference: <Iconference>{}};
       }
 
       return {
@@ -143,7 +141,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -151,11 +148,11 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdateConferenceProfile: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       if (!state.conference) {
-        state = {...state, conference: <Iconference>{}, loadCounter: 0};
+        state = {...state, conference: <Iconference>{}};
       }
 
       return {
@@ -165,7 +162,6 @@ export function reducer(state = initialState, action: All): State {
           profiles: {...state.conference.profiles, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -173,11 +169,11 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdateConferenceChatPermission: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       if (!state.conference) {
-        state = {...state, conference: <Iconference>{}, loadCounter: 0};
+        state = {...state, conference: <Iconference>{}};
       }
 
       return {
@@ -187,18 +183,17 @@ export function reducer(state = initialState, action: All): State {
           chat_profiles: {...state.conference.chat_profiles, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
     case ConfigActionTypes.StoreAddConferenceCallerControlGroup:
     case ConfigActionTypes.StoreUpdateConferenceCallerControlGroup: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       if (!state.conference) {
-        state = {...state, conference: <Iconference>{}, loadCounter: 0};
+        state = {...state, conference: <Iconference>{}};
       }
 
       return {
@@ -209,14 +204,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelConferenceRoom: {
       const id = action.payload.response.data?.id || 0;
       if (!state.conference.advertise[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.advertise;
@@ -227,7 +221,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, advertise: {...rest, new: state.conference.advertise?.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -235,7 +228,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdateConferenceRoom: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -244,7 +237,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, advertise: {...state.conference.advertise, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -260,7 +252,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, advertise: {...state.conference.advertise, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -277,14 +268,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, advertise: {...state.conference.advertise, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddConferenceRoom: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...state.conference.advertise?.new || []];
 
@@ -302,7 +292,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, advertise: {...state.conference.advertise, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -310,11 +299,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.caller_controls[parentId];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...group.controls?.new || []];
 
@@ -335,7 +324,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -382,11 +370,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.caller_controls[parentId];
       if (!group || !group.controls[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = group.controls;
@@ -400,7 +388,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -408,11 +395,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.caller_controls[parentId];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -424,7 +411,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -433,11 +419,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.caller_controls[parentId];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -449,14 +435,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewConferenceCallerControl: {
       const group = state.conference.caller_controls[action.payload.id];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...group.controls?.new || [],
@@ -471,14 +456,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewConferenceCallerControl: {
       const group = state.conference.caller_controls[action.payload.id];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...group.controls.new.slice(0, action.payload.index),
@@ -495,7 +479,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -503,7 +486,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.response.data?.id || 0;
       const group = state.conference.caller_controls[id];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.caller_controls;
@@ -514,7 +497,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, caller_controls: {...rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -522,11 +504,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...profile.parameters?.new || []];
 
@@ -547,7 +529,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -594,11 +575,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.profiles[parentId];
       if (!profile || !profile.parameters[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = profile.parameters;
@@ -612,7 +593,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -620,11 +600,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -636,7 +616,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -645,11 +624,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -661,14 +640,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewConferenceProfileParameter: {
       const profile = state.conference.profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.parameters?.new || [],
@@ -683,14 +661,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewConferenceProfileParameter: {
       const profile = state.conference.profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.parameters.new.slice(0, action.payload.index),
@@ -707,7 +684,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -715,7 +691,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.response.data?.id || 0;
       const profile = state.conference.profiles[id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.profiles;
@@ -726,7 +702,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, profiles: {...rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -734,11 +709,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.chat_profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...profile.users?.new || []];
 
@@ -759,7 +734,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -806,11 +780,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.chat_profiles[parentId];
       if (!profile || !profile.users[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = profile.users;
@@ -824,7 +798,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -832,11 +805,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.chat_profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -848,7 +821,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -857,11 +829,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.chat_profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -873,14 +845,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewConferenceChatPermissionUser: {
       const profile = state.conference.chat_profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.users?.new || [],
@@ -895,14 +866,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewConferenceChatPermissionUser: {
       const profile = state.conference.chat_profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.users.new.slice(0, action.payload.index),
@@ -919,7 +889,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -927,7 +896,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.response.data?.id || 0;
       const profile = state.conference.chat_profiles[id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.chat_profiles;
@@ -938,7 +907,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, chat_profiles: {...rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -947,7 +915,7 @@ export function reducer(state = initialState, action: All): State {
       const groups = action.payload.response.data['conference_layouts_groups'] || {};
 
       if (!state.conference) {
-        state = {...state, conference: <Iconference>{}, loadCounter: 0};
+        state = {...state, conference: <Iconference>{}};
       }
 
       return {
@@ -961,7 +929,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -969,11 +936,11 @@ export function reducer(state = initialState, action: All): State {
       const {data} = action.payload.response || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -988,7 +955,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -996,11 +962,11 @@ export function reducer(state = initialState, action: All): State {
       const {data} = action.payload.response || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts_groups[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -1015,14 +981,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreNewConferenceLayoutImage.type: {
       const profile = state.conference.layouts.conference_layouts[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const rest = profile.new || [];
@@ -1038,14 +1003,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreDropConferenceLayoutImage.type: {
       const profile = state.conference.layouts.conference_layouts[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.new.slice(0, action.payload.index),
@@ -1065,14 +1029,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreNewConferenceLayoutGroupLayout.type: {
       const profile = state.conference.layouts.conference_layouts_groups[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = profile.new || [];
       return {
@@ -1087,14 +1050,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreDropConferenceLayoutGroupLayout.type: {
       const profile = state.conference.layouts.conference_layouts_groups[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...profile.new.slice(0, action.payload.index),
@@ -1114,7 +1076,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -1123,11 +1084,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.layouts.conference_layouts[parentId];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -1141,7 +1102,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
     case StoreSwitchConferenceLayoutGroupLayout.type:
@@ -1149,11 +1109,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const group = state.conference.layouts.conference_layouts_groups[parentId];
       if (!group) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -1170,7 +1130,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -1178,11 +1137,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...profile.new || []];
       if (action.payload.payload.index !== undefined) {
@@ -1203,7 +1162,6 @@ export function reducer(state = initialState, action: All): State {
             },
             errorMessage: action.payload.response.error || null,
           },
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         }
       };
     }
@@ -1211,11 +1169,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts_groups[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...profile.new || []];
       if (action.payload.payload.index !== undefined) {
@@ -1236,7 +1194,6 @@ export function reducer(state = initialState, action: All): State {
             },
             errorMessage: action.payload.response.error || null,
           },
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         }
       };
     }
@@ -1245,11 +1202,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts[parentId];
       if (!profile || !profile.images[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = profile.images;
@@ -1265,7 +1222,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -1273,11 +1229,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.conference.layouts.conference_layouts_groups[parentId];
       if (!profile || !profile.layouts[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = profile.layouts;
@@ -1293,7 +1249,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -1302,7 +1257,7 @@ export function reducer(state = initialState, action: All): State {
     case StoreUpdateConferenceLayout3D.type: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const conference = state.conference || <Iconference>{};
@@ -1317,7 +1272,6 @@ export function reducer(state = initialState, action: All): State {
             [data.id]: {...data, images: {...layouts.conference_layouts?.[data.id]?.images}}}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -1325,7 +1279,7 @@ export function reducer(state = initialState, action: All): State {
     case StoreUpdateConferenceLayoutGroup.type: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const conference = state.conference || <Iconference>{};
@@ -1340,14 +1294,13 @@ export function reducer(state = initialState, action: All): State {
             [data.id]: {...data, layouts: {...layouts.conference_layouts_groups?.[data.id]?.layouts}}}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreDelConferenceLayout.type: {
       const id = action.payload.response.data?.id || 0;
       if (!state.conference.layouts.conference_layouts[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.layouts.conference_layouts;
@@ -1358,14 +1311,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, layouts: {...state.conference.layouts, conference_layouts: {...rest}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case StoreDelConferenceLayoutGroup.type: {
       const id = action.payload.response.data?.id || 0;
       if (!state.conference.layouts.conference_layouts_groups[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.conference.layouts.conference_layouts_groups;
@@ -1376,7 +1328,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.conference, layouts: {...state.conference.layouts, conference_layouts_groups: {...rest}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

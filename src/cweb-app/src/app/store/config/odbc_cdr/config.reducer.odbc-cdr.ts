@@ -22,7 +22,7 @@ export function reducer(state = initialState, action: All): State {
         odbc_cdr: {
           ...state.odbc_cdr,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotOdbcCdrError: {
@@ -32,7 +32,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -42,8 +41,7 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          odbc_cdr: {...state.odbc_cdr, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          odbc_cdr: {...state.odbc_cdr, exists: action.payload.response.exists}
         };
       }
       const odbcCdr = state.odbc_cdr ? state.odbc_cdr : <IodbcCdr>{};
@@ -57,14 +55,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddOdbcCdrTable: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0 };
+        return {...state };
       }
       const odbcCdr = state.odbc_cdr ? state.odbc_cdr : <IodbcCdr>{};
 
@@ -75,14 +72,13 @@ export function reducer(state = initialState, action: All): State {
           tables: {...odbcCdr.tables, [data.id]: data},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDeleteOdbcCdrParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.odbc_cdr.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.odbc_cdr.settings;
@@ -93,7 +89,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, settings: {...rest, new: state.odbc_cdr.settings?.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -101,7 +96,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreSwitchOdbcCdrParameter: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0 };
+        return {...state };
       }
 
       return {
@@ -110,14 +105,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, settings: {...state.odbc_cdr.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreUpdateOdbcCdrTable: {
       const data = action.payload.response.data || {};
       if (!data.id || !state.odbc_cdr.tables[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -126,7 +120,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, tables: {...state.odbc_cdr.tables, [data.id]: {...state.odbc_cdr.tables[data.id], ...data}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -142,7 +135,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, settings: {...state.odbc_cdr.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -159,7 +151,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, settings: {...state.odbc_cdr.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -181,7 +172,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, settings: {...state.odbc_cdr.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -190,7 +180,7 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const table = state.odbc_cdr.tables[parentId];
       if (!table) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...table.fields?.new || []];
 
@@ -211,7 +201,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 /////// paste
@@ -221,7 +210,7 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const table = state.odbc_cdr.tables[parentId];
       if (!table || !table.fields[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = table.fields;
@@ -235,7 +224,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -243,11 +231,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const table = state.odbc_cdr.tables[parentId];
       if (!table) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -259,7 +247,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -268,11 +255,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const table = state.odbc_cdr.tables[parentId];
       if (!table) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -284,14 +271,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewOdbcCdrField: {
       const table = state.odbc_cdr.tables[action.payload.id];
       if (!table) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...table.fields?.new || [],
@@ -307,14 +293,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewOdbcCdrField: {
       const table = state.odbc_cdr.tables[action.payload.id];
       if (!table) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...table.fields.new.slice(0, action.payload.index),
@@ -331,14 +316,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDeleteOdbcCdrTable: {
       const id = action.payload.response.data?.id || 0;
       if (!state.odbc_cdr.tables[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.odbc_cdr.tables;
@@ -349,7 +333,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.odbc_cdr, tables: {...rest},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

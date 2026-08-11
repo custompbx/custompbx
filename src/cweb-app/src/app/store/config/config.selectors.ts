@@ -56,15 +56,14 @@ let previousModuleCatalog: ConfigurationModuleCatalog | null = null;
 
 /**
  * Projects the configuration-module catalog used by the module manager while
- * keeping request metadata out of the result. Reuse the previous projection
- * when only global request state changes so the large module list does not
- * rerender for an unrelated progress/error update.
+ * keeping feature errors out of the result. Reuse the previous projection
+ * when only error state changes so the large module list does not rerender.
  */
 export const selectConfigurationModuleCatalog = createSelector(
   selectConfigurationState,
   state => {
     const moduleKeys = (Object.keys(state) as Array<keyof State>)
-      .filter(key => key !== 'errorMessage' && key !== 'loadCounter');
+      .filter(key => key !== 'errorMessage');
 
     if (previousModuleCatalog
       && moduleKeys.length === Object.keys(previousModuleCatalog).length

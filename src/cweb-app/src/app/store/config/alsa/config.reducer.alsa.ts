@@ -12,7 +12,7 @@ export function reducer(state = initialState, action: All): State {
         alsa: {
           ...state.alsa,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotAlsaError: {
@@ -22,7 +22,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -31,13 +30,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          alsa: {...state.alsa, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          alsa: {...state.alsa, exists: action.payload.response.exists}
         };
       }
 
       if (!state.alsa) {
-        state = {...state, alsa: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, alsa: <IsimpleModule>{}};
       }
 
       return {
@@ -48,14 +46,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelAlsaParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.alsa.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.alsa.settings;
@@ -66,7 +63,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa, settings: {...rest, new: state.alsa.settings?.new || []},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -80,7 +76,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa, settings: {...state.alsa.settings, [data.id]: data},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -96,7 +91,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa, settings: {...state.alsa.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -113,14 +107,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa, settings: {...state.alsa.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddAlsaParameter: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...state.alsa.settings?.new || []];
 
@@ -138,7 +131,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa, settings: {...state.alsa.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

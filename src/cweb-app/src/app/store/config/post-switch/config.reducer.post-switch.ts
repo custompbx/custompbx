@@ -20,7 +20,7 @@ export function reducer(state = initialState, action: All): State {
         post_load_switch: {
           ...state.post_load_switch,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotPostSwitchError: {
@@ -30,7 +30,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -42,13 +41,12 @@ export function reducer(state = initialState, action: All): State {
         return {
           ...state,
           post_load_switch: {
-            ...state.post_load_switch, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+            ...state.post_load_switch, exists: action.payload.response.exists}
         };
       }
 
       if (!state.post_load_switch) {
-        state = {...state, post_load_switch: <IpostSwitcheModule>{}, loadCounter: 0};
+        state = {...state, post_load_switch: <IpostSwitcheModule>{}};
       }
 
       return {
@@ -61,14 +59,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelPostSwitchParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.post_load_switch.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.post_load_switch.settings;
@@ -79,7 +76,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, settings: {...rest, new: state.post_load_switch.settings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -93,7 +89,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, settings: {...state.post_load_switch.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -109,7 +104,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, settings: {...state.post_load_switch.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -126,7 +120,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, settings: {...state.post_load_switch.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -148,14 +141,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, settings: {...state.post_load_switch.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelPostSwitchCliKeybinding: {
       const id = action.payload.response.data?.id || 0;
       if (!state.post_load_switch.cli_keybindings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.post_load_switch.cli_keybindings;
@@ -166,7 +158,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, cli_keybindings: {...rest, new: state.post_load_switch.cli_keybindings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -174,7 +165,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdatePostSwitchCliKeybinding: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -183,7 +174,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, cli_keybindings: {...state.post_load_switch.cli_keybindings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -199,7 +189,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, cli_keybindings: {...state.post_load_switch.cli_keybindings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -216,14 +205,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, cli_keybindings: {...state.post_load_switch.cli_keybindings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddPostSwitchCliKeybinding: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...state.post_load_switch.cli_keybindings.new || []];
 
@@ -241,14 +229,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, cli_keybindings: {...state.post_load_switch.cli_keybindings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelPostSwitchDefaultPtime: {
       const id = action.payload.response.data?.id || 0;
       if (!state.post_load_switch.default_ptimes[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.post_load_switch.default_ptimes;
@@ -259,7 +246,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, default_ptimes: {...rest, new: state.post_load_switch.default_ptimes.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -267,7 +253,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdatePostSwitchDefaultPtime: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -276,7 +262,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, default_ptimes: {...state.post_load_switch.default_ptimes, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -292,7 +277,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, default_ptimes: {...state.post_load_switch.default_ptimes, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -309,14 +293,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, default_ptimes: {...state.post_load_switch.default_ptimes, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddPostSwitchDefaultPtime: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...state.post_load_switch.default_ptimes.new || []];
 
@@ -334,7 +317,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.post_load_switch, default_ptimes: {...state.post_load_switch.default_ptimes, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
