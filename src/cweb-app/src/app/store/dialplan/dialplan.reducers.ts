@@ -1,4 +1,5 @@
 import {DialplanActionTypes, All} from './dialplan.actions';
+import {reconcileEntityList, reconcileEntityRecord, reconcileValue} from '../entity-state';
 
 export interface State {
   contexts: Icontexts;
@@ -131,7 +132,7 @@ export function reducer(state = initialState, action: All): State {
     case DialplanActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: state.loadCounter >= 0 ? state.loadCounter - 1 : 0,
+        loadCounter: Math.max(0, state.loadCounter - 1),
         // errorMessage: 'Cant get data from server',
       };
     }
@@ -186,7 +187,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_contexts'];
       return {
         ...state,
-        contexts: {...data, },
+        contexts: reconcileEntityRecord(state.contexts, data || {}),
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
@@ -247,11 +248,18 @@ export function reducer(state = initialState, action: All): State {
         return 0;
       });
 
+      const reconciledExtensions = reconcileEntityList(state.contexts[id].extensions, extensions);
+      const context = reconcileValue(
+        state.contexts[id],
+        {...state.contexts[id], extensions: reconciledExtensions},
+      );
+      const contexts = context === state.contexts[id]
+        ? state.contexts
+        : {...state.contexts, [id]: context};
+
       return {
         ...state,
-        contexts: {
-          ...state.contexts, [id]: {...state.contexts[id], extensions},
-        },
+        contexts,
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
@@ -368,18 +376,26 @@ export function reducer(state = initialState, action: All): State {
         });
 
       const extensions = <Array<Iextension>>state.contexts[contextId].extensions.map(exten => {
-        return exten.id === Number(id) ? {...exten, conditions} : exten;
+        return exten.id === Number(id)
+          ? reconcileValue(exten, {
+              ...exten,
+              conditions: reconcileEntityList(exten.conditions, conditions),
+            })
+          : exten;
       });
+
+      const reconciledExtensions = reconcileValue(state.contexts[contextId].extensions, extensions);
+      const context = reconcileValue(state.contexts[contextId], {
+        ...state.contexts[contextId],
+        extensions: reconciledExtensions,
+      });
+      const contexts = context === state.contexts[contextId]
+        ? state.contexts
+        : {...state.contexts, [contextId]: context};
 
       return {
         ...state,
-        contexts: {
-          ...state.contexts,
-          [contextId]: {
-            ...state.contexts[contextId],
-            extensions: extensions
-          },
-        },
+        contexts,
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };

@@ -215,7 +215,7 @@
                                                     @for (domain of directoryDomains() | keyvalue; track domain.key) {
                                                       <optgroup [label]="domain.value.name"
                                                         [disabled]="domain.disabled">
-                                                        @for (directoryUser of onlyValuesByParent(directoryUsersSignal(), domain.key); track directoryUser) {
+                                                        @for (directoryUser of onlyValuesByParent(directoryUsersSignal(), domain.key); track directoryUser.id) {
                                                           <option [ngValue]="directoryUser.id">
                                                             {{directoryUser.name}}&#64;{{domain.value.name}}
                                                           </option>
@@ -472,7 +472,7 @@
                                                     </div>
                                                     <div class="cpbx-form-panel cpbx-form-panel--stack">
                                                       <h3>{{ 'common.parameters' | transloco }}</h3>
-                                                      @for (param of onlyValues(usersTemplateParameters()); track param) {
+                                                      @for (param of onlyValues(usersTemplateParameters()); track param.id) {
                                                         @if (param.parent.id == template.id) {
                                                           <div class="cpbx-edit-row">
                                                             <form #templateParams="ngForm">
@@ -563,7 +563,7 @@
                                                                     </div>
                                                                     <div class="cpbx-form-panel cpbx-form-panel--stack">
                                                                       <h3>{{ 'common.variables' | transloco }}</h3>
-                                                                      @for (variable of onlyValues(usersTemplateVariables()); track variable) {
+                                                                      @for (variable of onlyValues(usersTemplateVariables()); track variable.id) {
                                                                         @if (variable.parent.id == template.id) {
                                                                           <div class="cpbx-edit-row">
                                                                             <form #templateParams="ngForm">
@@ -667,7 +667,7 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
 <option [ngValue]="null" disabled hidden>{{ 'common.fields.domain' | transloco }}</option>
                                                                                     <option>--</option>
-                                                                                    @for (domain of onlyValues(directoryDomains()); track domain) {
+                                                                                    @for (domain of onlyValues(directoryDomains()); track domain.id) {
                                                                                       <option [ngValue]="domain.id">{{domain.name}}</option>
                                                                                     }
                                                                                 </select>

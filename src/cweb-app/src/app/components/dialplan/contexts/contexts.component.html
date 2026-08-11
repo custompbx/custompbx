@@ -183,7 +183,7 @@
                                                                               </button>
                                                                               </div>
                                                                               <h3 class="cpbx-form-title">{{'dialplan.extensions' | transloco}}</h3>
-                                                                              @for (extension of list()[contextId].extensions; track extension) {
+                                                                              @for (extension of list()[contextId].extensions; track extension.id) {
                                                                                 <div class="cpbx-edit-row">
                                                                                   <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>

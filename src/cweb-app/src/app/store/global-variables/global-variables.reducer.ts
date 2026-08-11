@@ -1,4 +1,5 @@
 import {All, ConfigActionTypes} from './global-variables.actions';
+import {mergeEntityRecord, reconcileValue} from '../entity-state';
 
 export interface State {
   globalVariables: IglobalVariables;
@@ -57,7 +58,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreGetGlobalVariables: {
       return {
         ...state,
-        globalVariables: action.payload.response.global_variables || {},
+        globalVariables: reconcileValue(state.globalVariables, action.payload.response.global_variables || {}),
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
@@ -83,9 +84,7 @@ export function reducer(state = initialState, action: All): State {
 
       return {
         ...state,
-        globalVariables: {
-          ...state.globalVariables, ...data,
-        },
+        globalVariables: mergeEntityRecord(state.globalVariables, data),
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
@@ -138,10 +137,7 @@ export function reducer(state = initialState, action: All): State {
 
       return {
         ...state,
-        globalVariables: <IglobalVariables>{
-          ...state.globalVariables,
-          ...data,
-        },
+        globalVariables: mergeEntityRecord(state.globalVariables, data),
         newGlobalVariables: [
           ...rest
         ],

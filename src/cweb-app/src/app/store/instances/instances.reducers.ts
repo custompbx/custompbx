@@ -1,4 +1,5 @@
 import {All, ConfigActionTypes} from './instances.actions';
+import {mergeEntityRecord, reconcileValue} from '../entity-state';
 
 export interface State {
   instances: object;
@@ -45,7 +46,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreGetInstances: {
       return {
         ...state,
-        instances: action.payload.response.fs_instances || {},
+        instances: reconcileValue(state.instances, action.payload.response.fs_instances || {}),
         currentInstanceId: action.payload.response.id || 0,
         errorMessage: action.payload.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
@@ -55,7 +56,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdateInstanceDescription: {
       return {
         ...state,
-        instances: {...state.instances, ...action.payload.response.fs_instances},
+        instances: mergeEntityRecord(state.instances as Iinstances, action.payload.response.fs_instances),
         errorMessage: action.payload.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };

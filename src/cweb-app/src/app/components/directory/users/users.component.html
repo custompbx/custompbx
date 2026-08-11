@@ -23,7 +23,7 @@
           <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'common.fields.domain' | transloco}}</span>
 <select class="cpbx-select" required [ngModel]="domainIds()" (ngModelChange)="domainIds.set($event)" multiple>
-              @for (domain of onlyValues(list()); track domain) {
+              @for (domain of onlyValues(list()); track domain.id) {
                 <option [ngValue]="domain.id">{{domain.name}}</option>
               }
             </select>
@@ -128,7 +128,7 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
 <option [ngValue]="null" disabled hidden>{{'directory.chooseDomain' | transloco}}</option>
                   <option>--</option>
-                  @for (domain of onlyValues(list()); track domain) {
+                  @for (domain of onlyValues(list()); track domain.id) {
                     <option [ngValue]="domain.id">{{domain.name}}</option>
                   }
               </select>

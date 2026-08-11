@@ -81,7 +81,7 @@
           @if (list().tables) {
             <div>
               <h3 class="cpbx-form-title">{{ 'configuration.tables' | transloco }}</h3>
-              @for (table of onlyValues(list().tables); track table) {
+              @for (table of onlyValues(list().tables); track table.id) {
                 <div class="cpbx-edit-row">
                   <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{ 'configuration.tableName' | transloco }}</span>

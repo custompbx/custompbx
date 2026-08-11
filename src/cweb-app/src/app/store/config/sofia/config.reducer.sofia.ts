@@ -8,6 +8,7 @@ import {
   State
 } from '../config.state.struct';
 import {getParentId} from '../config.reducers';
+import {mergeEntityRecord, reconcileValue} from '../../entity-state';
 
 
 export function reducer(state = initialState, action: All): State {
@@ -85,7 +86,7 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         sofia: {
-          ...state.sofia, profiles: {...state.sofia.profiles, ...data},
+          ...state.sofia, profiles: mergeEntityRecord(state.sofia.profiles, data),
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
@@ -439,10 +440,12 @@ export function reducer(state = initialState, action: All): State {
       if (profileId === 0) {
         return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
       }
+      const profile = state.sofia.profiles[profileId];
+      const gateways = reconcileValue(profile?.gateways || {}, data);
       return {
         ...state,
         sofia: <Isofia>{
-          ...state.sofia, profiles: {...state.sofia.profiles, [profileId]: {...state.sofia.profiles[profileId], gateways: data} },
+          ...state.sofia, profiles: {...state.sofia.profiles, [profileId]: {...profile, gateways} },
           errorMessage: action.payload.response.error || null,
         },
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,

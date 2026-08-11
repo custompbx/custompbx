@@ -8,7 +8,7 @@
       <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{ 'common.fields.domain' | transloco }}</span>
 <select class="cpbx-select" required [(ngModel)]="domainIds" multiple>
-          @for (domain of list() | keyvalue; track domain) {
+          @for (domain of list() | keyvalue; track domain.key) {
             <option [ngValue]="domain.key">{{ domain.value.name }}</option>
           }
         </select>
@@ -100,7 +100,7 @@
       <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{ 'ui.queue' | transloco }}</span>
 <select class="cpbx-select" required [(ngModel)]="queueIds" multiple>
-          @for (queue of queuesList() | keyvalue; track queue) {
+          @for (queue of queuesList() | keyvalue; track queue.key) {
             <option [ngValue]="queue.key">{{ queue.value.name }}</option>
           }
         </select>

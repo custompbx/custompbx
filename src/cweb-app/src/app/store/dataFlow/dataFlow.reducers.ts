@@ -1,4 +1,5 @@
 import {All, DataFlowActionTypes} from './dataFlow.actions';
+import {mergeEntityList, reconcileValue} from '../entity-state';
 
 export interface State {
   dashboardData: Idashboard;
@@ -66,7 +67,7 @@ export function reducer(state = initialState, action: All): State {
     case DataFlowActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: state.loadCounter >= 0 ? state.loadCounter - 1 : 0,
+        loadCounter: Math.max(0, state.loadCounter - 1),
         // errorMessage: 'Cant get data from server',
       };
     }
@@ -83,47 +84,26 @@ export function reducer(state = initialState, action: All): State {
 
     case DataFlowActionTypes.STORE_GET_DASHBOARD: {
       const responseData = <Idashboard>action.payload.response['dashboard_data'];
-      const profiles = state.dashboardData.sofia_profiles || [];
-      const gateways = state.dashboardData.sofia_gateways || [];
-      let sofiaProfiles = responseData?.sofia_profiles;
-      let sofiaGateways = responseData?.sofia_gateways;
-      if (Array.isArray(sofiaProfiles) && sofiaProfiles.length > 0) {
-        let found = false;
-        const newProfiles = profiles.map(profile => {
-            if (profile.id === sofiaProfiles[0].id) {
-              profile = sofiaProfiles[0];
-              found = true;
-            }
-            return profile;
-          }
-        );
-        if (found) sofiaProfiles = newProfiles;
-      }
-      if (Array.isArray(sofiaGateways) && sofiaGateways.length > 0) {
-        let found = false;
-        const newGateways = gateways.map(gateway => {
-            if (gateway.id === sofiaGateways[0].id) {
-              gateway = sofiaGateways[0];
-              found = true;
-            }
-            return gateway;
-          }
-        );
-        sofiaGateways = found ? newGateways : [...gateways, ...sofiaGateways];
-      }
-
       const data = responseData ? {
+        ...state.dashboardData,
         ...responseData,
-        ...(sofiaProfiles ? {sofia_profiles: sofiaProfiles} : {}),
-        ...(sofiaGateways ? {sofia_gateways: sofiaGateways} : {}),
+        ...(Array.isArray(responseData.sofia_profiles) ? {
+          sofia_profiles: mergeEntityList(state.dashboardData.sofia_profiles, responseData.sofia_profiles),
+        } : {}),
+        ...(Array.isArray(responseData.sofia_gateways) ? {
+          sofia_gateways: mergeEntityList(state.dashboardData.sofia_gateways, responseData.sofia_gateways),
+        } : {}),
         ...(responseData.domain_sip_regs ? {
           domain_sip_regs: {...state.dashboardData.domain_sip_regs, ...responseData.domain_sip_regs},
         } : {}),
-      } : {};
+        ...(responseData.domain_verto_regs ? {
+          domain_verto_regs: {...state.dashboardData.domain_verto_regs, ...responseData.domain_verto_regs},
+        } : {}),
+      } : state.dashboardData;
 
       return {
         ...state,
-        dashboardData: {...state.dashboardData, ...data},
+        dashboardData: reconcileValue(state.dashboardData, data),
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }

@@ -8,6 +8,7 @@ import {
   State
 } from '../config.state.struct';
 import {getParentId} from '../config.reducers';
+import {mergeEntityRecord} from '../../entity-state';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -79,7 +80,7 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         callcenter: {
-          ...state.callcenter, queues: {...state.callcenter?.queues, ...data},
+          ...state.callcenter, queues: mergeEntityRecord(state.callcenter?.queues, data),
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },

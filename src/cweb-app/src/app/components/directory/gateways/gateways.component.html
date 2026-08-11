@@ -18,16 +18,16 @@
     [tabKeys]="['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename']"
     [(selectedIndex)]="selectedIndex"></app-tab-nav>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
-      @for (domain of onlyValues(list()); track domain) {
+      @for (domain of onlyValues(list()); track domain.id) {
         <div class="directory-domain-section">
           <section class="cpbx-card">
             <header class="cpbx-card__header"><p class="cpbx-card__subtitle">{{'directory.domainLabel' | transloco: {name: domain.name} }}</p></header>
             <div class="cpbx-card__content">
-              @for (user of onlyValuesByParent(userList(), domain.id); track user) {
+              @for (user of onlyValuesByParent(userList(), domain.id); track user.id) {
                 @if (onlyValuesByParent(gatewayList(), user.id).length > 0) {
                   <h4>{{'directory.userLabel' | transloco: {name: user.name} }}</h4>
                 }
-                @for (gateway of onlyValuesByParent(gatewayList(), user.id); track gateway) {
+                @for (gateway of onlyValuesByParent(gatewayList(), user.id); track gateway.id) {
                   <app-disclosure (opened)="getDetails(gateway.id)" (closed)="clearDetails(gateway.id)">
                     <span disclosureTitle class="vert-centered">
                       <app-icon class="icon-spacer" name="swap_horizontal_circle"></app-icon>
@@ -80,7 +80,7 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
 <option [ngValue]="null" disabled hidden>{{'common.fields.domain' | transloco}}</option>
                         <option>--</option>
-                        @for (domain of onlyValues(list()); track domain) {
+                        @for (domain of onlyValues(list()); track domain.id) {
                           <option [ngValue]="domain.id">{{domain.name}}</option>
                         }
                       </select>
@@ -90,7 +90,7 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="userId">
 <option [ngValue]="null" disabled hidden>{{'common.fields.user' | transloco}}</option>
                         <option>--</option>
-                        @for (user of onlyValuesByParent(userList(), domainId); track user) {
+                        @for (user of onlyValuesByParent(userList(), domainId); track user.id) {
                           <option [ngValue]="user.id">{{user.name}}</option>
                         }
                       </select>
@@ -109,15 +109,15 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
 <option [ngValue]="null" disabled hidden>{{'common.fields.domain' | transloco}}</option>
                         <option>--</option>
-                        @for (domain of onlyValues(list()); track domain) {
+                        @for (domain of onlyValues(list()); track domain.id) {
                           <option [ngValue]="domain.id">{{domain.name}}</option>
                         }
                     </select>
 </label>
-                  @for (user of onlyValuesByParent(userList(), domainId); track user) {
+                  @for (user of onlyValuesByParent(userList(), domainId); track user.id) {
                     <div>
                       <h4>{{'directory.userLabel' | transloco: {name: user.name} }}</h4>
-                      @for (gateway of onlyValuesByParent(gatewayList(), user.id); track gateway) {
+                      @for (gateway of onlyValuesByParent(gatewayList(), user.id); track gateway.id) {
                         <div class="cpbx-edit-row">
                           <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'common.fields.gatewayName' | transloco}}</span>

@@ -3,6 +3,7 @@ import {
   All, StoreDirectoryError,
 } from './directory.actions';
 import {All as SettingsAll, SettingsActionTypes} from '../settings/settings.actions';
+import {mergeEntityRecord} from '../entity-state';
 
 export interface State {
   domains: Idomains;
@@ -463,22 +464,21 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
       };
     }
     case DirectoryActionTypes.StoreGetDirectoryUsers: {
-      const domains = action.payload.response.data?.domains || null;
-      let users = action.payload.response.data['directory_users'] || {};
+      const responseData = action.payload.response.data || {};
+      const users = responseData.directory_users;
       if (!users) {
         return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
       }
-      if (users.id) {
-        users = {[users.id]: users};
-      }
+
+      const domains = responseData.domains
+        ? mergeEntityRecord(state.domains, responseData.domains)
+        : state.domains;
+      const mergedUsers = mergeEntityRecord(state.users, users);
 
       return {
         ...state,
-        domains: domains || state.domains,
-        users: {
-          ...state.users,
-          ...users,
-        },
+        domains,
+        users: mergedUsers,
         errorMessage: action.payload.response.error || null,
         loadCounter: 0,
       };
@@ -490,12 +490,11 @@ export function reducer(state = initialState, action: All | SettingsAll): State 
       }
       return {
         ...state,
-        users: {
-          ...state.users,
-          [data?.user?.id]: {
-            ...data.user, variables: data.variables, parameters: data.parameters,
-          }
-        },
+        users: mergeEntityRecord(state.users, {
+          ...data.user,
+          variables: data.variables,
+          parameters: data.parameters,
+        }),
         errorMessage: action.payload.response.error || null,
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };

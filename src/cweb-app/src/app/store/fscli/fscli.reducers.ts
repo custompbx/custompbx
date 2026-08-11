@@ -18,7 +18,7 @@ export function reducer(state = initialState, action: All): State {
     case FSCLIActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: state.loadCounter >= 0 ? state.loadCounter - 1 : 0,
+        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
     case FSCLIActionTypes.SendFSCLICommand: {

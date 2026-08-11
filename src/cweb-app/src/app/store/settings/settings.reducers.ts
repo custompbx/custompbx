@@ -2,6 +2,7 @@ import {
   SettingsActionTypes,
   All, AddWebDirectoryUsersTemplate, StoreNewWebDirectoryUsersTemplateParameter, StoreDelNewWebDirectoryUsersTemplateParameter,
 } from './settings.actions';
+import {reconcileEntityRecord, reconcileValue} from '../entity-state';
 
 export interface State {
   settingsData: object;
@@ -109,7 +110,7 @@ export function reducer(state = initialState, action: All): State {
     case SettingsActionTypes.STORE_SETTINGS: {
       return {
         ...state,
-        settingsData: action.payload.response.settings,
+        settingsData: reconcileValue(state.settingsData, action.payload.response.settings || {}),
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         errorMessage: action.payload.response.error,
       };
@@ -126,10 +127,10 @@ export function reducer(state = initialState, action: All): State {
     case SettingsActionTypes.STORE_GET_WEB_USERS: {
       return {
         ...state,
-        webUsers: action.payload.response['web_users'],
-        webGroups: action.payload.response['web_users_groups'],
-        wssUris: action.payload.response.options || [],
-        vertoWsUris: action.payload.response['alt_options'] || [],
+        webUsers: reconcileEntityRecord(state.webUsers, action.payload.response['web_users'] || {}),
+        webGroups: reconcileValue(state.webGroups, action.payload.response['web_users_groups'] || {}),
+        wssUris: reconcileValue(state.wssUris, action.payload.response.options || []),
+        vertoWsUris: reconcileValue(state.vertoWsUris, action.payload.response['alt_options'] || []),
         loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         errorMessage: action.payload.response.error,
       };
