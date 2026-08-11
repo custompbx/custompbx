@@ -1,9 +1,8 @@
-import {Component, DestroyRef, inject, signal, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, signal, computed, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {selectModulesPageState} from '../../../store/config/config.selectors';
 import {
   AutoloadModule,
   FromScratchConfModule, ImportAllModules,
@@ -37,20 +36,18 @@ export class ModulesComponent {
   private _snackBar = inject(ToastService);
   private bottomSheet = inject(ConfirmationService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal());
-  public loadCounter = computed(() => this.list().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || '');
+  private pageState = this.store.selectSignal(selectModulesPageState);
+  public list = computed(() => this.pageState().moduleCatalog);
+  public loadCounter = computed(() => this.pageState().loadCounter);
+  private lastErrorMessage = computed(() => this.pageState().errorMessage || '');
 
   public autoload = computed(() => {
-    const list = this.list();
+    const postLoadModules = this.pageState().postLoadModules;
     const newAutoload: { [key: string]: any } = {};
-    if (list.post_load_modules?.modules) {
-      Object.keys(list.post_load_modules.modules).forEach(
+    if (postLoadModules.modules) {
+      Object.keys(postLoadModules.modules).forEach(
         e => {
-          const moduleEntry = list.post_load_modules!.modules[e];
+          const moduleEntry = postLoadModules.modules![e];
           if (moduleEntry?.name) {
             newAutoload[moduleEntry.name] = moduleEntry;
           }

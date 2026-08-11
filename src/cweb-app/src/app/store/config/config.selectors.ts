@@ -51,6 +51,56 @@ export const selectConfigurationError = createSelector(
   state => state.errorMessage,
 );
 
+const selectPostLoadModules = createConfigurationModuleSelector('post_load_modules');
+
+type ConfigurationModuleCatalog = Record<string, any>;
+
+let previousModuleCatalog: ConfigurationModuleCatalog | null = null;
+
+/**
+ * Projects the configuration-module catalog used by the module manager while
+ * keeping request metadata out of the result. Reuse the previous projection
+ * when only global request state changes so the large module list does not
+ * rerender for an unrelated progress/error update.
+ */
+export const selectConfigurationModuleCatalog = createSelector(
+  selectConfigurationState,
+  state => {
+    const moduleKeys = (Object.keys(state) as Array<keyof State>)
+      .filter(key => key !== 'errorMessage' && key !== 'loadCounter');
+
+    if (previousModuleCatalog
+      && moduleKeys.length === Object.keys(previousModuleCatalog).length
+      && moduleKeys.every(key => previousModuleCatalog![key] === state[key])) {
+      return previousModuleCatalog;
+    }
+
+    previousModuleCatalog = moduleKeys.reduce<ConfigurationModuleCatalog>((catalog, key) => {
+      catalog[key] = state[key];
+      return catalog;
+    }, {});
+    return previousModuleCatalog;
+  },
+);
+
+/**
+ * The Modules page combines the post-load inventory with global request state.
+ * Keeping that deliberate composition here avoids exposing the entire
+ * configuration feature to the component.
+ */
+export const selectModulesPageState = createSelector(
+  selectConfigurationModuleCatalog,
+  selectPostLoadModules,
+  selectConfigurationLoadCounter,
+  selectConfigurationError,
+  (moduleCatalog, postLoadModules, loadCounter, errorMessage) => ({
+    moduleCatalog,
+    postLoadModules,
+    loadCounter,
+    errorMessage,
+  }),
+);
+
 export const selectCallcenterError = createSelector(
   selectCallcenter,
   callcenter => callcenter.errorMessage ?? null,

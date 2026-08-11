@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, inject, signal, computed, effect, OnInit} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, inject, signal, effect, OnInit} from '@angular/core';
 
 import {DragDropModule} from '@angular/cdk/drag-drop';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
@@ -20,7 +19,12 @@ import {
   UpdateAclListDefault,
   UpdateAclNode
 } from '../../../store/config/acl/config.actions.acl';
-import {Iacl, Inode, State} from '../../../store/config/config.state.struct';
+import {Inode} from '../../../store/config/config.state.struct';
+import {
+  createConfigurationModuleSelector,
+  selectConfigurationError,
+  selectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {CdkDragDrop} from '@angular/cdk/drag-drop';
@@ -48,22 +52,9 @@ export class AclComponent { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        acl: {} as Iacl,
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().acl);
-  public loadCounter = computed(() => this.configState().loadCounter);
-  public lastErrorMessage = computed(() => this.configState().errorMessage);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('acl'));
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
 
   // --- Local Component State as Signals/Properties ---

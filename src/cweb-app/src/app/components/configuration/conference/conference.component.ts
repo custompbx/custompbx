@@ -1,9 +1,13 @@
-import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, computed, effect} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, effect} from '@angular/core';
 import { CommonModule } from "@angular/common";
-import { toSignal } from '@angular/core/rxjs-interop'; // Import for signal conversion
-import {Iconference, Iitem, State} from '../../../store/config/config.state.struct';
-import { select, Store } from '@ngrx/store';
-import { AppState, selectConfigurationState } from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  selectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import { AbstractControl, FormsModule } from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -94,27 +98,9 @@ export class ConferenceComponent implements OnInit, OnDestroy {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        conference: {} as Iconference, // Initial value structure adjusted
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from Signals ---
-  // Replaces: public list: Iconference;
-  public list = computed(() => this.configState().conference);
-
-  // Replaces: public loadCounter: number;
-  public loadCounter = computed(() => this.configState().loadCounter);
-
-  // Replaces: private lastErrorMessage: string;
-  private lastErrorMessage = computed(() => this.configState().conference?.errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('conference'));
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('conference'));
 
   // --- Local Component State (Variables) ---
   // These properties are kept as standard class properties as they manage form input or simple indices.

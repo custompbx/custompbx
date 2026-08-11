@@ -4,7 +4,10 @@ import {
   createConfigurationModuleSelector,
   selectCallcenter,
   selectCallcenterError,
+  selectConfigurationError,
   selectConfigurationLoadCounter,
+  selectConfigurationModuleCatalog,
+  selectModulesPageState,
   selectSofia,
 } from './config/config.selectors';
 import {initialState as cdrInitial} from './cdr/cdr.reducers';
@@ -74,6 +77,41 @@ describe('feature selectors', () => {
       expect(selectModule.projector(configInitial)).toBe(module);
       expect(selectError.projector(module)).toBeNull();
     });
+  });
+
+  it('creates isolated selectors for complex configuration modules', () => {
+    const moduleKeys = [
+      'acl',
+      'cdr_pg_csv',
+      'conference',
+      'unicall',
+      'opal',
+      'post_load_switch',
+      'post_load_modules',
+      'voicemail',
+      'verto',
+    ] as const;
+
+    moduleKeys.forEach(key => {
+      const selectModule = createConfigurationModuleSelector(key);
+      const module = selectModule.projector(configInitial);
+
+      expect(Object.keys(module)).toHaveSize(0);
+      expect(selectModule.projector(configInitial)).toBe(module);
+    });
+
+    expect(selectConfigurationError.projector(configInitial)).toBe('');
+  });
+
+  it('composes only the state required by the modules page', () => {
+    const moduleCatalog = selectConfigurationModuleCatalog.projector(configInitial);
+    const postLoadModules = createConfigurationModuleSelector('post_load_modules').projector(configInitial);
+    const pageState = selectModulesPageState.projector(moduleCatalog, postLoadModules, 2, 'failed');
+
+    expect(moduleCatalog['acl']).toBe(configInitial.acl);
+    expect(moduleCatalog['errorMessage']).toBeUndefined();
+    expect(moduleCatalog['loadCounter']).toBeUndefined();
+    expect(pageState).toEqual({moduleCatalog, postLoadModules, loadCounter: 2, errorMessage: 'failed'});
   });
 
   it('projects operational data without exposing whole feature states', () => {

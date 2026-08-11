@@ -1,9 +1,13 @@
-import {Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Iitem, IpostLoadModules, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleSelector,
+  selectConfigurationError,
+  selectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ToastService} from '../../../services/toast.service';
 import {
@@ -31,12 +35,9 @@ export class PostLoadModulesComponent {
 
   public globalSettingsMask: object = {};
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal().post_load_modules || {} as IpostLoadModules);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.configsSignal().errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('post_load_modules'));
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
   public selectedIndex: number = 0;
   public globalSettingsDispatchers: object;

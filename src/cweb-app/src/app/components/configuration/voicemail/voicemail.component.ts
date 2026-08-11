@@ -1,9 +1,13 @@
-import {Component, inject, computed, effect, DestroyRef} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Ivoicemail, Iitem, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  selectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -46,13 +50,9 @@ export class VoicemailComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  // Assuming a structure similar to the previous component's state
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal().voicemail || {} as Ivoicemail);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('voicemail'));
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('voicemail'));
 
   public newProfileName: string = '';
   public selectedIndex: number = 0;

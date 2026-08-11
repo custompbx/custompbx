@@ -1,9 +1,13 @@
-import {Component, inject, signal, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, signal, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Iitem, Iopal, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  selectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -37,12 +41,9 @@ export class OpalComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal().opal || {} as Iopal);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('opal'));
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('opal'));
 
   public newListenerName = signal<string>('');
   public selectedIndex: number = 0;

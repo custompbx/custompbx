@@ -2,13 +2,17 @@ import {Component, computed, effect, inject, OnDestroy, OnInit, ViewChild} from 
 import {CommonModule} from "@angular/common";
 import {Observable, Subscription} from 'rxjs';
 import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState, selectDataFlowState} from '../../store/app.states';
+import {AppState, selectDataFlowState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {Idashboard} from '../../store/dataFlow/dataFlow.reducers';
 import {ChartOptions, ChartDataset} from 'chart.js';
 import * as pluginDataLabels from 'chartjs-plugin-datalabels';
 import {ActivatedRoute} from '@angular/router';
-import {State} from '../../store/config/config.state.struct';
+import {
+  selectConfigurationError,
+  selectConfigurationLoadCounter,
+  selectSofia,
+} from '../../store/config/config.selectors';
 import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {BaseChartDirective, provideCharts, withDefaultRegisterables} from "ng2-charts";
@@ -154,27 +158,16 @@ export class DashboardComponent implements OnDestroy {
     }
   );
 
-  // 2. Configs State
-  private configsState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        loadCounter: 0,
-        errorMessage: null,
-        sofia: { id: null, loaded: false }
-      } as State
-    }
-  );
+  private configurationLoadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private configurationError = this.store.selectSignal(selectConfigurationError);
+  private sofia = this.store.selectSignal(selectSofia);
 
   // Directly expose the raw data needed for the template (list)
   public list = computed(() => this.dashboardState().dashboardData);
 
-  // Expose the configuration state (confList)
-  public confList = computed(() => this.configsState());
-
   // Expose the combined loadCounter
   public loadCounter = computed(() =>
-    Math.max(this.dashboardState().loadCounter, this.configsState().loadCounter)
+    Math.max(this.dashboardState().loadCounter, this.configurationLoadCounter())
   );
 
   // --- Computed Chart Data (Replacing pieData and barData assignment logic) ---
@@ -273,7 +266,7 @@ export class DashboardComponent implements OnDestroy {
   // 5. Use effect() to handle side effects (snackbars) whenever an error changes.
   private errorEffect = effect(() => {
     const dashboardError = this.dashboardState().errorMessage;
-    const configError = this.configsState().errorMessage;
+    const configError = this.configurationError();
 
     // Prioritize the latest error
     const lastErrorMessage = dashboardError || configError;
@@ -295,10 +288,9 @@ export class DashboardComponent implements OnDestroy {
   }
 
   showCard(moduleName: string): boolean {
-    const conf = this.configsState(); // Read the latest configuration signal
     switch (moduleName) {
       case 'sofia':
-        return conf.sofia && conf.sofia.id && conf.sofia.loaded;
+        return !!(this.sofia().id && this.sofia().loaded);
       default:
         return true;
     }
