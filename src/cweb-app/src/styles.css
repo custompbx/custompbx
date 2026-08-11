@@ -988,7 +988,8 @@ span {
     z-index: 1000;
   }
 
-  .cpbx-select-menu--open .cpbx-select-menu__panel {
+  .cpbx-select-menu--open .cpbx-select-menu__panel,
+  .cpbx-select-menu__panel--open {
     display: block;
   }
 

@@ -47,7 +47,7 @@ import {
   DialplanDebug, SwitchDialplanDebug, StoreClearDialplanDebug, DialplanSettings, SwitchDialplanStatic
 } from '../../../store/dialplan/dialplan.actions';
 import {CdkDragDrop} from '@angular/cdk/drag-drop';
-import {FormsModule} from '@angular/forms';
+import {AbstractControl, FormsModule} from '@angular/forms';
 import {ActivatedRoute} from '@angular/router';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
@@ -197,8 +197,12 @@ export class ContextsComponent { // Removed OnDestroy
     this.store.dispatch(new GetExtensions({id: id}));
   }
 
-  selectContext(event: any) {
-    this.store.dispatch(new GetExtensions({id: event.value}));
+  selectContext(id: number | null) {
+    if (id !== null) this.store.dispatch(new GetExtensions({id}));
+  }
+
+  checkDirty(control: AbstractControl | null | undefined): boolean {
+    return !control?.dirty;
   }
 
   getConditions(id: number) {

@@ -152,7 +152,7 @@
                                                                       <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">
                                                                         <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'dialplan.context' | transloco}}</span>
-<select class="cpbx-select" required name="context" [(ngModel)]="contextId" (selectionChange)="selectContext($event)">
+<select class="cpbx-select" required name="context" [(ngModel)]="contextId" (ngModelChange)="selectContext($event)">
 <option [ngValue]="null" disabled hidden>{{'dialplan.context' | transloco}}</option>
                                                                             @for (context of onlyValues(list()); track trackByFn($index, context)) {
                                                                               <option [ngValue]="context.id">

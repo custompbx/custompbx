@@ -20,8 +20,10 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
   private observer?: MutationObserver;
   private removeDocumentClick?: () => void;
   private removeSelectChange?: () => void;
+  private removeWindowResize?: () => void;
   private open = false;
   private renderedState = '';
+  private readonly repositionOnScroll = () => this.positionMenu();
 
   constructor(
     private readonly elementRef: ElementRef<HTMLSelectElement>,
@@ -63,8 +65,11 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
 
     this.zone.runOutsideAngular(() => {
       this.removeDocumentClick = this.renderer.listen('document', 'click', (event: MouseEvent) => {
-        if (!this.wrapper?.contains(event.target as Node)) this.setOpen(false);
+        const target = event.target as Node;
+        if (!this.wrapper?.contains(target) && !this.menu?.contains(target)) this.setOpen(false);
       });
+      this.removeWindowResize = this.renderer.listen('window', 'resize', () => this.positionMenu());
+      window.addEventListener('scroll', this.repositionOnScroll, true);
       this.observer = new MutationObserver(() => {
         // Angular can register async options before its value accessor updates
         // their selected state. Refresh after the current render turn.
@@ -86,6 +91,9 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.observer?.disconnect();
     this.removeDocumentClick?.();
     this.removeSelectChange?.();
+    this.removeWindowResize?.();
+    window.removeEventListener('scroll', this.repositionOnScroll, true);
+    this.menu?.remove();
   }
 
   @HostListener('disabled')
@@ -194,8 +202,53 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private setOpen(next: boolean): void {
+    if (!this.wrapper || !this.button || !this.menu || this.open === next) return;
     this.open = next;
-    this.wrapper?.classList.toggle('cpbx-select-menu--open', this.open);
-    this.button?.setAttribute('aria-expanded', String(this.open));
+    this.wrapper.classList.toggle('cpbx-select-menu--open', this.open);
+    this.button.setAttribute('aria-expanded', String(this.open));
+
+    if (this.open) {
+      document.body.appendChild(this.menu);
+      this.menu.classList.add('cpbx-select-menu__panel--open');
+      this.positionMenu();
+      return;
+    }
+
+    this.menu.classList.remove('cpbx-select-menu__panel--open');
+    this.menu.removeAttribute('style');
+    this.wrapper.appendChild(this.menu);
+  }
+
+  private positionMenu(): void {
+    if (!this.open || !this.button || !this.menu) return;
+
+    const viewportPadding = 8;
+    const gap = 6;
+    const buttonRect = this.button.getBoundingClientRect();
+    const width = Math.min(
+      Math.max(buttonRect.width, 160),
+      Math.max(window.innerWidth - viewportPadding * 2, 160),
+    );
+    const left = Math.min(
+      Math.max(buttonRect.left, viewportPadding),
+      Math.max(window.innerWidth - width - viewportPadding, viewportPadding),
+    );
+
+    Object.assign(this.menu.style, {
+      left: `${left}px`,
+      marginTop: '0',
+      maxWidth: `calc(100vw - ${viewportPadding * 2}px)`,
+      minWidth: `${width}px`,
+      position: 'fixed',
+      top: `${buttonRect.bottom + gap}px`,
+      width: `${width}px`,
+    });
+
+    const menuHeight = this.menu.getBoundingClientRect().height;
+    const spaceBelow = window.innerHeight - buttonRect.bottom - gap - viewportPadding;
+    const spaceAbove = buttonRect.top - gap - viewportPadding;
+    if (menuHeight > spaceBelow && spaceAbove > spaceBelow) {
+      this.menu.style.top = `${Math.max(viewportPadding, buttonRect.top - gap - menuHeight)}px`;
+    }
   }
 }
