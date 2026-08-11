@@ -1,11 +1,24 @@
 import {initialState as configInitial} from './config/config.state.struct';
 import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
   selectCallcenter,
   selectCallcenterError,
   selectConfigurationLoadCounter,
   selectSofia,
 } from './config/config.selectors';
+import {initialState as cdrInitial} from './cdr/cdr.reducers';
 import {initialState as directoryInitial} from './directory/directory.reducers';
+import {initialState as hepInitial} from './hep/hep.reducers';
+import {initialState as instancesInitial} from './instances/instances.reducers';
+import {initialState as logsInitial} from './logs/logs.reducers';
+import {
+  selectCdrData,
+  selectCurrentInstanceId,
+  selectHepDetails,
+  selectInstances,
+  selectLogsData,
+} from './operational.selectors';
 import {
   selectDirectoryDomains,
   selectDirectoryError,
@@ -29,6 +42,24 @@ describe('feature selectors', () => {
     expect(sofia).toBe(selectSofia.projector(configInitial));
     expect(selectConfigurationLoadCounter.projector(configInitial)).toBe(configInitial.loadCounter);
     expect(selectCallcenterError.projector(callcenter)).toBeNull();
+  });
+
+  it('creates stable selectors for simple configuration modules', () => {
+    const selectAlsa = createConfigurationModuleSelector('alsa');
+    const selectAlsaError = createConfigurationModuleErrorSelector('alsa');
+    const alsa = selectAlsa.projector(configInitial);
+
+    expect(Object.keys(alsa)).toHaveSize(0);
+    expect(selectAlsa.projector(configInitial)).toBe(alsa);
+    expect(selectAlsaError.projector(alsa)).toBeNull();
+  });
+
+  it('projects operational data without exposing whole feature states', () => {
+    expect(selectCdrData.projector(cdrInitial)).toBe(cdrInitial.cdrData);
+    expect(selectHepDetails.projector(hepInitial)).toBe(hepInitial.hepDetails);
+    expect(selectLogsData.projector(logsInitial)).toBe(logsInitial.logsData);
+    expect(selectInstances.projector(instancesInitial)).toBe(instancesInitial.instances);
+    expect(selectCurrentInstanceId.projector(instancesInitial)).toBe(0);
   });
 
   it('projects only the phone fields consumed by the users panel', () => {

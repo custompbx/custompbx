@@ -1,17 +1,20 @@
-import {Component, OnDestroy, OnInit, inject, signal, computed, effect} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {Component, inject, signal, computed, effect} from '@angular/core';
 
 import {CommonModule} from "@angular/common";
-import {select, Store} from '@ngrx/store';
-import {AppState, selectLogsState} from '../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {CpbxPageEvent as PageEvent, PaginatorComponent} from '../paginator/paginator.component';
-import {State} from '../../store/logs/logs.reducers';
 import {GetLogs} from '../../store/logs/logs.actions';
 import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {
+  selectLogsData,
+  selectLogsError,
+  selectLogsLoadCounter,
+} from '../../store/operational.selectors';
 
 export interface IfilterField {
   field: string|null;
@@ -37,32 +40,19 @@ export class LogsComponent {
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private logsState = toSignal(
-    this.store.pipe(select(selectLogsState)),
-    {
-      initialValue: {
-        logsData: [],
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed State from NgRx State ---
-  // The full logs list is needed for the component
-  public list = computed(() => this.logsState());
-  public loadCounter = computed(() => this.logsState().loadCounter);
+  public list = this.store.selectSignal(selectLogsData);
+  public loadCounter = this.store.selectSignal(selectLogsLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(selectLogsError);
   // Compute pageTotal dynamically based on the first item in logsData
   public pageTotal = computed(() => {
-    const data = this.logsState().logsData;
+    const data = this.list();
     // Check if data exists and the first element has a 'total' property
     return data && data.length > 0 && data[0]['total'] ? data[0]['total'] : 0;
   });
 
   // --- Effect as a Class Property ---
   private snackbarEffect = effect(() => {
-    const errorMessage = this.logsState().errorMessage;
+    const errorMessage = this.lastErrorMessage();
 
     if (errorMessage) {
       this._snackBar.open('Error: ' + errorMessage + '!', null, {

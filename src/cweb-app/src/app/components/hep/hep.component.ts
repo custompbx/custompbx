@@ -1,11 +1,9 @@
 import {Component, OnDestroy, OnInit, inject, signal, computed, effect} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 
-import {select, Store} from '@ngrx/store';
-import {AppState, selectHEPState} from '../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {CpbxPageEvent as PageEvent, PaginatorComponent} from '../paginator/paginator.component';
-import {State} from '../../store/hep/hep.reducers';
 import {GetHEP, GetHEPDetails} from '../../store/hep/hep.actions';
 import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
@@ -13,6 +11,12 @@ import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {SvgSeqDiagramComponent} from "../svg-seq-diagram/svg-seq-diagram.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {
+  selectHepData,
+  selectHepDetails,
+  selectHepError,
+  selectHepLoadCounter,
+} from '../../store/operational.selectors';
 
 export interface IfilterField {
   field: string | null;
@@ -107,32 +111,20 @@ export class HepComponent implements OnInit, OnDestroy {
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private hepState = toSignal(
-    this.store.pipe(select(selectHEPState)),
-    {
-      initialValue: {
-        hepData: [],
-        hepDetails: [],
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed State from NgRx State ---
-  public list = computed(() => this.hepState());
-  public loadCounter = computed(() => this.hepState().loadCounter);
+  public list = this.store.selectSignal(selectHepData);
+  public details = this.store.selectSignal(selectHepDetails);
+  public loadCounter = this.store.selectSignal(selectHepLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(selectHepError);
   // Compute pageTotal dynamically based on the first item in hepData
   public pageTotal = computed(() => {
-    const data = this.hepState().hepData;
+    const data = this.list();
     // Use optional chaining and nullish coalescing for safe access
     return data && data.length > 0 && data[0]?.['total'] ? data[0]['total'] : 0;
   });
 
   // --- Effect for Side Effects (Replaces Subscription logic for error handling) ---
   private snackbarEffect = effect(() => {
-    const errorMessage = this.hepState().errorMessage;
+    const errorMessage = this.lastErrorMessage();
 
     if (errorMessage) {
       this._snackBar.open('Error: ' + errorMessage + '!', null, {
@@ -322,7 +314,7 @@ export class HepComponent implements OnInit, OnDestroy {
   }
 
   exportAsText(): void {
-    const data = this.list().hepDetails;
+    const data = this.details();
     const text = Array.isArray(data) ? data.map((message: any) => message.hep_payload).join('\n') : '';
     const filename = Array.isArray(data) && data.length > 0 ? `${data[0].hep_timestamp}.txt` : 'empty.txt';
     const url = URL.createObjectURL(new Blob([text], {type: 'text/plain'}));

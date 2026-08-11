@@ -15,6 +15,7 @@ import {
 } from '../../../store/config/mongo/config.actions.mongo'; // Changed path
 import {Iitem, IsimpleModule, State} from '../../../store/config/config.state.struct';
 import {SimpleConfigPageComponent} from "../simple-config-page/simple-config-page.component";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
   standalone: true,
@@ -31,23 +32,11 @@ export class MongoComponent implements OnInit { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        mongo: {} as IsimpleModule, // Initial state set to mongo
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().mongo); // Accessing mongo state
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().mongo?.errorMessage || null); // Accessing mongo error message
-
+  // Select only this module so unrelated configuration events do not rerender the page.
+  private readonly selectModule = createConfigurationModuleSelector('mongo');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('mongo'));
   // --- Local Component State ---
   public selectedIndex: number = 0;
   public globalSettingsDispatchers: object;

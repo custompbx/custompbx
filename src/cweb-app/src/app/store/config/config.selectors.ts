@@ -1,7 +1,32 @@
 import {createSelector} from '@ngrx/store';
 
 import {selectConfigurationState} from '../app.states';
-import {Icallcenter, Isofia} from './config.state.struct';
+import {Icallcenter, Isofia, State} from './config.state.struct';
+
+type ConfigurationModuleKey = Exclude<keyof State, 'errorMessage' | 'loadCounter'>;
+
+/**
+ * Creates a memoized selector for one configuration module. The fallback is
+ * allocated once with the selector, so an unloaded module does not emit a new
+ * object on every change-detection pass.
+ */
+export const createConfigurationModuleSelector = <K extends ConfigurationModuleKey>(key: K) => {
+  const emptyModule = {} as NonNullable<State[K]>;
+
+  return createSelector(
+    selectConfigurationState,
+    state => state[key] ?? emptyModule,
+  );
+};
+
+export const createConfigurationModuleErrorSelector = <K extends ConfigurationModuleKey>(key: K) => {
+  const selectModule = createConfigurationModuleSelector(key);
+
+  return createSelector(
+    selectModule,
+    module => ('errorMessage' in module ? module.errorMessage : null) || null,
+  );
+};
 
 const EMPTY_CALLCENTER = {} as Icallcenter;
 const EMPTY_SOFIA = {} as Isofia;

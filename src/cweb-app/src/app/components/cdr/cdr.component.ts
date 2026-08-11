@@ -1,10 +1,8 @@
-import {Component, inject, signal, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectCDRState} from '../../store/app.states';
+import {Component, inject, signal, effect} from '@angular/core';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {CpbxPageEvent as PageEvent, PaginatorComponent} from '../paginator/paginator.component';
-import {State} from '../../store/cdr/cdr.reducers';
 import {GetCDR} from '../../store/cdr/cdr.actions';
 import {GetWebSettings, SaveWebSettings} from '../../store/settings/settings.actions';
 
@@ -13,6 +11,12 @@ import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {
+  selectCdrData,
+  selectCdrError,
+  selectCdrLoadCounter,
+  selectCdrSettings,
+} from '../../store/operational.selectors';
 
 export interface IfilterField {
   field: string|null;
@@ -40,22 +44,10 @@ export class CdrComponent { // Removed OnDestroy
   private store = inject(Store<AppState>);
   private _snackBar = inject(ToastService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private cdrState = toSignal(
-    this.store.pipe(select(selectCDRState)),
-    {
-      initialValue: {
-        cdrData: [],
-        settings: {},
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.cdrState());
-  public loadCounter = computed(() => this.cdrState().loadCounter);
+  public list = this.store.selectSignal(selectCdrData);
+  public loadCounter = this.store.selectSignal(selectCdrLoadCounter);
+  private storeSettings = this.store.selectSignal(selectCdrSettings);
+  private lastErrorMessage = this.store.selectSignal(selectCdrError);
 
   // --- Local Component State as Signals/Properties ---
   public filters = signal<Array<IfilterField>>([]);
@@ -90,10 +82,9 @@ export class CdrComponent { // Removed OnDestroy
 
   // --- Effect for Side Effects (Data updates and error handling) ---
   private stateUpdateEffect = effect(() => {
-    const cdr = this.cdrState();
-    const errorMessage = cdr.errorMessage;
-    const data = cdr.cdrData;
-    const stateSettings = cdr.settings;
+    const errorMessage = this.lastErrorMessage();
+    const data = this.list();
+    const stateSettings = this.storeSettings();
 
     // 1. Handle Snackbar Error
     if (errorMessage) {

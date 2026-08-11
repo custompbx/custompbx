@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, inject, signal, computed, effect, OnInit} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, inject, signal, effect, OnInit} from '@angular/core';
 
 import {IglobalVariable, IglobalVariables} from '../../store/global-variables/global-variables.reducer';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectGlobalVariablesState} from '../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ToastService} from '../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
@@ -24,6 +23,12 @@ import {ResizeInputDirective} from "../../directives/resize-input.directive";
 import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
 import {resolvePositionedReorder} from '../../utils/reorder';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {
+  selectGlobalVariables,
+  selectGlobalVariablesError,
+  selectGlobalVariablesLoadCounter,
+  selectNewGlobalVariables,
+} from '../../store/operational.selectors';
 
 
 @Component({
@@ -41,24 +46,10 @@ export class GlobalVariablesComponent implements OnInit { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private globalVarsState = toSignal(
-    this.store.pipe(select(selectGlobalVariablesState)),
-    {
-      initialValue: {
-        globalVariables: {} as IglobalVariables,
-        newGlobalVariables: [],
-        errorMessage: null,
-        loadCounter: 0,
-      }
-    }
-  );
-
-  // --- Computed State from NgRx State ---
-  public list = computed(() => this.globalVarsState().globalVariables);
-  public newList = computed(() => this.globalVarsState().newGlobalVariables);
-  public loadCounter = computed(() => this.globalVarsState().loadCounter);
-  public lastErrorMessage = computed(() => this.globalVarsState().errorMessage);
+  public list = this.store.selectSignal(selectGlobalVariables);
+  public newList = this.store.selectSignal(selectNewGlobalVariables);
+  public loadCounter = this.store.selectSignal(selectGlobalVariablesLoadCounter);
+  public lastErrorMessage = this.store.selectSignal(selectGlobalVariablesError);
 
   // --- Local State as Signal ---
   public selectedIndex = signal<number>(0);

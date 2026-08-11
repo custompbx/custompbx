@@ -15,6 +15,7 @@ import {
 } from '../../../store/config/easyroute/config.actions.easyroute'; // Changed path
 import {Iitem, IsimpleModule, State} from '../../../store/config/config.state.struct';
 import {SimpleConfigPageComponent} from "../simple-config-page/simple-config-page.component";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
   standalone: true,
@@ -31,23 +32,11 @@ export class EasyrouteComponent implements OnInit { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        easyroute: {} as IsimpleModule, // Initial state set to easyroute
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().easyroute); // Accessing easyroute state
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().easyroute?.errorMessage || null); // Accessing easyroute error message
-
+  // Select only this module so unrelated configuration events do not rerender the page.
+  private readonly selectModule = createConfigurationModuleSelector('easyroute');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('easyroute'));
   // --- Local Component State ---
   public selectedIndex: number = 0;
   public globalSettingsDispatchers: object;

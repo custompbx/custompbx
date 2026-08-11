@@ -111,7 +111,7 @@
         </div>
       </div>
 
-      @if (list().hepData) {
+      @if (list()) {
         <div class="table-container">
           <table class="cpbx-data-table full-width-table">
             <thead>
@@ -122,7 +122,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (row of list().hepData; track $index) {
+              @for (row of list(); track $index) {
                 <tr (click)="chooseCallId(row)" [class.chosen]="toView()[row['sip_call_id']]">
                   @for (disCol of columns; track disCol) {
                     <td>{{row[disCol]}}</td>
@@ -155,7 +155,7 @@
         <article class="hep-details">
           <div class="hep-details-body">
             <section class="flow">
-              <app-svg-seq-diagram [inData]="list().hepDetails" (toView)="gotMsg($event)"></app-svg-seq-diagram>
+              <app-svg-seq-diagram [inData]="details()" (toView)="gotMsg($event)"></app-svg-seq-diagram>
             </section>
             <section class="msg">
               {{showMsg()}}

@@ -103,10 +103,10 @@
       }
     </div>
   </div>
-  @if (list().logsData && list().logsData.length > 0) {
+  @if (list().length > 0) {
     <div>
       <div class="log-container">
-        @for (item of list().logsData; track $index) {
+        @for (item of list(); track $index) {
           <ng-container>
           <pre [ngClass]="colors[item['log_level']] + ' ' + 'pre-margin'"
                [title]="item['user_data']">{{ item['body'] }}</pre>
