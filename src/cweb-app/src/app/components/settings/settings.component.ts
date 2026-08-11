@@ -56,7 +56,6 @@ import {
   selectNewWebUsersTemplateVariables,
   selectSettingsData,
   selectSettingsError,
-  selectSettingsLoadCounter,
   selectVertoWsUris,
   selectWebGroups,
   selectWebUsers,
@@ -65,6 +64,7 @@ import {
   selectWebUsersTemplateVariables,
   selectWssUris,
 } from '../../store/settings/settings.selectors';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectDirectoryDomains,
   selectDirectoryError,
@@ -86,6 +86,7 @@ export class SettingsComponent {
 
   // Injectable services
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private localeService = inject(LocaleService);
@@ -100,7 +101,7 @@ export class SettingsComponent {
     });
   }
 
-  public readonly loadCounter = this.store.selectSignal(selectSettingsLoadCounter);
+  public readonly loadCounter = this.requestTracker.countSignal('settings');
   public readonly settings = this.store.selectSignal(selectSettingsData);
   public readonly users = this.store.selectSignal(selectWebUsers);
   public readonly usersTemplates = this.store.selectSignal(selectWebUsersTemplates);

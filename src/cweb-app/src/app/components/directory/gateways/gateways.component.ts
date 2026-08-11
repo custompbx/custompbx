@@ -42,9 +42,9 @@ import {
   selectDirectoryError,
   selectDirectoryGatewayDetails,
   selectDirectoryGateways,
-  selectDirectoryLoadCounter,
   selectDirectoryUsers,
 } from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
@@ -59,6 +59,7 @@ export class GatewaysComponent implements OnInit, OnDestroy {
   protected store = inject(Store<AppState>);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
   private route = inject(ActivatedRoute);
   private i18n = inject(TranslocoService);
 
@@ -67,7 +68,7 @@ export class GatewaysComponent implements OnInit, OnDestroy {
   protected userList = this.store.selectSignal(selectDirectoryUsers);
   protected gatewayList = this.store.selectSignal(selectDirectoryGateways);
   public listDetails = this.store.selectSignal(selectDirectoryGatewayDetails);
-  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
   public newGatewayName = signal('');

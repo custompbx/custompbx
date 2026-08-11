@@ -40,7 +40,6 @@ import {CodeEditorComponent} from "../../code-editor/code-editor.component";
 import {
   selectDirectoryDomains,
   selectDirectoryError,
-  selectDirectoryLoadCounter,
   selectDirectoryTemplateItems,
   selectDirectoryTemplates,
   selectDirectoryUsers,
@@ -48,6 +47,7 @@ import {
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
@@ -64,13 +64,14 @@ export class UsersComponent implements OnInit, OnDestroy {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
   private i18n = inject(TranslocoService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   private directoryError = this.store.selectSignal(selectDirectoryError);
   public list = this.store.selectSignal(selectDirectoryDomains);
   public userList = this.store.selectSignal(selectDirectoryUsers);
   public usersTemplates = this.store.selectSignal(selectDirectoryTemplates);
   public templatesItems = this.store.selectSignal(selectDirectoryTemplateItems);
-  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
   public newUserName = signal('');

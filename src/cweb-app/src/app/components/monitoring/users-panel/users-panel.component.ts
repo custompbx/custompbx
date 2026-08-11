@@ -18,10 +18,10 @@ import {
   selectDirectoryAdditionalData,
   selectDirectoryDomains,
   selectDirectoryError,
-  selectDirectoryLoadCounter,
   selectDirectoryUserDetails,
   selectDirectoryUsers,
 } from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 import {selectPhoneIsRunning, selectPhoneUserName} from '../../../store/phone/phone.selectors';
 import {selectCallcenter, selectConfigurationError} from '../../../store/config/config.selectors';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
@@ -66,6 +66,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   public chosenAgentStatuses: Array<string> = [];
 
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
@@ -77,7 +78,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   public userList = this.store.selectSignal(selectDirectoryUsers);
   public listDetails = this.store.selectSignal(selectDirectoryUserDetails);
   public additionalData = this.store.selectSignal(selectDirectoryAdditionalData);
-  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('directory');
   public phoneStatus = this.store.selectSignal(selectPhoneIsRunning);
   public phoneUser = this.store.selectSignal(selectPhoneUserName);
   public queuesList = computed(() => this.callcenter().queues || {});

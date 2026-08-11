@@ -40,7 +40,8 @@ import {
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {IfilterField, IsortField} from '../../cdr/cdr.component';
 import {Iitem} from '../../../store/config/config.state.struct';
-import {selectCallcenter, selectCallcenterError, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
+import {selectCallcenter, selectCallcenterError} from '../../../store/config/config.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
@@ -65,9 +66,10 @@ export class CallcenterComponent implements OnInit {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectCallcenter);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('callcenter');
   private lastErrorMessage = this.store.selectSignal(selectCallcenterError);
 
   // Computed properties for table columns

@@ -36,8 +36,8 @@ import {
   selectDirectoryDomainDetails,
   selectDirectoryDomains,
   selectDirectoryError,
-  selectDirectoryLoadCounter,
 } from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
@@ -53,11 +53,12 @@ export class DomainsComponent implements OnInit {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private i18n = inject(TranslocoService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   private directoryError = this.store.selectSignal(selectDirectoryError);
   public domainsList = this.store.selectSignal(selectDirectoryDomains);
   public listDetails = this.store.selectSignal(selectDirectoryDomainDetails);
-  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
   public newDomainName = signal(''); // Local input state now a signal

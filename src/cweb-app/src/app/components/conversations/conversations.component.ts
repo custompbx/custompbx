@@ -34,9 +34,9 @@ import {LocaleService} from '../../i18n/locale.service';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {
   selectSettingsError,
-  selectSettingsLoadCounter,
   selectWebUsers,
 } from '../../store/settings/settings.selectors';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectPhoneIsRunning,
   selectPhoneStatus,
@@ -73,6 +73,7 @@ export class ConversationsComponent {
   // Injectable services
   private userService = inject(UserService);
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
   private ws = inject(WsDataService);
@@ -81,7 +82,7 @@ export class ConversationsComponent {
 
   public user = this.userService.userSignal; // Already a signal
   public readonly userList = this.store.selectSignal(selectWebUsers);
-  public readonly loadCounter = this.store.selectSignal(selectSettingsLoadCounter);
+  public readonly loadCounter = this.requestTracker.countSignal('settings');
   public readonly webUsersErrorMessage = this.store.selectSignal(selectSettingsError);
 
   // Phone State

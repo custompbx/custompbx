@@ -1,6 +1,7 @@
 import {fakeAsync, tick} from '@angular/core/testing';
 import {Subject} from 'rxjs';
 import {isSafeReadOperation, shouldRetryRead, stableRequestKey, WsDataService} from './ws-data.service';
+import {WsRequestTrackerService} from './ws-request-tracker.service';
 
 describe('WsDataService', () => {
   function createHarness() {
@@ -16,8 +17,9 @@ describe('WsDataService', () => {
         new SubjectProxy(messages, event)
       )
     } as any;
-    const service = new WsDataService(socket, {getToken: () => 'token'} as any);
-    return {service, socket, messages, status, generation};
+    const requestTracker = new WsRequestTrackerService();
+    const service = new WsDataService(socket, {getToken: () => 'token'} as any, requestTracker);
+    return {service, socket, messages, status, generation, requestTracker};
   }
 
   it('builds stable request keys independent of object key order', () => {
@@ -52,6 +54,25 @@ describe('WsDataService', () => {
     service.universalSender('GetAclLists', {page: 2}).subscribe();
 
     expect(socket.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('tracks concurrent requests independently until their matching responses arrive', () => {
+    const {service, socket, messages, requestTracker} = createHarness();
+
+    service.universalSender('GetDirectoryDomains', {page: 1}).subscribe();
+    const firstRequestId = socket.send.calls.mostRecent().args[1].request_id;
+    service.universalSender('GetDirectoryDomains', {page: 2}).subscribe();
+    const secondRequestId = socket.send.calls.mostRecent().args[1].request_id;
+
+    expect(requestTracker.count('directory')).toBe(2);
+    messages.next({MessageType: 'GetDirectoryDomains', request_id: firstRequestId});
+    expect(requestTracker.count('directory')).toBe(1);
+
+    messages.next({MessageType: 'GetDirectoryDomains', request_id: firstRequestId});
+    expect(requestTracker.count('directory')).toBe(1);
+
+    messages.next({MessageType: 'GetDirectoryDomains', request_id: secondRequestId});
+    expect(requestTracker.count('directory')).toBe(0);
   });
 
   it('cancels an abandoned safe read and permits a fresh identical request', () => {
@@ -148,18 +169,20 @@ describe('WsDataService', () => {
   });
 
   it('terminates an in-flight mutation immediately when its connection drops', () => {
-    const {service, socket, status} = createHarness();
+    const {service, socket, status, requestTracker} = createHarness();
     const received: any[] = [];
     const failures: any[] = [];
 
     service.failures.subscribe(failure => failures.push(failure));
     service.universalSender('UpdateAclList', {id: 7}).subscribe(response => received.push(response));
+    expect(requestTracker.count()).toBe(1);
     status.next(false);
 
     expect(received.length).toBe(1);
     expect(received[0].error_code).toBe('websocket_disconnected');
     expect(failures.length).toBe(1);
     expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(requestTracker.count()).toBe(0);
   });
 
   it('keeps a not-yet-sent request queued through an offline status', () => {
@@ -180,12 +203,13 @@ describe('WsDataService', () => {
   });
 
   it('terminates an unanswered mutation without replaying it', fakeAsync(() => {
-    const {service, socket, status, generation} = createHarness();
+    const {service, socket, status, generation, requestTracker} = createHarness();
     const received: any[] = [];
     const failures: any[] = [];
 
     service.failures.subscribe(failure => failures.push(failure));
     service.universalSender('update', {id: 7}).subscribe(response => received.push(response));
+    expect(requestTracker.count()).toBe(1);
     tick(15001);
     status.next(false);
     generation.next(2);
@@ -194,6 +218,7 @@ describe('WsDataService', () => {
     expect(received[0].error_code).toBe('request_timeout');
     expect(failures[0].error_code).toBe('request_timeout');
     expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(requestTracker.count()).toBe(0);
   }));
 
   it('retries one retryable read with a fresh request id', fakeAsync(() => {

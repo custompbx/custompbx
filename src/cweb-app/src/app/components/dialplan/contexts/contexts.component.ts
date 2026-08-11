@@ -61,9 +61,9 @@ import {
   selectDialplanContexts,
   selectDialplanDebug,
   selectDialplanError,
-  selectDialplanLoadCounter,
   selectStaticDialplan,
 } from '../../../store/dialplan/dialplan.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Pipe({
   name: 'objectDataToName',
@@ -99,6 +99,7 @@ export class ContextsComponent { // Removed OnDestroy
 
   // --- Dependency Injection using inject() ---
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -107,7 +108,7 @@ export class ContextsComponent { // Removed OnDestroy
   public readonly list = this.store.selectSignal(selectDialplanContexts);
   public readonly debug = this.store.selectSignal(selectDialplanDebug);
   public readonly staticDialplan = this.store.selectSignal(selectStaticDialplan);
-  public readonly loadCounter = this.store.selectSignal(selectDialplanLoadCounter);
+  public readonly loadCounter = this.requestTracker.countSignal('dialplan');
   public readonly lastErrorMessage = this.store.selectSignal(selectDialplanError);
 
   // --- Local Component State as Signals/Properties ---

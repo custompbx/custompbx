@@ -22,9 +22,9 @@ import {
   selectDirectoryError,
   selectDirectoryGroups,
   selectDirectoryGroupUsers,
-  selectDirectoryLoadCounter,
   selectDirectoryUsers,
 } from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {IconComponent} from '../../icon/icon.component';
@@ -44,6 +44,7 @@ export class GroupsComponent implements OnDestroy {
   private confirmation = inject(ConfirmationService);
   private route = inject(ActivatedRoute);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
   private i18n = inject(TranslocoService);
 
   private directoryError = this.store.selectSignal(selectDirectoryError);
@@ -51,7 +52,7 @@ export class GroupsComponent implements OnDestroy {
   protected groupList = this.store.selectSignal(selectDirectoryGroups);
   public listGroupUsers = this.store.selectSignal(selectDirectoryGroupUsers);
   public listDomainUsers = this.store.selectSignal(selectDirectoryUsers);
-  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
   public newGroupName = signal('');

@@ -6,6 +6,11 @@ import {IWsMessage} from './websocket/websocket.interfaces';
 import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
 import {Iuser} from '../store/auth/auth.reducers';
+import {
+  WsRequestScope,
+  WsRequestTrackerService,
+  classifyWsRequestScope
+} from './ws-request-tracker.service';
 
 export interface IMessage {
   MessageType: string;
@@ -72,7 +77,8 @@ export class WsDataService {
 
   constructor(
     private wsService: WebsocketService,
-    private cookie: CookiesStorageService
+    private cookie: CookiesStorageService,
+    private requestTracker: WsRequestTrackerService
   ) {
     this.status = this.wsService.status;
     this.status.subscribe(connected => this.connected.set(connected));
@@ -87,26 +93,31 @@ export class WsDataService {
   }
 
   getSettings(): Observable<any> {
-    return this.request('get_settings', {token: this.cookie.getToken()}, WS.ON.SETTINGS);
+    return this.request('get_settings', {token: this.cookie.getToken()}, WS.ON.SETTINGS, 'settings');
   }
 
   setSettings(data: {}): Observable<any> {
-    return this.request('set_settings', {token: this.cookie.getToken(), ...data}, WS.ON.SETTINGS);
+    return this.request('set_settings', {token: this.cookie.getToken(), ...data}, WS.ON.SETTINGS, 'settings');
   }
 
   universalSender(method: string, data: any): Observable<any> {
     return this.request(method, {token: this.cookie.getToken(), ...data});
   }
 
-  private request(method: string, data: Record<string, unknown>, responseType = method): Observable<any> {
-    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType);
+  private request(
+    method: string,
+    data: Record<string, unknown>,
+    responseType = method,
+    scope: WsRequestScope = classifyWsRequestScope(method),
+  ): Observable<any> {
+    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType, scope);
 
     const key = stableRequestKey(method, responseType, data);
     return defer(() => {
       const existing = this.inFlightReads.get(key);
       if (existing) return existing;
 
-      const request$ = this.createRequest(method, data, responseType).pipe(
+      const request$ = this.createRequest(method, data, responseType, scope).pipe(
         finalize(() => this.inFlightReads.delete(key)),
         shareReplay({bufferSize: 1, refCount: true})
       );
@@ -115,8 +126,13 @@ export class WsDataService {
     });
   }
 
-  private createRequest(method: string, data: Record<string, unknown>, responseType: string): Observable<IMessage> {
-    return this.requestAttempt(method, data, responseType, 0).pipe(
+  private createRequest(
+    method: string,
+    data: Record<string, unknown>,
+    responseType: string,
+    scope: WsRequestScope,
+  ): Observable<IMessage> {
+    return this.requestAttempt(method, data, responseType, scope, 0).pipe(
       tap(response => {
         if (response?.error) this.failureMessages.next(response as WsFailure);
       })
@@ -127,16 +143,17 @@ export class WsDataService {
     method: string,
     data: Record<string, unknown>,
     responseType: string,
+    scope: WsRequestScope,
     attempt: number,
   ): Observable<IMessage> {
-    return this.singleRequest(method, data, responseType).pipe(
+    return this.singleRequest(method, data, responseType, scope).pipe(
       switchMap(response => {
         if (!shouldRetryRead(method, response, attempt)) return of(response);
         const retryTrigger: Observable<unknown> = response.error_code === WEBSOCKET_DISCONNECTED
           ? this.wsService.status.pipe(filter(Boolean), take(1))
           : timer(SAFE_READ_RETRY_DELAY_MS);
         return retryTrigger.pipe(
-          switchMap(() => this.requestAttempt(method, data, responseType, attempt + 1))
+          switchMap(() => this.requestAttempt(method, data, responseType, scope, attempt + 1))
         );
       })
     );
@@ -146,9 +163,17 @@ export class WsDataService {
     method: string,
     data: Record<string, unknown>,
     responseType: string,
+    scope: WsRequestScope,
   ): Observable<IMessage> {
     return defer(() => {
       const requestId = this.createRequestId();
+      this.requestTracker.begin({
+        requestId,
+        method,
+        responseType,
+        scope,
+        startedAt: Date.now(),
+      });
       const sent = new Subject<void>();
       // Match on the complete wire stream. Authentication and authorization
       // failures retain their legacy response types (connection/no_access),
@@ -194,7 +219,7 @@ export class WsDataService {
           sendSubscription.unsubscribe();
           sent.complete();
         };
-      });
+      }).pipe(finalize(() => this.requestTracker.complete(requestId)));
     });
   }
 

@@ -71,7 +71,8 @@ import {TranslocoPipe} from '@jsverse/transloco';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 import {profilesNeedingGatewaySubscription} from './sofia.helpers';
-import {selectConfigurationLoadCounter, selectSofia, selectSofiaError} from '../../../store/config/config.selectors';
+import {selectSofia, selectSofiaError} from '../../../store/config/config.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
@@ -86,9 +87,10 @@ export class SofiaComponent {
   private store = inject(Store<AppState>);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
   public list = this.store.selectSignal(selectSofia);
-  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  public loadCounter = this.requestTracker.countSignal('sofia');
   private lastErrorMessage = this.store.selectSignal(selectSofiaError);
 
   public newProfileName: string = '';
