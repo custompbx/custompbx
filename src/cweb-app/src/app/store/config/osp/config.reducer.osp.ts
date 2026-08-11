@@ -1,6 +1,15 @@
-import {Iitem, Iosp, initialState, State} from '../config.state.struct';
+import {Iosp, initialState, State} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.osp';
 import {getParentId} from '../config.reducers';
+import {
+  appendDraft,
+  appendSavedEntitiesAsDrafts,
+  commitDraft,
+  dropDraft,
+  removeEntity,
+  updateEntityParameters,
+  upsertEntity,
+} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -84,12 +93,10 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.osp.settings;
-
       return {
         ...state,
         osp: {
-          ...state.osp, settings: {...rest, new: state.osp.settings.new || []},
+          ...state.osp, settings: removeEntity(state.osp.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -102,38 +109,27 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, settings: {...state.osp.settings, [data.id]: data},
+          ...state.osp, settings: upsertEntity(state.osp.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewOspParameter: {
-      const rest = [
-        ...state.osp.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         osp: {
-          ...state.osp, settings: {...state.osp.settings, new: rest},
+          ...state.osp, settings: appendDraft(state.osp.settings),
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewOspParameter: {
-      const rest = [
-        ...state.osp.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.osp.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         osp: {
-          ...state.osp, settings: {...state.osp.settings, new: rest},
+          ...state.osp, settings: dropDraft(state.osp.settings, action.payload.index),
           errorMessage: null,
         },
       };
@@ -141,20 +137,11 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddOspParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.osp.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.osp.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.osp.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, settings: {...state.osp.settings, [data.id]: data, new: rest},
+          ...state.osp,
+          settings: commitDraft(state.osp.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -167,23 +154,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      let rest = [...profile.parameters.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...profile.parameters.new.slice(0, action.payload.index),
-          null,
-          ...profile.parameters.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data, new: rest}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            parentId,
+            parameters => commitDraft(parameters, data, action.payload.index),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -200,30 +179,18 @@ export function reducer(state = initialState, action: All): State {
         };
       }
 
-      let new_items = state.osp.profiles[toId].parameters ? state.osp.profiles[toId].parameters.new || [] : [];
-
-      const newArray = Object.keys(state.osp.profiles[fromId].parameters).map(i => {
-        if (i === 'new') {
-          return;
-        }
-        return state.osp.profiles[fromId].parameters[i];
-      });
-
-      new_items = [...new_items, ...newArray];
       return {
         ...state,
         osp: {
           ...state.osp,
-          profiles: {
-            ...state.osp.profiles,
-            [toId]: {
-              ...state.osp.profiles[toId],
-              parameters: {
-                ...state.osp.profiles[toId].parameters,
-                new: [...new_items],
-              },
-            },
-          }
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            toId,
+            parameters => appendSavedEntitiesAsDrafts(
+              parameters,
+              state.osp.profiles[fromId].parameters,
+            ),
+          ),
         }
       };
     }
@@ -236,15 +203,15 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[data.id]: toDel, ...rest} = profile.parameters;
-
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [parentId]:
-              {...profile, parameters: {...rest}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            parentId,
+            parameters => removeEntity(parameters, data.id),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -264,10 +231,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, ...data}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            parentId,
+            parameters => ({...parameters, ...data}),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -288,10 +257,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         osp: <Iosp>{
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            parentId,
+            parameters => upsertEntity(parameters, data),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -303,17 +274,11 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters?.new || [],
-        <Iitem>{}
-      ];
       return {
         ...state,
         osp: {
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [profile.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(state.osp.profiles, id, appendDraft),
           errorMessage: null,
         },
       };
@@ -324,19 +289,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters.new.slice(0, action.payload.index),
-        null,
-        ...profile.parameters.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         osp: {
-          ...state.osp, profiles: {
-            ...state.osp.profiles, [action.payload.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.osp,
+          profiles: updateEntityParameters(
+            state.osp.profiles,
+            action.payload.id,
+            parameters => dropDraft(parameters, action.payload.index),
+          ),
           errorMessage: null,
         },
       };

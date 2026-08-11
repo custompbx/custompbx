@@ -1,6 +1,15 @@
-import {Iitem, Idirectory, initialState, State} from '../config.state.struct';
+import {Idirectory, initialState, State} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.directory';
 import {getParentId} from '../config.reducers';
+import {
+  appendDraft,
+  appendSavedEntitiesAsDrafts,
+  commitDraft,
+  dropDraft,
+  removeEntity,
+  updateEntityParameters,
+  upsertEntity,
+} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -85,12 +94,10 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.directory.settings;
-
       return {
         ...state,
         directory: {
-          ...state.directory, settings: {...rest, new: state.directory.settings.new || []},
+          ...state.directory, settings: removeEntity(state.directory.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -103,38 +110,28 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, settings: {...state.directory.settings, [data.id]: data},
+          ...state.directory, settings: upsertEntity(state.directory.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewDirectoryParameter: {
-      const rest = [
-        ...state.directory.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         directory: {
-          ...state.directory, settings: {...state.directory.settings, new: rest},
+          ...state.directory, settings: appendDraft(state.directory.settings),
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewDirectoryParameter: {
-      const rest = [
-        ...state.directory.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.directory.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         directory: {
-          ...state.directory, settings: {...state.directory.settings, new: rest},
+          ...state.directory,
+          settings: dropDraft(state.directory.settings, action.payload.index),
           errorMessage: null,
         },
       };
@@ -142,20 +139,11 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddDirectoryParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.directory.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.directory.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.directory.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, settings: {...state.directory.settings, [data.id]: data, new: rest},
+          ...state.directory,
+          settings: commitDraft(state.directory.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -168,23 +156,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      let rest = [...profile.parameters.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...profile.parameters.new.slice(0, action.payload.index),
-          null,
-          ...profile.parameters.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data, new: rest}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            parentId,
+            parameters => commitDraft(parameters, data, action.payload.index),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -201,30 +181,18 @@ export function reducer(state = initialState, action: All): State {
         };
       }
 
-      let new_items = state.directory.profiles[toId].parameters ? state.directory.profiles[toId].parameters.new || [] : [];
-
-      const newArray = Object.keys(state.directory.profiles[fromId].parameters).map(i => {
-        if (i === 'new') {
-          return;
-        }
-        return state.directory.profiles[fromId].parameters[i];
-      });
-
-      new_items = [...new_items, ...newArray];
       return {
         ...state,
         directory: {
           ...state.directory,
-          profiles: {
-            ...state.directory.profiles,
-            [toId]: {
-              ...state.directory.profiles[toId],
-              parameters: {
-                ...state.directory.profiles[toId].parameters,
-                new: [...new_items],
-              },
-            },
-          }
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            toId,
+            parameters => appendSavedEntitiesAsDrafts(
+              parameters,
+              state.directory.profiles[fromId].parameters,
+            ),
+          ),
         }
       };
     }
@@ -237,15 +205,15 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[data.id]: toDel, ...rest} = profile.parameters;
-
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [parentId]:
-              {...profile, parameters: {...rest}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            parentId,
+            parameters => removeEntity(parameters, data.id),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -265,10 +233,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, ...data}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            parentId,
+            parameters => ({...parameters, ...data}),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -289,10 +259,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         directory: <Idirectory>{
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            parentId,
+            parameters => upsertEntity(parameters, data),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -303,17 +275,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters?.new || [],
-        <Iitem>{}
-      ];
       return {
         ...state,
         directory: {
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [action.payload.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            action.payload.id,
+            appendDraft,
+          ),
           errorMessage: null,
         },
       };
@@ -324,19 +294,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters.new.slice(0, action.payload.index),
-        null,
-        ...profile.parameters.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         directory: {
-          ...state.directory, profiles: {
-            ...state.directory.profiles, [action.payload.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.directory,
+          profiles: updateEntityParameters(
+            state.directory.profiles,
+            action.payload.id,
+            parameters => dropDraft(parameters, action.payload.index),
+          ),
           errorMessage: null,
         },
       };

@@ -1,6 +1,15 @@
-import {Iitem, Ilcr, initialState, State} from '../config.state.struct';
+import {Ilcr, initialState, State} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.lcr';
 import {getParentId} from '../config.reducers';
+import {
+  appendDraft,
+  appendSavedEntitiesAsDrafts,
+  commitDraft,
+  dropDraft,
+  removeEntity,
+  updateEntityParameters,
+  upsertEntity,
+} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -84,12 +93,10 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.lcr.settings;
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...rest, new: state.lcr.settings.new || []},
+          ...state.lcr, settings: removeEntity(state.lcr.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -102,38 +109,27 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, settings: {...state.lcr.settings, [data.id]: data},
+          ...state.lcr, settings: upsertEntity(state.lcr.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewLcrParameter: {
-      const rest = [
-        ...state.lcr.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...state.lcr.settings, new: rest},
+          ...state.lcr, settings: appendDraft(state.lcr.settings),
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewLcrParameter: {
-      const rest = [
-        ...state.lcr.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.lcr.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...state.lcr.settings, new: rest},
+          ...state.lcr, settings: dropDraft(state.lcr.settings, action.payload.index),
           errorMessage: null,
         },
       };
@@ -141,20 +137,11 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddLcrParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.lcr.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.lcr.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.lcr.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, settings: {...state.lcr.settings, [data.id]: data, new: rest},
+          ...state.lcr,
+          settings: commitDraft(state.lcr.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -167,23 +154,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      let rest = [...profile.parameters.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...profile.parameters.new.slice(0, action.payload.index),
-          null,
-          ...profile.parameters.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => commitDraft(parameters, data, action.payload.index),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -200,30 +179,18 @@ export function reducer(state = initialState, action: All): State {
         };
       }
 
-      let new_items = state.lcr.profiles[toId].parameters ? state.lcr.profiles[toId].parameters.new || [] : [];
-
-      const newArray = Object.keys(state.lcr.profiles[fromId].parameters).map(i => {
-        if (i === 'new') {
-          return;
-        }
-        return state.lcr.profiles[fromId].parameters[i];
-      });
-
-      new_items = [...new_items, ...newArray];
       return {
         ...state,
         lcr: {
           ...state.lcr,
-          profiles: {
-            ...state.lcr.profiles,
-            [toId]: {
-              ...state.lcr.profiles[toId],
-              parameters: {
-                ...state.lcr.profiles[toId].parameters,
-                new: [...new_items],
-              },
-            },
-          }
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            toId,
+            parameters => appendSavedEntitiesAsDrafts(
+              parameters,
+              state.lcr.profiles[fromId].parameters,
+            ),
+          ),
         }
       };
     }
@@ -236,15 +203,15 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[data.id]: toDel, ...rest} = profile.parameters;
-
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => removeEntity(parameters, data.id),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -264,10 +231,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, ...data}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => ({...parameters, ...data}),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -288,10 +257,12 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => upsertEntity(parameters, data),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -303,17 +274,11 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters?.new || [],
-        <Iitem>{}
-      ];
       return {
         ...state,
         lcr: {
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [profile.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(state.lcr.profiles, id, appendDraft),
           errorMessage: null,
         },
       };
@@ -324,19 +289,15 @@ export function reducer(state = initialState, action: All): State {
       if (!profile) {
         return {...state};
       }
-      const rest = [
-        ...profile.parameters.new.slice(0, action.payload.index),
-        null,
-        ...profile.parameters.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [action.payload.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            action.payload.id,
+            parameters => dropDraft(parameters, action.payload.index),
+          ),
           errorMessage: null,
         },
       };

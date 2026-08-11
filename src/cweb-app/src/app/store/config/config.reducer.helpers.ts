@@ -6,6 +6,10 @@ type DraftCollection = {
   new?: unknown[];
 };
 
+type ParameterizedEntity<TCollection extends DraftCollection> = {
+  parameters: TCollection;
+};
+
 export function removeEntity<T extends DraftCollection>(collection: T, id: number): T {
   const copy = {...collection} as T & Record<number, unknown>;
   delete copy[id];
@@ -47,4 +51,37 @@ export function commitDraft<T extends DraftCollection>(
     ];
 
   return {...collection, [entity.id as number]: entity, new: drafts} as T;
+}
+
+export function updateEntityParameters<
+  TCollection extends DraftCollection,
+  TEntity extends ParameterizedEntity<TCollection>,
+>(
+  entities: Record<number, TEntity>,
+  entityId: number,
+  update: (parameters: TCollection) => TCollection,
+): Record<number, TEntity> {
+  const entity = entities[entityId];
+  if (!entity) {
+    return entities;
+  }
+
+  return {
+    ...entities,
+    [entityId]: {...entity, parameters: update(entity.parameters)},
+  };
+}
+
+export function appendSavedEntitiesAsDrafts<T extends DraftCollection>(
+  target: T,
+  source: T,
+): T {
+  const savedEntities = Object.entries(source)
+    .filter(([key]) => key !== 'new')
+    .map(([, entity]) => entity);
+
+  return {
+    ...target,
+    new: [...target.new || [], ...savedEntities],
+  } as T;
 }

@@ -1,8 +1,10 @@
 import {
+  appendSavedEntitiesAsDrafts,
   appendDraft,
   commitDraft,
   dropDraft,
   removeEntity,
+  updateEntityParameters,
   upsertEntity,
 } from './config.reducer.helpers';
 
@@ -74,5 +76,40 @@ describe('configuration reducer collection helpers', () => {
       expect(collection[3]).toBeUndefined();
       expect(collection.new).toEqual([{value: 'draft'}]);
     });
+  });
+
+  it('updates one entity parameter collection without changing its siblings', () => {
+    const first = {id: 1, parameters: collection};
+    const second = {id: 2, parameters: {...collection, new: []}};
+    const entities = {1: first, 2: second};
+    const result = updateEntityParameters(entities, 1, parameters => appendDraft(parameters));
+
+    expect(result[1].parameters.new).toEqual([{value: 'draft'}, {}]);
+    expect(result[2]).toBe(second);
+    expect(entities[1]).toBe(first);
+    expect(first.parameters.new).toEqual([{value: 'draft'}]);
+  });
+
+  it('returns the original collection when the parameter owner does not exist', () => {
+    const entities = {1: {id: 1, parameters: collection}};
+
+    expect(updateEntityParameters(entities, 2, appendDraft)).toBe(entities);
+  });
+
+  it('copies only saved entities into the target draft collection', () => {
+    const target = {...collection, new: [{value: 'existing draft'}]};
+    const source = {
+      3: {id: 3, value: 'three'},
+      4: {id: 4, value: 'four'},
+      new: [{value: 'source draft'}],
+    } as TestCollection;
+    const result = appendSavedEntitiesAsDrafts(target, source);
+
+    expect(result.new).toEqual([
+      {value: 'existing draft'},
+      source[3],
+      source[4],
+    ]);
+    expect(target.new).toEqual([{value: 'existing draft'}]);
   });
 });
