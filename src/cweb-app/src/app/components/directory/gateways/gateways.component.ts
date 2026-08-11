@@ -1,8 +1,6 @@
-import {Component, OnDestroy, OnInit, inject, signal, computed, effect} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-
-import {select, Store} from '@ngrx/store';
-import {AppState, selectDirectoryState} from '../../../store/app.states';
+import {Component, OnDestroy, OnInit, inject, signal, effect} from '@angular/core';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {
   GetDirectoryUserGatewayDetails,
   StoreNewDirectoryUserGatewayParameter,
@@ -39,6 +37,14 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {IconComponent} from '../../icon/icon.component';
 import {KeyValuePad2Component} from '../../key-value-pad-2/key-value-pad-2.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryGatewayDetails,
+  selectDirectoryGateways,
+  selectDirectoryLoadCounter,
+  selectDirectoryUsers,
+} from '../../../store/directory/directory.selectors';
 
 @Component({
   standalone: true,
@@ -56,27 +62,12 @@ export class GatewaysComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private i18n = inject(TranslocoService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    {
-      initialValue: {
-        domains: {},
-        users: {},
-        userGateways: {},
-        gatewayDetails: {} as Idetails,
-        errorMessage: null,
-        loadCounter: 0
-      } as any // Replace 'any' with the actual DirectoryState interface if available
-    }
-  );
-
-  // --- Computed State for Template Access ---
-  public list = computed(() => this.directoryState().domains || {});
-  protected userList = computed(() => this.directoryState().users || {});
-  protected gatewayList = computed(() => this.directoryState().userGateways || {});
-  public listDetails = computed(() => this.directoryState().gatewayDetails as Idetails || {} as Idetails);
-  public loadCounter = computed(() => this.directoryState().loadCounter || 0);
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  public list = this.store.selectSignal(selectDirectoryDomains);
+  protected userList = this.store.selectSignal(selectDirectoryUsers);
+  protected gatewayList = this.store.selectSignal(selectDirectoryGateways);
+  public listDetails = this.store.selectSignal(selectDirectoryGatewayDetails);
+  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
 
   // --- Local State as Signals/Properties ---
   public newGatewayName = signal('');
@@ -110,8 +101,7 @@ export class GatewaysComponent implements OnInit, OnDestroy {
   };
 
   private gatewayEffect = effect(() => {
-    const users = this.directoryState();
-    const lastErrorMessage = users.errorMessage;
+    const lastErrorMessage = this.directoryError();
 
     if (lastErrorMessage) {
       this._snackBar.open('Error: ' + lastErrorMessage + '!', null, {

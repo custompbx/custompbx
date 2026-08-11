@@ -1,9 +1,8 @@
 import {ChangeDetectionStrategy, Component, inject, computed, OnInit, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
 import {CommonModule} from "@angular/common";
 import {ActivatedRoute} from '@angular/router';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
 import {
@@ -40,7 +39,8 @@ import {
 } from '../../../store/config/callcenter/config.actions.callcenter';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {IfilterField, IsortField} from '../../cdr/cdr.component';
-import {Icallcenter, Iitem, State} from '../../../store/config/config.state.struct';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {selectCallcenter, selectCallcenterError, selectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
@@ -66,22 +66,9 @@ export class CallcenterComponent implements OnInit {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        callcenter: {} as Icallcenter,
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().callcenter);
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().callcenter?.errorMessage || null);
+  public list = this.store.selectSignal(selectCallcenter);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(selectCallcenterError);
 
   // Computed properties for table columns
   public columns = computed(() => {
@@ -201,7 +188,7 @@ export class CallcenterComponent implements OnInit {
     };
   }
 
-  // ngOnDestroy is removed as toSignal handles cleanup automatically.
+  // Store-backed signals are scoped to the component automatically.
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

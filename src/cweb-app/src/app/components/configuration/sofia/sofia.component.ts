@@ -1,11 +1,10 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {
-  Ialias, IdirectionItem, Idomain, Idomains, Iitem, Iprofile, Isofia, State
+  Ialias, IdirectionItem, Idomain, Idomains, Iitem, Iprofile
 } from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
   AddSofiaGlobalSettings,
@@ -72,6 +71,7 @@ import {TranslocoPipe} from '@jsverse/transloco';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 import {profilesNeedingGatewaySubscription} from './sofia.helpers';
+import {selectConfigurationLoadCounter, selectSofia, selectSofiaError} from '../../../store/config/config.selectors';
 
 @Component({
   standalone: true,
@@ -87,12 +87,9 @@ export class SofiaComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal().sofia || {} as Isofia);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
+  public list = this.store.selectSignal(selectSofia);
+  public loadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private lastErrorMessage = this.store.selectSignal(selectSofiaError);
 
   public newProfileName: string = '';
   public newGatewayName: string = '';

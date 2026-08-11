@@ -1,8 +1,6 @@
 import {Component, OnDestroy, OnInit, ViewChild, inject, signal, computed, effect} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-
-import {select, Store} from '@ngrx/store';
-import {AppState, selectDirectoryState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {
   GetDirectoryUserDetails,
   AddDirectoryUserParameter,
@@ -39,7 +37,14 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {KeyValuePadComponent} from "../../key-value-pad/key-value-pad.component";
 import {CodeEditorComponent} from "../../code-editor/code-editor.component";
-import {State} from "../../../store/directory/directory.reducers";
+import {
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryLoadCounter,
+  selectDirectoryTemplateItems,
+  selectDirectoryTemplates,
+  selectDirectoryUsers,
+} from '../../../store/directory/directory.selectors';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
@@ -60,28 +65,12 @@ export class UsersComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private i18n = inject(TranslocoService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    {
-      // Initialize with a known structure to prevent runtime errors
-      initialValue: {
-        domains: {}, // Corresponds to `this.list`
-        users: {},   // Corresponds to `this.userList`
-        webUsersTemplates: {}, // Corresponds to `this.usersTemplates`
-        templatesItems: {}, // Corresponds to `this.templatesItems`
-        errorMessage: null,
-        loadCounter: 0
-      } as State
-    }
-  );
-
-  // --- Computed State for Template Access ---
-  public list = computed(() => this.directoryState().domains || {}); // All domains
-  public userList = computed(() => this.directoryState().users || {}); // All user details
-  public usersTemplates = computed(() => this.directoryState().webUsersTemplates || {});
-  public templatesItems = computed(() => this.directoryState().templatesItems || {});
-  public loadCounter = computed(() => this.directoryState().loadCounter || 0);
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  public list = this.store.selectSignal(selectDirectoryDomains);
+  public userList = this.store.selectSignal(selectDirectoryUsers);
+  public usersTemplates = this.store.selectSignal(selectDirectoryTemplates);
+  public templatesItems = this.store.selectSignal(selectDirectoryTemplateItems);
+  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
 
   // --- Local State as Signals/Properties ---
   public newUserName = signal('');
@@ -97,7 +86,7 @@ export class UsersComponent implements OnInit, OnDestroy {
 
   // --- Effect for Side Effects (Replaces Subscription logic) ---
   private userEffect = effect(() => {
-    const errorMessage = this.directoryState().errorMessage;
+    const errorMessage = this.directoryError();
 
     if (errorMessage) {
       this._snackBar.open('Error: ' + errorMessage + '!', null, {
@@ -140,7 +129,7 @@ export class UsersComponent implements OnInit, OnDestroy {
 
 
   ngOnDestroy() {
-    // Subscription to `this.users$` is no longer needed/present due to toSignal.
+    // NgRx selectors are signal-backed and require no manual subscription cleanup.
     // We only keep the router data cleanup logic if necessary.
     if (this.route.snapshot?.data?.reconnectUpdater) {
       this.route.snapshot.data.reconnectUpdater.unsubscribe();

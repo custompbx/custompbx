@@ -1,8 +1,7 @@
-import { Component, OnDestroy, OnInit, ViewChild, inject, signal, computed, effect } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, OnInit, inject, signal, effect } from '@angular/core';
 
-import { select, Store } from '@ngrx/store';
-import { AppState, selectDirectoryState } from '../../../store/app.states';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../../store/app.states';
 import {
   GetDirectoryDomainDetails,
   StoreAddNewDirectoryDomainParameter,
@@ -32,8 +31,13 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {KeyValuePadComponent} from "../../key-value-pad/key-value-pad.component";
 import {CodeEditorComponent} from "../../code-editor/code-editor.component";
-import {State} from "../../../store/directory/directory.reducers";
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {
+  selectDirectoryDomainDetails,
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryLoadCounter,
+} from '../../../store/directory/directory.selectors';
 
 @Component({
   standalone: true,
@@ -50,23 +54,10 @@ export class DomainsComponent implements OnInit {
   private _snackBar = inject(ToastService);
   private i18n = inject(TranslocoService);
 
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    {
-      initialValue: {
-        domains: {},
-        users: {},
-        webUsersTemplates: {},
-        templatesItems: {},
-        errorMessage: null,
-        loadCounter: 0
-      } as State
-    }
-  );
-
-  public domainsList = computed(() => this.directoryState().domains || []);
-  public listDetails = computed(() => this.directoryState().domainDetails || {});
-  public loadCounter = computed(() => this.directoryState().loadCounter || 0);
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  public domainsList = this.store.selectSignal(selectDirectoryDomains);
+  public listDetails = this.store.selectSignal(selectDirectoryDomainDetails);
+  public loadCounter = this.store.selectSignal(selectDirectoryLoadCounter);
 
   // --- Local State as Signals/Properties ---
   public newDomainName = signal(''); // Local input state now a signal
@@ -80,7 +71,7 @@ export class DomainsComponent implements OnInit {
   // NOTE: lastErrorMessage is now read directly from directoryState()
   // --- Effect for Side Effects (Replaces Subscription logic) ---
   private domainEffect = effect(() => {
-    const errorMessage = this.directoryState().errorMessage;
+    const errorMessage = this.directoryError();
 
     if (errorMessage) {
       this._snackBar.open('Error: ' + errorMessage + '!', null, {
