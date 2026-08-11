@@ -1,5 +1,6 @@
 import {hasOperationError, isConfirmedOperation, isFailedOperation, operationMessage} from './operation-feedback.effects';
 import {operationKindFromType, withOperationFeedback} from '../services/operation-feedback';
+import {StoreSendFSCLICommand} from './fscli/fscli.actions';
 
 describe('operation feedback', () => {
   it('recognizes confirmed bracketed Dialplan mutations', () => {
@@ -79,5 +80,9 @@ describe('operation feedback', () => {
       operationFailed: true,
       operationError: 'offline',
     })).toBeTrue();
+  });
+
+  it('does not show success feedback for FS_CLI command responses', () => {
+    expect(isConfirmedOperation(new StoreSendFSCLICommand({response: {response: '+OK'}}))).toBeFalse();
   });
 });
