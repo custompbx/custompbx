@@ -32,6 +32,17 @@ describe('CpbxSelectDirective', () => {
 
   it('renders an open menu in the document body so clipped containers do not hide it', () => {
     const button = fixture.nativeElement.querySelector('.cpbx-select-menu__button') as HTMLButtonElement;
+    spyOn(button, 'getBoundingClientRect').and.returnValue({
+      bottom: 150,
+      height: 50,
+      left: 240,
+      right: 540,
+      top: 100,
+      width: 300,
+      x: 240,
+      y: 100,
+      toJSON: () => ({}),
+    });
     button.click();
     fixture.detectChanges();
 
@@ -39,6 +50,8 @@ describe('CpbxSelectDirective', () => {
     expect(panel).toBeTruthy();
     expect(panel.parentElement).toBe(document.body);
     expect(panel.style.position).toBe('fixed');
+    expect(panel.style.width).toBe('300px');
+    expect(panel.style.transform).toContain('translate3d(240px,');
   });
 
   it('updates the native select and closes after choosing a single option', () => {
