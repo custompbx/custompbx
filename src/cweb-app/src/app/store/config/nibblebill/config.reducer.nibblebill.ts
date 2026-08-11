@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.nibblebill';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.nibblebill.settings;
+      const settings = removeEntity(state.nibblebill.settings, id);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...rest, new: state.nibblebill.settings.new || []},
+          ...state.nibblebill, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         nibblebill: <IsimpleModule>{
-          ...state.nibblebill, settings: {...state.nibblebill.settings, [data.id]: data},
+          ...state.nibblebill, settings: upsertEntity(state.nibblebill.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewNibblebillParameter: {
-      const rest = [
-        ...state.nibblebill.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.nibblebill.settings);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...state.nibblebill.settings, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewNibblebillParameter: {
-      const rest = [
-        ...state.nibblebill.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.nibblebill.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.nibblebill.settings, action.payload.index);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...state.nibblebill.settings, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddNibblebillParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.nibblebill.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.nibblebill.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.nibblebill.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.nibblebill.settings, data, action.payload.index);
 
       return {
         ...state,
         nibblebill: <IsimpleModule>{
-          ...state.nibblebill, settings: {...state.nibblebill.settings, [data.id]: data, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

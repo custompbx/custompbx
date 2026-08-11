@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.lua';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.lua.settings;
+      const settings = removeEntity(state.lua.settings, id);
 
       return {
         ...state,
         lua: {
-          ...state.lua, settings: {...rest, new: state.lua.settings.new || []},
+          ...state.lua, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         lua: <IsimpleModule>{
-          ...state.lua, settings: {...state.lua.settings, [data.id]: data},
+          ...state.lua, settings: upsertEntity(state.lua.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewLuaParameter: {
-      const rest = [
-        ...state.lua.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.lua.settings);
 
       return {
         ...state,
         lua: {
-          ...state.lua, settings: {...state.lua.settings, new: rest},
+          ...state.lua, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewLuaParameter: {
-      const rest = [
-        ...state.lua.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.lua.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.lua.settings, action.payload.index);
 
       return {
         ...state,
         lua: {
-          ...state.lua, settings: {...state.lua.settings, new: rest},
+          ...state.lua, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddLuaParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.lua.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.lua.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.lua.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.lua.settings, data, action.payload.index);
 
       return {
         ...state,
         lua: <IsimpleModule>{
-          ...state.lua, settings: {...state.lua.settings, [data.id]: data, new: rest},
+          ...state.lua, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

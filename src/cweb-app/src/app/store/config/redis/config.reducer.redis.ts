@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.redis';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.redis.settings;
+      const settings = removeEntity(state.redis.settings, id);
 
       return {
         ...state,
         redis: {
-          ...state.redis, settings: {...rest, new: state.redis.settings.new || []},
+          ...state.redis, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         redis: <IsimpleModule>{
-          ...state.redis, settings: {...state.redis.settings, [data.id]: data},
+          ...state.redis, settings: upsertEntity(state.redis.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewRedisParameter: {
-      const rest = [
-        ...state.redis.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.redis.settings);
 
       return {
         ...state,
         redis: {
-          ...state.redis, settings: {...state.redis.settings, new: rest},
+          ...state.redis, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewRedisParameter: {
-      const rest = [
-        ...state.redis.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.redis.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.redis.settings, action.payload.index);
 
       return {
         ...state,
         redis: {
-          ...state.redis, settings: {...state.redis.settings, new: rest},
+          ...state.redis, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddRedisParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.redis.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.redis.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.redis.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.redis.settings, data, action.payload.index);
 
       return {
         ...state,
         redis: <IsimpleModule>{
-          ...state.redis, settings: {...state.redis.settings, [data.id]: data, new: rest},
+          ...state.redis, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

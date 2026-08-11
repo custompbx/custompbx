@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.sangoma_codec';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.sangoma_codec.settings;
+      const settings = removeEntity(state.sangoma_codec.settings, id);
 
       return {
         ...state,
         sangoma_codec: {
-          ...state.sangoma_codec, settings: {...rest, new: state.sangoma_codec.settings?.new || []},
+          ...state.sangoma_codec, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         sangoma_codec: <IsimpleModule>{
-          ...state.sangoma_codec, settings: {...state.sangoma_codec.settings, [data.id]: data},
+          ...state.sangoma_codec, settings: upsertEntity(state.sangoma_codec.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewSangomaCodecParameter: {
-      const rest = [
-        ...state.sangoma_codec.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.sangoma_codec.settings);
 
       return {
         ...state,
         sangoma_codec: {
-          ...state.sangoma_codec, settings: {...state.sangoma_codec.settings, new: rest},
+          ...state.sangoma_codec, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewSangomaCodecParameter: {
-      const rest = [
-        ...state.sangoma_codec.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.sangoma_codec.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.sangoma_codec.settings, action.payload.index);
 
       return {
         ...state,
         sangoma_codec: {
-          ...state.sangoma_codec, settings: {...state.sangoma_codec.settings, new: rest},
+          ...state.sangoma_codec, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddSangomaCodecParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.sangoma_codec.settings?.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.sangoma_codec.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.sangoma_codec.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.sangoma_codec.settings, data, action.payload.index);
 
       return {
         ...state,
         sangoma_codec: <IsimpleModule>{
-          ...state.sangoma_codec, settings: {...state.sangoma_codec.settings, [data.id]: data, new: rest},
+          ...state.sangoma_codec, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.opus';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.opus.settings;
+      const settings = removeEntity(state.opus.settings, id);
 
       return {
         ...state,
         opus: {
-          ...state.opus, settings: {...rest, new: state.opus.settings.new || []},
+          ...state.opus, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         opus: <IsimpleModule>{
-          ...state.opus, settings: {...state.opus.settings, [data.id]: data},
+          ...state.opus, settings: upsertEntity(state.opus.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewOpusParameter: {
-      const rest = [
-        ...state.opus.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.opus.settings);
 
       return {
         ...state,
         opus: {
-          ...state.opus, settings: {...state.opus.settings, new: rest},
+          ...state.opus, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewOpusParameter: {
-      const rest = [
-        ...state.opus.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.opus.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.opus.settings, action.payload.index);
 
       return {
         ...state,
         opus: {
-          ...state.opus, settings: {...state.opus.settings, new: rest},
+          ...state.opus, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddOpusParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.opus.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.opus.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.opus.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.opus.settings, data, action.payload.index);
 
       return {
         ...state,
         opus: <IsimpleModule>{
-          ...state.opus, settings: {...state.opus.settings, [data.id]: data, new: rest},
+          ...state.opus, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

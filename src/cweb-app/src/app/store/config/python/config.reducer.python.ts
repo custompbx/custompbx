@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.python';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.python.settings;
+      const settings = removeEntity(state.python.settings, id);
 
       return {
         ...state,
         python: {
-          ...state.python, settings: {...rest, new: state.python.settings.new || []},
+          ...state.python, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         python: <IsimpleModule>{
-          ...state.python, settings: {...state.python.settings, [data.id]: data},
+          ...state.python, settings: upsertEntity(state.python.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewPythonParameter: {
-      const rest = [
-        ...state.python.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.python.settings);
 
       return {
         ...state,
         python: {
-          ...state.python, settings: {...state.python.settings, new: rest},
+          ...state.python, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewPythonParameter: {
-      const rest = [
-        ...state.python.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.python.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.python.settings, action.payload.index);
 
       return {
         ...state,
         python: {
-          ...state.python, settings: {...state.python.settings, new: rest},
+          ...state.python, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddPythonParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.python.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.python.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.python.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.python.settings, data, action.payload.index);
 
       return {
         ...state,
         python: <IsimpleModule>{
-          ...state.python, settings: {...state.python.settings, [data.id]: data, new: rest},
+          ...state.python, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

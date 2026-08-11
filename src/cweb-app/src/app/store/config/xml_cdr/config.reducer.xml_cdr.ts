@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.xml_cdr';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.xml_cdr.settings;
+      const settings = removeEntity(state.xml_cdr.settings, id);
 
       return {
         ...state,
         xml_cdr: {
-          ...state.xml_cdr, settings: {...rest, new: state.xml_cdr.settings.new || []},
+          ...state.xml_cdr, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         xml_cdr: <IsimpleModule>{
-          ...state.xml_cdr, settings: {...state.xml_cdr.settings, [data.id]: data},
+          ...state.xml_cdr, settings: upsertEntity(state.xml_cdr.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewXmlCdrParameter: {
-      const rest = [
-        ...state.xml_cdr.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.xml_cdr.settings);
 
       return {
         ...state,
         xml_cdr: {
-          ...state.xml_cdr, settings: {...state.xml_cdr.settings, new: rest},
+          ...state.xml_cdr, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewXmlCdrParameter: {
-      const rest = [
-        ...state.xml_cdr.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.xml_cdr.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.xml_cdr.settings, action.payload.index);
 
       return {
         ...state,
         xml_cdr: {
-          ...state.xml_cdr, settings: {...state.xml_cdr.settings, new: rest},
+          ...state.xml_cdr, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddXmlCdrParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.xml_cdr.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.xml_cdr.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.xml_cdr.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.xml_cdr.settings, data, action.payload.index);
 
       return {
         ...state,
         xml_cdr: <IsimpleModule>{
-          ...state.xml_cdr, settings: {...state.xml_cdr.settings, [data.id]: data, new: rest},
+          ...state.xml_cdr, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

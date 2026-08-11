@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.xml_rpc';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.xml_rpc.settings;
+      const settings = removeEntity(state.xml_rpc.settings, id);
 
       return {
         ...state,
         xml_rpc: {
-          ...state.xml_rpc, settings: {...rest, new: state.xml_rpc.settings.new || []},
+          ...state.xml_rpc, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         xml_rpc: <IsimpleModule>{
-          ...state.xml_rpc, settings: {...state.xml_rpc.settings, [data.id]: data},
+          ...state.xml_rpc, settings: upsertEntity(state.xml_rpc.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewXmlRpcParameter: {
-      const rest = [
-        ...state.xml_rpc.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.xml_rpc.settings);
 
       return {
         ...state,
         xml_rpc: {
-          ...state.xml_rpc, settings: {...state.xml_rpc.settings, new: rest},
+          ...state.xml_rpc, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewXmlRpcParameter: {
-      const rest = [
-        ...state.xml_rpc.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.xml_rpc.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.xml_rpc.settings, action.payload.index);
 
       return {
         ...state,
         xml_rpc: {
-          ...state.xml_rpc, settings: {...state.xml_rpc.settings, new: rest},
+          ...state.xml_rpc, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddXmlRpcParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.xml_rpc.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.xml_rpc.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.xml_rpc.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.xml_rpc.settings, data, action.payload.index);
 
       return {
         ...state,
         xml_rpc: <IsimpleModule>{
-          ...state.xml_rpc, settings: {...state.xml_rpc.settings, [data.id]: data, new: rest},
+          ...state.xml_rpc, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

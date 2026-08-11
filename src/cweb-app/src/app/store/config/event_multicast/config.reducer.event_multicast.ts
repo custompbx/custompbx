@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.event_multicast';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.event_multicast.settings;
+      const settings = removeEntity(state.event_multicast.settings, id);
 
       return {
         ...state,
         event_multicast: {
-          ...state.event_multicast, settings: {...rest, new: state.event_multicast.settings.new || []},
+          ...state.event_multicast, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         event_multicast: <IsimpleModule>{
-          ...state.event_multicast, settings: {...state.event_multicast.settings, [data.id]: data},
+          ...state.event_multicast, settings: upsertEntity(state.event_multicast.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewEventMulticastParameter: {
-      const rest = [
-        ...state.event_multicast.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.event_multicast.settings);
 
       return {
         ...state,
         event_multicast: {
-          ...state.event_multicast, settings: {...state.event_multicast.settings, new: rest},
+          ...state.event_multicast, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewEventMulticastParameter: {
-      const rest = [
-        ...state.event_multicast.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.event_multicast.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.event_multicast.settings, action.payload.index);
 
       return {
         ...state,
         event_multicast: {
-          ...state.event_multicast, settings: {...state.event_multicast.settings, new: rest},
+          ...state.event_multicast, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddEventMulticastParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.event_multicast.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.event_multicast.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.event_multicast.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.event_multicast.settings, data, action.payload.index);
 
       return {
         ...state,
         event_multicast: <IsimpleModule>{
-          ...state.event_multicast, settings: {...state.event_multicast.settings, [data.id]: data, new: rest},
+          ...state.event_multicast, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.pocketsphinx';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.pocketsphinx.settings;
+      const settings = removeEntity(state.pocketsphinx.settings, id);
 
       return {
         ...state,
         pocketsphinx: {
-          ...state.pocketsphinx, settings: {...rest, new: state.pocketsphinx.settings.new || []},
+          ...state.pocketsphinx, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         pocketsphinx: <IsimpleModule>{
-          ...state.pocketsphinx, settings: {...state.pocketsphinx.settings, [data.id]: data},
+          ...state.pocketsphinx, settings: upsertEntity(state.pocketsphinx.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewPocketsphinxParameter: {
-      const rest = [
-        ...state.pocketsphinx.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.pocketsphinx.settings);
 
       return {
         ...state,
         pocketsphinx: {
-          ...state.pocketsphinx, settings: {...state.pocketsphinx.settings, new: rest},
+          ...state.pocketsphinx, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewPocketsphinxParameter: {
-      const rest = [
-        ...state.pocketsphinx.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.pocketsphinx.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.pocketsphinx.settings, action.payload.index);
 
       return {
         ...state,
         pocketsphinx: {
-          ...state.pocketsphinx, settings: {...state.pocketsphinx.settings, new: rest},
+          ...state.pocketsphinx, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddPocketsphinxParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.pocketsphinx.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.pocketsphinx.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.pocketsphinx.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.pocketsphinx.settings, data, action.payload.index);
 
       return {
         ...state,
         pocketsphinx: <IsimpleModule>{
-          ...state.pocketsphinx, settings: {...state.pocketsphinx.settings, [data.id]: data, new: rest},
+          ...state.pocketsphinx, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.perl';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.perl.settings;
+      const settings = removeEntity(state.perl.settings, id);
 
       return {
         ...state,
         perl: {
-          ...state.perl, settings: {...rest, new: state.perl.settings.new || []},
+          ...state.perl, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         perl: <IsimpleModule>{
-          ...state.perl, settings: {...state.perl.settings, [data.id]: data},
+          ...state.perl, settings: upsertEntity(state.perl.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
       };
     }
 
     case ConfigActionTypes.StoreNewPerlParameter: {
-      const rest = [
-        ...state.perl.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.perl.settings);
 
       return {
         ...state,
         perl: {
-          ...state.perl, settings: {...state.perl.settings, new: rest},
+          ...state.perl, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewPerlParameter: {
-      const rest = [
-        ...state.perl.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.perl.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.perl.settings, action.payload.index);
 
       return {
         ...state,
         perl: {
-          ...state.perl, settings: {...state.perl.settings, new: rest},
+          ...state.perl, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddPerlParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.perl.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.perl.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.perl.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.perl.settings, data, action.payload.index);
 
       return {
         ...state,
         perl: <IsimpleModule>{
-          ...state.perl, settings: {...state.perl.settings, [data.id]: data, new: rest},
+          ...state.perl, settings,
           errorMessage: action.payload.response.error ||  '',
         },
       };

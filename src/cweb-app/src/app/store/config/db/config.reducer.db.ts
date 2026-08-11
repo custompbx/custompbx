@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.db';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.db.settings;
+      const settings = removeEntity(state.db.settings, id);
 
       return {
         ...state,
         db: {
-          ...state.db, settings: {...rest, new: state.db.settings.new || []},
+          ...state.db, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         db: <IsimpleModule>{
-          ...state.db, settings: {...state.db.settings, [data.id]: data},
+          ...state.db, settings: upsertEntity(state.db.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewDbParameter: {
-      const rest = [
-        ...state.db.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.db.settings);
 
       return {
         ...state,
         db: {
-          ...state.db, settings: {...state.db.settings, new: rest},
+          ...state.db, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewDbParameter: {
-      const rest = [
-        ...state.db.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.db.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.db.settings, action.payload.index);
 
       return {
         ...state,
         db: {
-          ...state.db, settings: {...state.db.settings, new: rest},
+          ...state.db, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddDbParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.db.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.db.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.db.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.db.settings, data, action.payload.index);
 
       return {
         ...state,
         db: <IsimpleModule>{
-          ...state.db, settings: {...state.db.settings, [data.id]: data, new: rest},
+          ...state.db, settings,
           errorMessage: action.payload.response.error || null,
         },
       };

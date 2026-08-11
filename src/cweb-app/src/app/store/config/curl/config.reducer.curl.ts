@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.curl';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -56,12 +57,12 @@ export function reducer(state = initialState, action: All): State {
         return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.curl.settings;
+      const settings = removeEntity(state.curl.settings, id);
 
       return {
         ...state,
         curl: {
-          ...state.curl, settings: {...rest, new: state.curl.settings.new || []},
+          ...state.curl, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
@@ -74,38 +75,31 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         curl: <IsimpleModule>{
-          ...state.curl, settings: {...state.curl.settings, [data.id]: data},
+          ...state.curl, settings: upsertEntity(state.curl.settings, data),
           errorMessage: action.payload.response.error || null,
         },
       };
     }
 
     case ConfigActionTypes.StoreNewCurlParameter: {
-      const rest = [
-        ...state.curl.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.curl.settings);
 
       return {
         ...state,
         curl: {
-          ...state.curl, settings: {...state.curl.settings, new: rest},
+          ...state.curl, settings,
           errorMessage: null,
         },
       };
     }
 
     case ConfigActionTypes.StoreDropNewCurlParameter: {
-      const rest = [
-        ...state.curl.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.curl.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.curl.settings, action.payload.index);
 
       return {
         ...state,
         curl: {
-          ...state.curl, settings: {...state.curl.settings, new: rest},
+          ...state.curl, settings,
           errorMessage: null,
         },
       };
@@ -113,20 +107,12 @@ export function reducer(state = initialState, action: All): State {
 
     case ConfigActionTypes.StoreAddCurlParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.curl.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.curl.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.curl.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.curl.settings, data, action.payload.index);
 
       return {
         ...state,
         curl: <IsimpleModule>{
-          ...state.curl, settings: {...state.curl.settings, [data.id]: data, new: rest},
+          ...state.curl, settings,
           errorMessage: action.payload.response.error || null,
         },
       };
