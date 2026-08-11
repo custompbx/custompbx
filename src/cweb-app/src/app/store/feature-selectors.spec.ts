@@ -28,7 +28,54 @@ import {
   selectDirectoryUsers,
 } from './directory/directory.selectors';
 import {initialState as phoneInitial} from './phone/phone.reducers';
-import {selectPhoneIsRunning, selectPhoneUserName} from './phone/phone.selectors';
+import {
+  selectPhoneIsRunning,
+  selectPhoneStatus,
+  selectPhoneUserName,
+  selectPhoneViewModel,
+} from './phone/phone.selectors';
+import {initialState as authInitial} from './auth/auth.reducers';
+import {
+  selectAuthenticatedUser,
+  selectAuthError,
+  selectAuthToken,
+  selectIsAuthenticated,
+} from './auth/auth.selectors';
+import {initialState as daemonInitial} from './daemon/daemon.reducers';
+import {
+  selectDaemonTokenFailed,
+  selectDatabaseConnection,
+  selectEslConnection,
+} from './daemon/daemon.selectors';
+import {initialState as dashboardInitial} from './dataFlow/dataFlow.reducers';
+import {
+  selectDashboardData,
+  selectDashboardError,
+  selectDashboardLoadCounter,
+} from './dataFlow/data-flow.selectors';
+import {initialState as dialplanInitial} from './dialplan/dialplan.reducers';
+import {
+  selectDialplanContexts,
+  selectDialplanDebug,
+  selectDialplanError,
+  selectDialplanLoadCounter,
+  selectStaticDialplan,
+} from './dialplan/dialplan.selectors';
+import {initialState as settingsInitial} from './settings/settings.reducers';
+import {
+  selectSettingsError,
+  selectSettingsLoadCounter,
+  selectWebGroups,
+  selectWebUsers,
+  selectWssUris,
+} from './settings/settings.selectors';
+import {initialState as conversationsInitial} from './conversations/conversations.reducer';
+import {
+  selectConversationCalls,
+  selectConversationError,
+  selectConversationMessages,
+  selectConversationScrollDown,
+} from './conversations/conversations.selectors';
 
 describe('feature selectors', () => {
   it('returns stable directory collection references', () => {
@@ -125,5 +172,53 @@ describe('feature selectors', () => {
   it('projects only the phone fields consumed by the users panel', () => {
     expect(selectPhoneIsRunning.projector(phoneInitial)).toBe(false);
     expect(selectPhoneUserName.projector(phoneInitial)).toBe('');
+  });
+
+  it('isolates authentication and daemon connection fields', () => {
+    expect(selectIsAuthenticated.projector(authInitial)).toBeFalse();
+    expect(selectAuthenticatedUser.projector(authInitial)).toBeNull();
+    expect(selectAuthToken.projector(authInitial)).toBe('');
+    expect(selectAuthError.projector(authInitial)).toBeNull();
+    expect(selectEslConnection.projector(daemonInitial)).toBeTrue();
+    expect(selectDatabaseConnection.projector(daemonInitial)).toBeTrue();
+    expect(selectDaemonTokenFailed.projector(daemonInitial)).toBeFalse();
+  });
+
+  it('isolates dashboard and dialplan page data', () => {
+    expect(selectDashboardData.projector(dashboardInitial)).toBe(dashboardInitial.dashboardData);
+    expect(selectDashboardLoadCounter.projector(dashboardInitial)).toBe(0);
+    expect(selectDashboardError.projector(dashboardInitial)).toBe('');
+    expect(selectDialplanContexts.projector(dialplanInitial)).toBe(dialplanInitial.contexts);
+    expect(selectDialplanDebug.projector(dialplanInitial)).toBe(dialplanInitial.debug);
+    expect(selectStaticDialplan.projector(dialplanInitial)).toBeFalse();
+    expect(selectDialplanLoadCounter.projector(dialplanInitial)).toBe(0);
+    expect(selectDialplanError.projector(dialplanInitial)).toBe('');
+  });
+
+  it('isolates settings and conversation collections', () => {
+    expect(selectWebUsers.projector(settingsInitial)).toBe(settingsInitial.webUsers);
+    expect(selectWebGroups.projector(settingsInitial)).toBe(settingsInitial.webGroups);
+    expect(selectWssUris.projector(settingsInitial)).toBe(settingsInitial.wssUris);
+    expect(selectSettingsLoadCounter.projector(settingsInitial)).toBe(0);
+    expect(selectSettingsError.projector(settingsInitial)).toBeNull();
+    expect(selectConversationMessages.projector(conversationsInitial)).toBe(conversationsInitial.conversations);
+    expect(selectConversationCalls.projector(conversationsInitial)).toBe(conversationsInitial.calls);
+    expect(selectConversationScrollDown.projector(conversationsInitial)).toBe(conversationsInitial.scrollDown);
+    expect(selectConversationError.projector(conversationsInitial)).toBe('');
+  });
+
+  it('composes a stable phone view model from focused fields', () => {
+    const status = selectPhoneStatus.projector(phoneInitial);
+    const first = selectPhoneViewModel.projector(
+      phoneInitial.phoneCreds,
+      status,
+      phoneInitial.timer,
+      phoneInitial.command,
+      phoneInitial.errorMessage,
+      phoneInitial.lastActionName,
+    );
+
+    expect(first).toEqual(phoneInitial);
+    expect(first.phoneStatus).toBe(status);
   });
 });

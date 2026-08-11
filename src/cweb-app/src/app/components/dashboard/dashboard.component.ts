@@ -1,8 +1,7 @@
-import {Component, computed, effect, inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {Component, computed, effect, inject, OnDestroy} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Observable, Subscription} from 'rxjs';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectDataFlowState} from '../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {Idashboard} from '../../store/dataFlow/dataFlow.reducers';
 import {ChartOptions, ChartDataset} from 'chart.js';
@@ -16,22 +15,13 @@ import {
 import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {BaseChartDirective, provideCharts, withDefaultRegisterables} from "ng2-charts";
-import {toSignal} from "@angular/core/rxjs-interop";
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocalizedNumberPipe} from '../../i18n/localized-number.pipe';
-
-// --- Type Definitions for Signals (for better structure and initial values) ---
-interface DashboardDataState {
-  loadCounter: number;
-  dashboardData: Idashboard; // The raw data (list)
-  errorMessage: string | null;
-}
-
-interface ConfigsState {
-  loadCounter: number;
-  errorMessage: string | null;
-  sofia: { id: any, loaded: boolean }; // Added sofia properties for showCard logic
-}
+import {
+  selectDashboardData,
+  selectDashboardError,
+  selectDashboardLoadCounter,
+} from '../../store/dataFlow/data-flow.selectors';
 
 interface ChartDataMap {
   [key: string]: ChartDataset[];
@@ -48,18 +38,6 @@ interface ChartDataMap {
 })
 export class DashboardComponent implements OnDestroy {
 
-  public dashboard: Observable<any>;
-  public dashboard$: Subscription;
-  public selectedIndex: number;
-  private lastErrorMessage: string;
-  private newContextId: number;
-  private contextId: number;
-  private newContextName: string;
-  private newExtensionName: string;
-  private expanded = [];
-
-  public configs: Observable<any>;
-  public configs$: Subscription;
   // pie
   public pieChartOptions: ChartOptions<'pie'> = {
     responsive: true,
@@ -145,29 +123,16 @@ export class DashboardComponent implements OnDestroy {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-// --- NgRx Observables converted to Signals (Primary State) ---
-  // 1. Dashboard State
-  private dashboardState = toSignal(
-    this.store.pipe(select(selectDataFlowState)),
-    {
-      initialValue: {
-        loadCounter: 0,
-        dashboardData: {} as Idashboard,
-        errorMessage: null
-      } as DashboardDataState
-    }
-  );
-
-  private configurationLoadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
-  private configurationError = this.store.selectSignal(selectConfigurationError);
-  private sofia = this.store.selectSignal(selectSofia);
-
-  // Directly expose the raw data needed for the template (list)
-  public list = computed(() => this.dashboardState().dashboardData);
+  public readonly list = this.store.selectSignal(selectDashboardData);
+  private readonly dashboardLoadCounter = this.store.selectSignal(selectDashboardLoadCounter);
+  private readonly dashboardError = this.store.selectSignal(selectDashboardError);
+  private readonly configurationLoadCounter = this.store.selectSignal(selectConfigurationLoadCounter);
+  private readonly configurationError = this.store.selectSignal(selectConfigurationError);
+  private readonly sofia = this.store.selectSignal(selectSofia);
 
   // Expose the combined loadCounter
   public loadCounter = computed(() =>
-    Math.max(this.dashboardState().loadCounter, this.configurationLoadCounter())
+    Math.max(this.dashboardLoadCounter(), this.configurationLoadCounter())
   );
 
   // --- Computed Chart Data (Replacing pieData and barData assignment logic) ---
@@ -265,7 +230,7 @@ export class DashboardComponent implements OnDestroy {
 // --- Side Effect (Snackbar Logic) ---
   // 5. Use effect() to handle side effects (snackbars) whenever an error changes.
   private errorEffect = effect(() => {
-    const dashboardError = this.dashboardState().errorMessage;
+    const dashboardError = this.dashboardError();
     const configError = this.configurationError();
 
     // Prioritize the latest error

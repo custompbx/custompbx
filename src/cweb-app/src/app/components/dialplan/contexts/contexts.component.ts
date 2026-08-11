@@ -1,12 +1,11 @@
-import {ChangeDetectionStrategy, Component, inject, signal, computed, effect, OnInit, Pipe, PipeTransform} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, inject, signal, effect, OnInit, Pipe, PipeTransform} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {DragDropModule} from '@angular/cdk/drag-drop';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectDialplanState} from '../../../store/app.states';
-import {Iaction, Iantiaction, Icondition, Icontexts, Idebug, Iextension, Iregex} from '../../../store/dialplan/dialplan.reducers';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {Iaction, Iantiaction, Icondition, Iextension, Iregex} from '../../../store/dialplan/dialplan.reducers';
 import {
   AddContext,
   AddExtension,
@@ -58,6 +57,13 @@ import {resolvePositionedReorder} from '../../../utils/reorder';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {DialplanConditionEditorComponent} from '../condition-editor/dialplan-condition-editor.component';
+import {
+  selectDialplanContexts,
+  selectDialplanDebug,
+  selectDialplanError,
+  selectDialplanLoadCounter,
+  selectStaticDialplan,
+} from '../../../store/dialplan/dialplan.selectors';
 
 @Pipe({
   name: 'objectDataToName',
@@ -97,26 +103,12 @@ export class ContextsComponent { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private dialplanState = toSignal(
-    this.store.pipe(select(selectDialplanState)),
-    {
-      initialValue: {
-        contexts: {} as Icontexts,
-        debug: {} as Idebug,
-        staticDialplan: false,
-        errorMessage: null,
-        loadCounter: 0,
-      }
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.dialplanState().contexts);
-  public debug = computed(() => this.dialplanState().debug);
-  public staticDialplan = computed(() => this.dialplanState().staticDialplan);
-  public loadCounter = computed(() => this.dialplanState().loadCounter);
-  public lastErrorMessage = computed(() => this.dialplanState().errorMessage);
+  // Focused store signals keep unrelated dialplan updates from retriggering the page.
+  public readonly list = this.store.selectSignal(selectDialplanContexts);
+  public readonly debug = this.store.selectSignal(selectDialplanDebug);
+  public readonly staticDialplan = this.store.selectSignal(selectStaticDialplan);
+  public readonly loadCounter = this.store.selectSignal(selectDialplanLoadCounter);
+  public readonly lastErrorMessage = this.store.selectSignal(selectDialplanError);
 
   // --- Local Component State as Signals/Properties ---
   public selectedIndex = signal<number>(0);

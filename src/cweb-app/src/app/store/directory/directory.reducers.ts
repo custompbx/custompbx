@@ -61,6 +61,10 @@ export interface Iusers {
     cache: number,
     number_alias: number,
     cidr: string,
+    parent?: {
+      id: number,
+      name?: string,
+    },
     parameters: Iparameters,
     variables: Ivariables,
   };

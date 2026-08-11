@@ -4,16 +4,14 @@ import * as SIP from 'sip.js';
 // Assuming 'vertojs/dist' is correctly aliased in the build config or path is correct
 import { Verto } from 'vertojs/dist';
 
-import { select, Store } from '@ngrx/store';
-import { AppState, selectPhoneState } from '../../store/app.states';
-import { Observable } from 'rxjs';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../store/app.states';
 import { AuthActionTypes, GetPhoneCreds, StorePhoneStatus, StoreTicker } from '../../store/phone/phone.actions';
-import { toSignal } from '@angular/core/rxjs-interop';
-import {State} from "../../store/phone/phone.reducers";
 import {FormatTimerPipe} from "../../pipes/format-timer.pipe";
 import {FormsModule} from "@angular/forms";
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {selectPhoneViewModel} from '../../store/phone/phone.selectors';
 
 @Component({
   standalone: true,
@@ -47,19 +45,7 @@ export class PhoneComponent implements OnInit, OnDestroy {
   private startedAt: Date | null = null;
 
   // --- NgRx State Signal ---
-  private phoneState = toSignal(
-    this.store.pipe(select(selectPhoneState)),
-    {
-      initialValue: {
-        phoneCreds: null,
-        errorMessage: null,
-        lastActionName: null,
-        command: null,
-        phoneStatus: { isRunning: false, registered: false, inCall: false, status: '' },
-        timer: 0
-      } as State
-    }
-  );
+  private readonly phoneState = this.store.selectSignal(selectPhoneViewModel);
 
   // --- Non-Reactive/Config State ---
   public showButtonsPad = true;
