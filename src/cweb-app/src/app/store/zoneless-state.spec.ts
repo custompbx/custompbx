@@ -7,7 +7,7 @@ import {
   StoreGetNewConversationMessage,
 } from './conversations/conversations.actions';
 import {reducer as headerReducer, initialState as headerInitial} from './header/header.reducer';
-import {ToggleShowPhone} from './header/header.actions';
+import {StartPhone, ToggleShowPhone} from './header/header.actions';
 import {updateNestedState} from './config/config.reducers';
 import {initialState as configInitial} from './config/config.state.struct';
 import {reducer as directoryReducer} from './config/directory/config.reducer.directory';
@@ -134,6 +134,15 @@ describe('zoneless reducer reference guarantees', () => {
     expect(hidden.phone).not.toBe(shown.phone);
     expect(hidden.phone.shown).toBeFalse();
     expect(headerReducer(hidden, ToggleShowPhone({})).phone.shown).toBeTrue();
+  });
+
+  it('starts the header phone without changing its visibility', () => {
+    const started = headerReducer(headerInitial, StartPhone({}));
+
+    expect(started).not.toBe(headerInitial);
+    expect(started.phone).not.toBe(headerInitial.phone);
+    expect(started.phone.started).toBeTrue();
+    expect(started.phone.shown).toBeFalse();
   });
 
   it('clones every level updated by updateNestedState', () => {

@@ -76,6 +76,12 @@ import {
   selectConversationMessages,
   selectConversationScrollDown,
 } from './conversations/conversations.selectors';
+import {initialState as headerInitial} from './header/header.reducer';
+import {
+  selectHeaderPhoneHidden,
+  selectHeaderPhoneShown,
+  selectHeaderPhoneStarted,
+} from './header/header.selectors';
 
 describe('feature selectors', () => {
   it('returns stable directory collection references', () => {
@@ -220,5 +226,12 @@ describe('feature selectors', () => {
 
     expect(first).toEqual(phoneInitial);
     expect(first.phoneStatus).toBe(status);
+  });
+
+  it('isolates header phone visibility state', () => {
+    expect(selectHeaderPhoneStarted.projector(headerInitial)).toBeFalse();
+    expect(selectHeaderPhoneShown.projector(headerInitial)).toBeFalse();
+    expect(selectHeaderPhoneHidden.projector(false)).toBeTrue();
+    expect(selectHeaderPhoneHidden.projector(true)).toBeFalse();
   });
 });

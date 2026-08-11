@@ -9,15 +9,17 @@ import {
 import {UserService} from '../../services/user.service';
 import {Iuser} from '../../store/auth/auth.reducers';
 import {Store} from '@ngrx/store';
-import {AppState, selectHeader} from '../../store/app.states';
+import {AppState} from '../../store/app.states';
 import {StartPhone, ToggleShowPhone} from '../../store/header/header.actions';
-import {initialState as initialHeaderState} from '../../store/header/header.reducer';
 import {PhoneComponent} from "../phone/phone.component";
 import {RouterLink} from "@angular/router";
-import {toSignal} from '@angular/core/rxjs-interop';
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocaleService} from '../../i18n/locale.service';
+import {
+  selectHeaderPhoneHidden,
+  selectHeaderPhoneStarted,
+} from '../../store/header/header.selectors';
 
 
 @Component({
@@ -44,9 +46,8 @@ export class HeaderComponent implements OnDestroy {
   private resolver = inject(ViewContainerRef);
   private store = inject(Store<AppState>);
   public readonly localeService = inject(LocaleService);
-  private readonly phoneState = toSignal(this.store.select(selectHeader), {initialValue: initialHeaderState});
-  public readonly startPhone = computed(() => this.phoneState().phone.started);
-  public readonly hidePhone = computed(() => !this.phoneState().phone.shown);
+  public readonly startPhone = this.store.selectSignal(selectHeaderPhoneStarted);
+  public readonly hidePhone = this.store.selectSignal(selectHeaderPhoneHidden);
 
   ngOnDestroy() {
     this.componentRef?.destroy();
