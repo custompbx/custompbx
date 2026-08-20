@@ -1,5 +1,6 @@
 <header class="app-toolbar" role="banner">
-  <button class="cpbx-button cpbx-button--icon" (click)="toggleMenu.emit()"
+  <button class="cpbx-button cpbx-button--icon" type="button" (click)="toggleMenu.emit()"
+    aria-controls="primary-navigation" [attr.aria-expanded]="navigationExpanded"
     [title]="'header.toggleNavigation' | transloco" [attr.aria-label]="'header.toggleNavigation' | transloco">
     <app-icon name="menu"></app-icon>
   </button>
@@ -9,15 +10,15 @@
   </a>
   <span class="example-spacer"></span>
   <div class="header-actions" aria-label="Application actions">
-    <button class="header-icon-button cpbx-button cpbx-button--icon" (click)="showHideConversations()"
+    <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="showHideConversations()"
       [title]="'header.conversations' | transloco" [attr.aria-label]="'header.openConversations' | transloco">
       <app-icon name="question_answer"></app-icon>
     </button>
-    <button class="header-icon-button cpbx-button cpbx-button--icon" (click)="showHidePhone()"
+    <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="showHidePhone()"
       [title]="'header.phone' | transloco" [attr.aria-label]="'header.togglePhone' | transloco">
       <app-icon name="phone"></app-icon>
     </button>
-    <button class="header-icon-button cpbx-button cpbx-button--icon" (click)="cloneComponent()" [disabled]="!currentComponent"
+    <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="cloneComponent()" [disabled]="!currentComponent"
       [title]="'header.duplicateView' | transloco" [attr.aria-label]="'header.duplicateView' | transloco">
       <app-icon name="filter_2"></app-icon>
     </button>
@@ -30,10 +31,11 @@
   </div>
   <details class="locale-menu" #localeMenu>
     <summary class="locale-menu__trigger" [title]="'common.language' | transloco"
+      (keydown)="openMenuFromKeyboard($event, localeMenu)"
       [attr.aria-label]="'common.language' | transloco">
       {{ localeService.activeLocale().slice(0, 2).toUpperCase() }}
     </summary>
-    <div class="locale-menu__panel" role="menu">
+    <div class="locale-menu__panel" role="menu" (keydown)="navigateMenu($event, localeMenu)">
       @for (locale of localeService.supportedLocales; track locale.code) {
         <button type="button" class="locale-menu__item"
           [class.locale-menu__item--active]="locale.code === localeService.activeLocale()"
@@ -45,7 +47,8 @@
     </div>
   </details>
   <details class="user-menu" #userMenu>
-    <summary class="user-block" [attr.aria-label]="'header.openUserMenu' | transloco">
+    <summary class="user-block" [attr.aria-label]="'header.openUserMenu' | transloco"
+      (keydown)="openMenuFromKeyboard($event, userMenu)">
       @if (!user()?.avatar_format) {
         <app-icon class="user-avatar-icon" name="face"></app-icon>
       }
@@ -55,13 +58,13 @@
         }
       <span class="user-name">{{user()?.login}}</span>
     </summary>
-    <div class="user-menu__panel" role="menu">
-      <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/profile']">
+    <div class="user-menu__panel" role="menu" (keydown)="navigateMenu($event, userMenu)">
+      <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/profile']" (click)="closeMenu(userMenu)">
         <app-icon name="account_circle"></app-icon>
         <span>{{'header.profile' | transloco}}</span>
       </button>
       @if (user()?.group_id === 1) {
-        <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/settings']">
+        <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/settings']" (click)="closeMenu(userMenu)">
           <app-icon name="settings"></app-icon>
           <span>{{'header.settings' | transloco}}</span>
         </button>

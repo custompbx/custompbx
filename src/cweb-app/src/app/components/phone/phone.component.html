@@ -1,11 +1,11 @@
 <!--section class="main-content-wrapper" cdkDrag cdkDragBoundary="body"-->
-<section class="main-content-wrapper" cdkDrag>
+<section class="main-content-wrapper" cdkDrag role="region" [attr.aria-label]="'phone.title' | transloco">
   <header class="header phone-header" cdkDragHandle
     [class.phone-header--ringing]="ringing()"
     [class.phone-header--in-call]="inCall() || answered()">
     <span class="phone-title">
       <strong>{{ 'phone.title' | transloco }}</strong>
-      <small [class.phone-status--online]="isClientConnected()">
+      <small role="status" aria-live="polite" aria-atomic="true" [class.phone-status--online]="isClientConnected()">
         <span class="phone-status-dot"></span>
         {{ registered() && libName === sipjsLib
           ? ('phone.registered' | transloco)
@@ -19,6 +19,7 @@
     @if (isSipJsTransportConnected()) {
       <button class="reg-button" type="button"
         [class.reg-button--registered]="registered() && libName === sipjsLib"
+        [attr.aria-pressed]="registered() && libName === sipjsLib"
         [title]="(!registered() && libName === sipjsLib ? 'phone.registerForCalls' : 'phone.unregisterFromCalls') | transloco"
         [attr.aria-label]="(!registered() && libName === sipjsLib ? 'phone.registerForCalls' : 'phone.unregisterFromCalls') | transloco"
         (click)="register()" [disabled]="!isSipJsTransportConnected()">
@@ -49,14 +50,15 @@
             <app-icon name="backspace"></app-icon>
           </button>
         }
-        <button (click)="switchHideButtonsPad()" [title]="'phone.toggleDialpad' | transloco"
-          [attr.aria-label]="'phone.toggleDialpad' | transloco" class="dial-input-action cpbx-button cpbx-button--icon">
+        <button type="button" (click)="switchHideButtonsPad()" [title]="'phone.toggleDialpad' | transloco"
+          [attr.aria-label]="'phone.toggleDialpad' | transloco" [attr.aria-expanded]="showButtonsPad"
+          aria-controls="phone-dialpad" class="dial-input-action cpbx-button cpbx-button--icon">
           <app-icon name="dialpad"></app-icon>
         </button>
       </div>
       <h3 class="timer">{{totalTime() | formatTimer}}</h3>
       @if (showButtonsPad) {
-        <div class="buttons-pad">
+        <div class="buttons-pad" id="phone-dialpad" role="group" [attr.aria-label]="'phone.toggleDialpad' | transloco">
           @for (but of padButtons; track but) {
             <button (click)="phoneButton(but)" class="phone-digit-button">{{ but }}</button>
           }

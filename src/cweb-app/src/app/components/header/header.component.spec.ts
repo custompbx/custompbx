@@ -90,4 +90,45 @@ describe('HeaderComponent', () => {
     expect(localeMenu.open).toBeFalse();
     expect(userMenu.open).toBeFalse();
   });
+
+  it('exposes the controlled navigation state', () => {
+    fixture.componentRef.setInput('navigationExpanded', false);
+    fixture.detectChanges();
+
+    const toggle = fixture.nativeElement.querySelector('[aria-controls="primary-navigation"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    fixture.componentRef.setInput('navigationExpanded', true);
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens a menu with ArrowDown and moves focus through its items', async () => {
+    const localeMenu = fixture.nativeElement.querySelector('.locale-menu') as HTMLDetailsElement;
+    const summary = localeMenu.querySelector('summary') as HTMLElement;
+    summary.focus();
+
+    component.openMenuFromKeyboard(new KeyboardEvent('keydown', {key: 'ArrowDown'}), localeMenu);
+    await fixture.whenStable();
+    await new Promise<void>(resolve => queueMicrotask(() => resolve()));
+
+    const items = Array.from(localeMenu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(localeMenu.open).toBeTrue();
+    expect(document.activeElement).toBe(items[0]);
+
+    component.navigateMenu(new KeyboardEvent('keydown', {key: 'ArrowDown'}), localeMenu);
+    expect(document.activeElement).toBe(items[1]);
+  });
+
+  it('returns focus to the active menu trigger on Escape', () => {
+    const userMenu = fixture.nativeElement.querySelector('.user-menu') as HTMLDetailsElement;
+    const summary = userMenu.querySelector('summary') as HTMLElement;
+    userMenu.open = true;
+    (userMenu.querySelector('[role="menuitem"]') as HTMLElement).focus();
+
+    component.closeMenusOnEscape();
+
+    expect(userMenu.open).toBeFalse();
+    expect(document.activeElement).toBe(summary);
+  });
 });

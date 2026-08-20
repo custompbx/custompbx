@@ -35,6 +35,7 @@ export class HeaderComponent implements OnDestroy {
   public clone = true;
 
   @Input() currentComponent;
+  @Input() navigationExpanded = true;
   @Output() showRightSideNav = new EventEmitter<boolean>();
   @Output() toggleMenu = new EventEmitter<void>();
   @ViewChild('componentContainer', {read: ViewContainerRef}) container: ViewContainerRef;
@@ -67,7 +68,46 @@ export class HeaderComponent implements OnDestroy {
   changeLocale(locale: string, menu?: HTMLDetailsElement): void {
     this.localeService.setLocale(locale);
     if (menu) {
-      menu.open = false;
+      this.closeMenu(menu, true);
+    }
+  }
+
+  openMenuFromKeyboard(event: KeyboardEvent, menu: HTMLDetailsElement): void {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return;
+    }
+    event.preventDefault();
+    menu.open = true;
+    queueMicrotask(() => {
+      const items = this.menuItems(menu);
+      (event.key === 'ArrowUp' ? items.at(-1) : items[0])?.focus();
+    });
+  }
+
+  navigateMenu(event: KeyboardEvent, menu: HTMLDetailsElement): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeMenu(menu, true);
+      return;
+    }
+
+    const items = this.menuItems(menu);
+    if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Home') {
+      items[0].focus();
+    } else if (event.key === 'End') {
+      items.at(-1)?.focus();
+    } else {
+      const offset = event.key === 'ArrowDown' ? 1 : -1;
+      const nextIndex = activeIndex < 0
+        ? (offset > 0 ? 0 : items.length - 1)
+        : (activeIndex + offset + items.length) % items.length;
+      items[nextIndex].focus();
     }
   }
 
@@ -84,8 +124,12 @@ export class HeaderComponent implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   closeMenusOnEscape(): void {
-    this.closeMenu(this.localeMenu?.nativeElement);
-    this.closeMenu(this.userMenu?.nativeElement);
+    const localeMenu = this.localeMenu?.nativeElement;
+    const userMenu = this.userMenu?.nativeElement;
+    const activeMenu = userMenu?.open ? userMenu : localeMenu?.open ? localeMenu : undefined;
+    this.closeMenu(localeMenu);
+    this.closeMenu(userMenu);
+    this.focusMenuTrigger(activeMenu);
   }
 
   showHideConversations() {
@@ -119,10 +163,21 @@ export class HeaderComponent implements OnDestroy {
     }
   }
 
-  private closeMenu(menu: HTMLDetailsElement | undefined): void {
+  closeMenu(menu: HTMLDetailsElement | undefined, restoreFocus = false): void {
     if (menu) {
       menu.open = false;
+      if (restoreFocus) {
+        this.focusMenuTrigger(menu);
+      }
     }
+  }
+
+  private menuItems(menu: HTMLDetailsElement): HTMLElement[] {
+    return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+  }
+
+  private focusMenuTrigger(menu: HTMLDetailsElement | undefined): void {
+    menu?.querySelector<HTMLElement>('summary')?.focus();
   }
 
 }

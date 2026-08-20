@@ -73,6 +73,8 @@ describe('SidenavComponent', () => {
     const links = Array.from(fixture.nativeElement.querySelectorAll('.menu-rail-item')) as HTMLAnchorElement[];
     expect(links.length).toBe(component.menuItems.length);
     expect(links.every(link => Boolean(link.getAttribute('aria-label')))).toBeTrue();
-    expect(fixture.nativeElement.querySelector('.menu-rail-item.menu-item-active')?.getAttribute('aria-label')).toBe('CDR');
+    const activeLink = fixture.nativeElement.querySelector('.menu-rail-item.menu-item-active');
+    expect(activeLink?.getAttribute('aria-label')).toBe('CDR');
+    expect(activeLink?.getAttribute('aria-current')).toBe('page');
   });
 });

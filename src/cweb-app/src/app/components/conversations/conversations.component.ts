@@ -1,7 +1,7 @@
 import {
-  Component, effect,
-  ElementRef, EventEmitter, HostListener, inject, Output,
-  ViewChild, signal, computed, DestroyRef
+  AfterViewInit, Component, computed, DestroyRef, effect,
+  ElementRef, EventEmitter, HostListener, inject, OnDestroy, Output,
+  signal, ViewChild
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {debounceTime, distinctUntilChanged, filter, map, Subject, Subscription} from 'rxjs';
@@ -65,9 +65,10 @@ const scrollTop = 64;
   templateUrl: './conversations.component.html',
   styleUrls: ['./conversations.component.css']
 })
-export class ConversationsComponent {
+export class ConversationsComponent implements AfterViewInit, OnDestroy {
 
   @ViewChild('scrollContainer') scrollContainer!: ElementRef<HTMLElement>;
+  @ViewChild('conversationDialog') conversationDialog!: ElementRef<HTMLElement>;
   @Output() closeConversations = new EventEmitter<void>();
 
   // Injectable services
@@ -124,6 +125,7 @@ export class ConversationsComponent {
   private previousScrollItemIndex: number | null = null;
   private wheelEvent$ = new Subject<WheelEvent>();
   private wheelSubscription: Subscription;
+  private readonly previouslyFocused = document.activeElement as HTMLElement | null;
 
   // Effects for Side Effects and Derived UI Updates
   private menuUpdateEffect = effect(() => {
@@ -265,6 +267,61 @@ export class ConversationsComponent {
         })
       )
       .subscribe();
+  }
+
+  ngAfterViewInit(): void {
+    queueMicrotask(() => this.dialogFocusableElements()[0]?.focus());
+  }
+
+  ngOnDestroy(): void {
+    if (this.previouslyFocused?.isConnected) {
+      this.previouslyFocused.focus();
+    }
+  }
+
+  requestClose(): void {
+    this.closeConversations.emit();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  handleDialogKeydown(event: KeyboardEvent): void {
+    if (document.querySelector('[role="alertdialog"]')) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.requestClose();
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+
+    const focusable = this.dialogFocusableElements();
+    if (!focusable.length) {
+      event.preventDefault();
+      this.conversationDialog?.nativeElement.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private dialogFocusableElements(): HTMLElement[] {
+    const dialog = this.conversationDialog?.nativeElement;
+    if (!dialog) {
+      return [];
+    }
+    return Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(element => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
   }
 
   private setupWebSocketAndInitialData() {

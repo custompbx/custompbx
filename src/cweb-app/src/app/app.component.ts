@@ -1,4 +1,4 @@
-import {Component, DestroyRef, inject} from '@angular/core';
+import {Component, DestroyRef, HostListener, inject} from '@angular/core';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {filter} from 'rxjs/operators';
@@ -16,6 +16,7 @@ import {IMessage, WsDataService} from './services/ws-data.service';
 import {ToastService} from './services/toast.service';
 import {LocaleService} from './i18n/locale.service';
 import {WsErrorMessageService} from './services/ws-error-message.service';
+import {TranslocoPipe} from '@jsverse/transloco';
 
 export function isUncorrelatedWsError(message: IMessage): boolean {
   return !message?.request_id && typeof message?.error === 'string' && message.error.length > 0;
@@ -23,7 +24,7 @@ export function isUncorrelatedWsError(message: IMessage): boolean {
 
 @Component({
   standalone: true,
-  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent],
+  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent, TranslocoPipe],
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.css']
@@ -82,6 +83,13 @@ export class AppComponent {
 
   toggleNavigation(): void {
     this.menuOpen = !this.menuOpen;
+  }
+
+  @HostListener('document:keydown.escape')
+  closeCompactNavigation(): void {
+    if (this.compact() && this.menuOpen) {
+      this.menuOpen = false;
+    }
   }
 
 }

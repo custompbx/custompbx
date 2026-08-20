@@ -2,7 +2,7 @@
 <app-toast-container></app-toast-container>
 <app-confirmation-dialog></app-confirmation-dialog>
 @if (userService.isAuthenticated && !login) {
-  <app-header [currentComponent]="currentComponent"
+  <app-header [currentComponent]="currentComponent" [navigationExpanded]="!compact() || menuOpen"
   (showRightSideNav)="toggleRightSideNav()"
   (toggleMenu)="toggleNavigation()"></app-header>
 }
@@ -10,9 +10,10 @@
   [class.app-shell--collapsed]="!compact() && !menuOpen">
   @if (userService.isAuthenticated && !login) {
     @if (compact() && menuOpen) {
-      <button class="nav-backdrop" type="button" aria-label="Close navigation" (click)="menuOpen = false"></button>
+      <button class="nav-backdrop" type="button" [attr.aria-label]="'common.closeNavigation' | transloco" (click)="menuOpen = false"></button>
     }
-    <aside class="app-sidebar" [class.app-sidebar--open]="!compact() || menuOpen" aria-label="Main navigation">
+    <aside id="primary-navigation" class="app-sidebar" [class.app-sidebar--open]="!compact() || menuOpen"
+      [attr.aria-label]="'common.mainNavigation' | transloco">
       <nav class="menu-sidenav">
         <app-sidenav [collapsed]="!compact() && !menuOpen"></app-sidenav>
       </nav>

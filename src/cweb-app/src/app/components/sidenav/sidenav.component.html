@@ -3,6 +3,7 @@
     <a [routerLink]="[item.subMenu ? item.subMenu[0].route : item.route]"
       class="menu-rail-item"
       [class.menu-item-active]="item.subMenu ? isMenuSectionActive(item) : isRouteActive(item.route)"
+      [attr.aria-current]="(item.subMenu ? isMenuSectionActive(item) : isRouteActive(item.route)) ? 'page' : null"
       [attr.title]="item.name | transloco"
       [attr.aria-label]="item.name | transloco">
       <app-icon [name]="item.icon"></app-icon>
