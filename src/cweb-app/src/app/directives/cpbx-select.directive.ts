@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 
 let activeSelect: CpbxSelectDirective | undefined;
+let selectInstanceId = 0;
 
 @Directive({
   selector: 'select.cpbx-select',
@@ -23,8 +24,14 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
   private removeDocumentClick?: () => void;
   private removeSelectChange?: () => void;
   private removeWindowResize?: () => void;
+  private readonly removeListeners: Array<() => void> = [];
   private open = false;
+  private activeOptionIndex = -1;
   private renderedState = '';
+  private readonly menuId = `cpbx-select-listbox-${++selectInstanceId}`;
+  private readonly buttonId = `${this.menuId}-button`;
+  private originalTabIndex: string | null = null;
+  private originalAriaHidden: string | null = null;
   private readonly repositionOnScroll = () => this.positionMenu();
 
   constructor(
@@ -41,11 +48,17 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
 
     this.button = this.renderer.createElement('button');
     this.button.type = 'button';
+    this.button.id = this.buttonId;
     this.renderer.addClass(this.button, 'cpbx-select-menu__button');
+    this.renderer.setAttribute(this.button, 'role', 'combobox');
+    this.renderer.setAttribute(this.button, 'aria-autocomplete', 'none');
+    this.renderer.setAttribute(this.button, 'aria-controls', this.menuId);
+    this.renderer.setAttribute(this.button, 'aria-haspopup', 'listbox');
 
     this.menu = this.renderer.createElement('div');
     this.renderer.addClass(this.menu, 'cpbx-select-menu__panel');
-    this.renderer.setAttribute(this.menu, 'role', select.multiple ? 'listbox' : 'menu');
+    this.renderer.setAttribute(this.menu, 'id', this.menuId);
+    this.renderer.setAttribute(this.menu, 'role', 'listbox');
     if (select.multiple) this.renderer.setAttribute(this.menu, 'aria-multiselectable', 'true');
 
     const parent = select.parentElement;
@@ -56,14 +69,29 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.wrapper.appendChild(this.menu);
 
     this.renderer.addClass(select, 'cpbx-select--native-hidden');
+    this.originalTabIndex = select.getAttribute('tabindex');
+    this.originalAriaHidden = select.getAttribute('aria-hidden');
+    this.renderer.setAttribute(select, 'tabindex', '-1');
+    this.renderer.setAttribute(select, 'aria-hidden', 'true');
+
+    Array.from(select.labels ?? []).forEach((label) => {
+      this.removeListeners.push(this.renderer.listen(label, 'click', (event: MouseEvent) => {
+        if (event.target === this.button) return;
+        event.preventDefault();
+        this.button?.focus();
+      }));
+    });
 
     this.removeSelectChange = this.renderer.listen(select, 'change', () => this.refresh());
-    this.renderer.listen(this.button, 'click', (event: MouseEvent) => {
+    this.removeListeners.push(this.renderer.listen(this.button, 'click', (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
       if (select.disabled) return;
       this.setOpen(!this.open);
-    });
+    }));
+    this.removeListeners.push(this.renderer.listen(this.button, 'keydown', (event: KeyboardEvent) => {
+      this.handleKeydown(event);
+    }));
 
     this.zone.runOutsideAngular(() => {
       this.removeDocumentClick = this.renderer.listen('document', 'click', (event: MouseEvent) => {
@@ -71,6 +99,10 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
         if (!this.wrapper?.contains(target) && !this.menu?.contains(target)) this.setOpen(false);
       });
       this.removeWindowResize = this.renderer.listen('window', 'resize', () => this.positionMenu());
+      this.removeListeners.push(this.renderer.listen('document', 'visibilitychange', () => {
+        if (document.hidden) this.setOpen(false);
+      }));
+      this.removeListeners.push(this.renderer.listen('window', 'pagehide', () => this.setOpen(false)));
       window.addEventListener('scroll', this.repositionOnScroll, true);
       this.observer = new MutationObserver(() => {
         // Angular can register async options before its value accessor updates
@@ -85,6 +117,10 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
 
   ngDoCheck(): void {
     if (!this.button || !this.menu) return;
+    if (this.open) {
+      const rect = this.button.getBoundingClientRect();
+      if (!this.button.isConnected || rect.width <= 0 || rect.height <= 0) this.setOpen(false);
+    }
     const state = this.currentState();
     if (state !== this.renderedState) this.refresh();
   }
@@ -95,8 +131,11 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.removeDocumentClick?.();
     this.removeSelectChange?.();
     this.removeWindowResize?.();
+    this.removeListeners.splice(0).forEach((remove) => remove());
     window.removeEventListener('scroll', this.repositionOnScroll, true);
     this.menu?.remove();
+    this.restoreAttribute('tabindex', this.originalTabIndex);
+    this.restoreAttribute('aria-hidden', this.originalAriaHidden);
   }
 
   @HostListener('disabled')
@@ -106,8 +145,16 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.button.disabled = select.disabled;
     this.button.textContent = this.buttonText();
     this.button.setAttribute('aria-expanded', String(this.open));
-    this.button.setAttribute('aria-haspopup', 'listbox');
+    this.syncAccessibleName();
+    this.ensureActiveOption();
     this.renderOptions();
+    this.syncActiveDescendant();
+    if (this.open) {
+      queueMicrotask(() => {
+        this.positionMenu();
+        this.scrollActiveOptionIntoView();
+      });
+    }
     this.renderedState = this.currentState();
   }
 
@@ -115,10 +162,14 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     const select = this.select;
     return JSON.stringify({
       disabled: select.disabled,
-      optionCount: select.options.length,
-      selected: Array.from(select.options)
-        .filter((option) => option.selected)
-        .map((option) => option.value),
+      multiple: select.multiple,
+      options: Array.from(select.options).map((option) => ({
+        disabled: this.isOptionDisabled(option),
+        hidden: option.hidden,
+        selected: option.selected,
+        text: option.textContent,
+        value: option.value,
+      })),
     });
   }
 
@@ -162,13 +213,17 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private optionButton(option: HTMLOptionElement): HTMLElement {
+    const optionIndex = Array.from(this.select.options).indexOf(option);
     const row = this.renderer.createElement('button') as HTMLButtonElement;
     row.type = 'button';
     this.renderer.addClass(row, 'cpbx-select-menu__option');
     if (option.selected) this.renderer.addClass(row, 'cpbx-select-menu__option--selected');
-    if (option.disabled) row.disabled = true;
+    if (optionIndex === this.activeOptionIndex) this.renderer.addClass(row, 'cpbx-select-menu__option--active');
+    if (this.isOptionDisabled(option)) row.disabled = true;
+    row.id = `${this.menuId}-option-${optionIndex}`;
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', String(option.selected));
+    row.setAttribute('tabindex', '-1');
 
     const mark = this.renderer.createElement('span') as HTMLElement;
     this.renderer.addClass(mark, 'cpbx-select-menu__mark');
@@ -183,9 +238,13 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.renderer.listen(row, 'click', (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (option.disabled) return;
+      if (this.isOptionDisabled(option)) return;
       this.selectOption(option);
     });
+    this.renderer.listen(row, 'mouseenter', () => {
+      if (!this.isOptionDisabled(option)) this.setActiveOption(optionIndex);
+    });
+    this.renderer.listen(row, 'keydown', (event: KeyboardEvent) => this.handleKeydown(event));
 
     return row;
   }
@@ -196,15 +255,16 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
       option.selected = !option.selected;
     } else {
       Array.from(select.options).forEach((candidate) => (candidate.selected = candidate === option));
-      this.setOpen(false);
+      this.setOpen(false, true);
     }
 
     select.dispatchEvent(new Event('input', { bubbles: true }));
     select.dispatchEvent(new Event('change', { bubbles: true }));
     this.refresh();
+    if (select.multiple) queueMicrotask(() => this.button?.focus());
   }
 
-  private setOpen(next: boolean): void {
+  private setOpen(next: boolean, restoreFocus = false): void {
     if (!this.wrapper || !this.button || !this.menu || this.open === next) return;
 
     if (next && activeSelect && activeSelect !== this) activeSelect.setOpen(false);
@@ -215,15 +275,149 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
     this.button.setAttribute('aria-expanded', String(this.open));
 
     if (this.open) {
+      this.ensureActiveOption();
       document.body.appendChild(this.menu);
       this.menu.classList.add('cpbx-select-menu__panel--open');
+      this.syncActiveDescendant();
       this.positionMenu();
+      queueMicrotask(() => this.scrollActiveOptionIntoView());
       return;
     }
 
     this.menu.classList.remove('cpbx-select-menu__panel--open');
     this.menu.removeAttribute('style');
     this.wrapper.appendChild(this.menu);
+    this.button.removeAttribute('aria-activedescendant');
+    if (restoreFocus) this.button.focus();
+  }
+
+  private handleKeydown(event: KeyboardEvent): void {
+    if (this.select.disabled) return;
+
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault();
+        if (!this.open) {
+          this.setOpen(true);
+        } else {
+          this.moveActiveOption(event.key === 'ArrowDown' ? 1 : -1);
+        }
+        break;
+      case 'Home':
+      case 'End':
+        event.preventDefault();
+        if (!this.open) this.setOpen(true);
+        this.moveActiveOption(event.key === 'Home' ? 'first' : 'last');
+        break;
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        if (!this.open) {
+          this.setOpen(true);
+        } else {
+          const option = this.select.options.item(this.activeOptionIndex);
+          if (option && !this.isOptionDisabled(option) && !option.hidden) this.selectOption(option);
+        }
+        break;
+      case 'Escape':
+        if (!this.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.setOpen(false, true);
+        break;
+      case 'Tab':
+        this.setOpen(false);
+        break;
+    }
+  }
+
+  private ensureActiveOption(): void {
+    const options = this.enabledOptions();
+    if (!options.length) {
+      this.activeOptionIndex = -1;
+      return;
+    }
+
+    const current = this.select.options.item(this.activeOptionIndex);
+    if (current && !this.isOptionDisabled(current) && !current.hidden) return;
+    const selected = options.find((option) => option.selected);
+    this.activeOptionIndex = Array.from(this.select.options).indexOf(selected ?? options[0]);
+  }
+
+  private moveActiveOption(direction: 1 | -1 | 'first' | 'last'): void {
+    const options = this.enabledOptions();
+    if (!options.length) return;
+    let next: HTMLOptionElement;
+    if (direction === 'first' || direction === 'last') {
+      next = direction === 'first' ? options[0] : options[options.length - 1];
+    } else {
+      const current = this.select.options.item(this.activeOptionIndex);
+      const currentIndex = current ? options.indexOf(current) : -1;
+      const nextIndex = currentIndex < 0
+        ? direction > 0 ? 0 : options.length - 1
+        : (currentIndex + direction + options.length) % options.length;
+      next = options[nextIndex];
+    }
+    this.setActiveOption(Array.from(this.select.options).indexOf(next));
+  }
+
+  private setActiveOption(index: number): void {
+    if (this.activeOptionIndex === index) return;
+    this.activeOptionIndex = index;
+    this.renderOptions();
+    this.syncActiveDescendant();
+    queueMicrotask(() => this.scrollActiveOptionIntoView());
+  }
+
+  private enabledOptions(): HTMLOptionElement[] {
+    return Array.from(this.select.options).filter(
+      (option) => !option.hidden && !this.isOptionDisabled(option),
+    );
+  }
+
+  private isOptionDisabled(option: HTMLOptionElement): boolean {
+    return option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled);
+  }
+
+  private syncActiveDescendant(): void {
+    if (!this.button) return;
+    if (!this.open || this.activeOptionIndex < 0) {
+      this.button.removeAttribute('aria-activedescendant');
+      return;
+    }
+    this.button.setAttribute('aria-activedescendant', `${this.menuId}-option-${this.activeOptionIndex}`);
+  }
+
+  private scrollActiveOptionIntoView(): void {
+    if (!this.open || !this.menu || this.activeOptionIndex < 0) return;
+    const active = this.menu.querySelector<HTMLElement>(`#${this.menuId}-option-${this.activeOptionIndex}`);
+    active?.scrollIntoView?.({block: 'nearest'});
+  }
+
+  private syncAccessibleName(): void {
+    if (!this.button) return;
+    this.button.removeAttribute('aria-label');
+    this.button.removeAttribute('aria-labelledby');
+    const ariaLabel = this.select.getAttribute('aria-label');
+    if (ariaLabel) {
+      this.button.setAttribute('aria-label', ariaLabel);
+      return;
+    }
+
+    const labelIds = Array.from(this.select.labels ?? []).map((label, index) => {
+      if (!label.id) label.id = `${this.menuId}-label-${index}`;
+      return label.id;
+    });
+    if (labelIds.length) this.button.setAttribute('aria-labelledby', [...labelIds, this.buttonId].join(' '));
+  }
+
+  private restoreAttribute(name: string, value: string | null): void {
+    if (value === null) {
+      this.renderer.removeAttribute(this.select, name);
+    } else {
+      this.renderer.setAttribute(this.select, name, value);
+    }
   }
 
   private positionMenu(): void {

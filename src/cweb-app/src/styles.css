@@ -1012,6 +1012,7 @@ span {
 
   .cpbx-select-menu__option:hover,
   .cpbx-select-menu__option:focus-visible,
+  .cpbx-select-menu__option--active,
   .cpbx-select-menu__option--selected {
     background: var(--cpbx-primary-soft);
     color: var(--cpbx-primary-strong);
