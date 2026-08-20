@@ -28,6 +28,9 @@ describe('DisclosureComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.expanded()).toBeTrue();
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const region = fixture.nativeElement.querySelector('[role="region"]') as HTMLElement;
+    expect(region.getAttribute('aria-labelledby')).toBe(trigger.id);
+    expect(trigger.getAttribute('aria-controls')).toBe(region.id);
     expect(opened).toHaveBeenCalledTimes(1);
 
     trigger.click();

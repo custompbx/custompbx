@@ -12,6 +12,7 @@ let nextDisclosureId = 0;
   template: `
     <section class="cpbx-disclosure" [class.is-open]="expanded()">
       <button
+        [id]="triggerId"
         type="button"
         class="cpbx-disclosure__trigger"
         [attr.aria-controls]="contentId"
@@ -28,7 +29,11 @@ let nextDisclosureId = 0;
       </button>
 
       @if (expanded()) {
-        <div class="cpbx-disclosure__content" [id]="contentId">
+        <div
+          class="cpbx-disclosure__content"
+          [id]="contentId"
+          role="region"
+          [attr.aria-labelledby]="triggerId">
           <ng-content />
         </div>
       }
@@ -130,6 +135,7 @@ export class DisclosureComponent {
   readonly disabled = input(false);
   readonly opened = output<void>();
   readonly closed = output<void>();
+  readonly triggerId = `cpbx-disclosure-trigger-${nextDisclosureId}`;
   readonly contentId = `cpbx-disclosure-content-${nextDisclosureId++}`;
 
   toggle(): void {

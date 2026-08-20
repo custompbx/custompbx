@@ -20,7 +20,12 @@
               [class.cpbx-data-grid__cell--editing]="isEditing(row, column)"
               [class.cpbx-data-grid__cell--changed]="isChanged(row, column)"
               [class.cpbx-data-grid__cell--warning]="isWarning(row, column)"
+              [attr.tabindex]="isCellEditable(column) && !isEditing(row, column) ? 0 : null"
+              [attr.aria-label]="isCellEditable(column) ? editableCellLabel(row, column) : null"
+              [attr.aria-keyshortcuts]="isCellEditable(column) ? 'Enter Space' : null"
               (click)="beginEdit(row, column)"
+              (keydown.enter)="beginEditFromKeyboard($event, row, column)"
+              (keydown.space)="beginEditFromKeyboard($event, row, column)"
             >
               @if (deleteColumn() === column) {
                 <button
@@ -40,8 +45,8 @@
                   [attr.aria-label]="'Edit ' + column"
                   [ngModel]="row[column]"
                   (ngModelChange)="valueChanged(row, column, $event)"
-                  (keydown.enter)="save(row, column)"
-                  (keydown.escape)="cancel(row, column)"
+                  (keydown.enter)="save(row, column, $event)"
+                  (keydown.escape)="cancel(row, column, $event)"
                   (blur)="finishEdit(row, column)"
                   appAutoFocus
                 >

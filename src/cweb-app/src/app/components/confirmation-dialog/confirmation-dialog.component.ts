@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, Component, HostListener, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, ElementRef, HostListener, inject} from '@angular/core';
+import {DOCUMENT} from '@angular/common';
 import {ConfirmationService} from '../../services/confirmation.service';
 
 @Component({
@@ -10,10 +11,41 @@ import {ConfirmationService} from '../../services/confirmation.service';
 })
 export class ConfirmationDialogComponent {
   readonly confirmation = inject(ConfirmationService);
+  private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private previouslyFocused: HTMLElement | null = null;
 
-  @HostListener('document:keydown.escape')
-  closeOnEscape(): void {
-    this.confirmation.close(false);
+  constructor() {
+    effect(() => {
+      const request = this.confirmation.request();
+      if (request) {
+        if (!this.previouslyFocused) {
+          this.previouslyFocused = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
+        }
+        queueMicrotask(() => this.initialFocus());
+      } else {
+        this.restoreFocus();
+      }
+    });
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  handleDocumentKeydown(event: KeyboardEvent): void {
+    if (!this.confirmation.request()) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.close(false);
+      return;
+    }
+    if (event.key === 'Tab') {
+      this.trapFocus(event);
+    }
+  }
+
+  close(confirmed: boolean): void {
+    this.confirmation.close(confirmed);
   }
 
   title(): string {
@@ -30,5 +62,37 @@ export class ConfirmationDialogComponent {
     if (data?.action === 'delete' && data.case1Text) return data.case1Text;
     if (data?.action === 'rename' && data.case2Text) return data.case2Text;
     return 'This action may change the current configuration.';
+  }
+
+  private initialFocus(): void {
+    this.elementRef.nativeElement.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+  }
+
+  private trapFocus(event: KeyboardEvent): void {
+    const dialog = this.elementRef.nativeElement.querySelector<HTMLElement>('.confirmation-dialog');
+    const focusable = Array.from(dialog?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) ?? []);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && this.document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && this.document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private restoreFocus(): void {
+    const target = this.previouslyFocused;
+    this.previouslyFocused = null;
+    if (target?.isConnected) {
+      queueMicrotask(() => target.focus());
+    }
   }
 }

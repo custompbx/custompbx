@@ -69,6 +69,20 @@ export class EditableTableComponent {
     this.editing.set({key: this.rowIdentity(row), column});
   }
 
+  beginEditFromKeyboard(event: KeyboardEvent, row: Record<string, any>, column: string): void {
+    if (!this.isCellEditable(column)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.beginEdit(row, column);
+  }
+
+  editableCellLabel(row: Record<string, any>, column: string): string {
+    const value = String(row[column] ?? '').trim();
+    return value ? `Edit ${column}: ${value}` : `Edit empty ${column}`;
+  }
+
   valueChanged(row: Record<string, any>, column: string, value: any): void {
     row[column] = value;
     this.cellChanged.emit({
@@ -79,12 +93,13 @@ export class EditableTableComponent {
     });
   }
 
-  save(row: Record<string, any>, column: string): void {
+  save(row: Record<string, any>, column: string, event?: Event): void {
     if (!this.isEditing(row, column)) {
       return;
     }
     const changed = this.isChanged(row, column) || !this.valuesEqual(row[column], this.originalValue);
     this.editing.set(null);
+    this.restoreCellFocus(event);
     if (changed) {
       this.cellSaved.emit({row, column, value: row[column], changed: true});
     }
@@ -96,12 +111,13 @@ export class EditableTableComponent {
     }
   }
 
-  cancel(row: Record<string, any>, column: string): void {
+  cancel(row: Record<string, any>, column: string, event?: Event): void {
     if (!this.isEditing(row, column)) {
       return;
     }
     row[column] = this.originalValue;
     this.editing.set(null);
+    this.restoreCellFocus(event);
   }
 
   deleteRow(event: Event, row: Record<string, any>): void {
@@ -111,5 +127,14 @@ export class EditableTableComponent {
 
   private valuesEqual(left: any, right: any): boolean {
     return String(left ?? '') === String(right ?? '');
+  }
+
+  private restoreCellFocus(event?: Event): void {
+    const cell = event?.currentTarget instanceof HTMLElement
+      ? event.currentTarget.closest<HTMLElement>('td')
+      : null;
+    if (cell) {
+      queueMicrotask(() => cell.focus());
+    }
   }
 }
