@@ -64,7 +64,7 @@ COPY src/cweb-app/scripts ./scripts
 RUN npm run test:e2e
 
 ### STAGE 2: Build Golang backend ###
-FROM golang:1.25.12 AS backend-base
+FROM golang:1.25.13 AS backend-base
 WORKDIR /app
 
 # Copy go.mod and go.sum
