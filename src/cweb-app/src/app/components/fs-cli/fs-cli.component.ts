@@ -1,14 +1,16 @@
-import {Component, inject, signal, effect} from '@angular/core';
+import {Component, DestroyRef, computed, effect, inject, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 
 import {Store} from '@ngrx/store';
 import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
-import {SendFSCLICommand} from '../../store/fscli/fscli.actions';
+import {FSCLIActionTypes, SendFSCLICommand} from '../../store/fscli/fscli.actions';
 import {FormsModule} from "@angular/forms";
-import {ResizeInputDirective} from "../../directives/resize-input.directive";
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TranslocoPipe} from '@jsverse/transloco';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {WsDataService} from '../../services/ws-data.service';
+import {NameAutocompleteComponent, NameSuggestion, SuggestionState} from '../name-autocomplete/name-autocomplete.component';
 import {
   selectFsCliData,
   selectFsCliError,
@@ -16,40 +18,66 @@ import {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, ResizeInputDirective, InnerHeaderComponent, TranslocoPipe],
+  imports: [FormsModule, InnerHeaderComponent, TranslocoPipe, NameAutocompleteComponent],
   selector: 'app-fs-cli',
   templateUrl: './fs-cli.component.html',
   styleUrls: ['./fs-cli.component.css']
 })
 export class FsCliComponent {
 
-  // --- Dependency Injection using inject() ---
-  private store = inject(Store<AppState>);
-  private _snackBar = inject(ToastService);
-  private requestTracker = inject(WsRequestTrackerService);
+  private readonly store = inject(Store<AppState>);
+  private readonly snackBar = inject(ToastService);
+  private readonly requestTracker = inject(WsRequestTrackerService);
+  private readonly ws = inject(WsDataService);
+  private readonly destroyRef = inject(DestroyRef);
+  private nextCatalogLoad = 0;
 
-  public list = this.store.selectSignal(selectFsCliData);
-  public loadCounter = this.requestTracker.countSignal('fscli');
-  private lastErrorMessage = this.store.selectSignal(selectFsCliError);
+  readonly list = this.store.selectSignal(selectFsCliData);
+  readonly loadCounter = this.requestTracker.countSignal('fscli');
+  private readonly lastErrorMessage = this.store.selectSignal(selectFsCliError);
 
-  // --- Local State as Signal (for two-way binding) ---
-  public command = signal<string>('');
+  readonly command = signal('');
+  readonly commands = signal<readonly NameSuggestion[]>([]);
+  readonly catalogStatus = signal<SuggestionState>('idle');
+  readonly canRun = computed(() => !!this.command().trim() &&
+    !this.requestTracker.isPending('fscli', FSCLIActionTypes.SendFSCLICommand));
+  readonly syntax = computed(() => {
+    const [name] = this.command().trimStart().toLowerCase().split(/\s+/, 1);
+    return this.commands().find(command => command.name.toLowerCase() === name)?.syntax;
+  });
 
   private snackbarEffect = effect(() => {
     const errorMessage = this.lastErrorMessage();
 
     if (errorMessage) {
-      this._snackBar.open('Error: ' + errorMessage + '!', null, {
+      this.snackBar.open('Error: ' + errorMessage + '!', null, {
         duration: 3000,
         panelClass: ['error-snack'],
       });
     }
   });
 
-  runCommand() {
-    // Access signal value using command()
-    if (this.command().trim()) {
-      this.store.dispatch(new SendFSCLICommand({name: this.command().trim()}));
-    }
+  loadCommands(): void {
+    if (this.catalogStatus() === 'loading' || Date.now() < this.nextCatalogLoad) return;
+    this.catalogStatus.set('loading');
+    this.ws.getFsCliCommands().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: reply => {
+        if (reply.error || !Array.isArray(reply.data)) {
+          this.catalogStatus.set('failed');
+          return;
+        }
+        this.commands.set(reply.data as NameSuggestion[]);
+        this.catalogStatus.set('loaded');
+        this.nextCatalogLoad = Date.now() + 60_000;
+      },
+      error: () => this.catalogStatus.set('failed'),
+    });
+  }
+
+  runCommand(event?: KeyboardEvent): void {
+    event?.preventDefault();
+    if (!this.canRun()) return;
+    this.nextCatalogLoad = 0;
+    this.store.dispatch(new SendFSCLICommand({name: this.command().trim()}));
   }
 }

@@ -3,6 +3,8 @@ package web
 import (
 	"custompbx/altData"
 	"custompbx/cache"
+	"custompbx/cfg"
+	"custompbx/daemonCache"
 	"custompbx/dataSourceAdapter"
 	"custompbx/mainStruct"
 	"custompbx/pbxcache"
@@ -11,15 +13,31 @@ import (
 )
 
 func getDashboardData(data *webStruct.MessageData) webStruct.UserResponse {
-	webcache.DashBoardSetSipRegs(cache.GetDomainSipRegsCounter())
-
 	profiles, gateways := altData.GetSofiaProfilesAndGateways()
 	profiles = dataSourceAdapter.UpdateSofiaProfileStatuses(profiles)
 	gateways = dataSourceAdapter.UpdateSofiaGatewayStatuses(gateways)
-	webcache.DashBoardSetSofiaData(profiles, gateways)
-	webcache.DashBoardSetCallsCounter(pbxcache.GetChannelsCounter())
-	dashboardData := webcache.GetDashboardData()
-	FSMetrics := webcache.GetDashboardFSMetrics()
+	dashboard := dashboardSnapshot()
+	dashboard.SofiaProfiles = profiles
+	dashboard.SofiaGateways = gateways
+	dashboard.SofiaSnapshot = true
+	return webStruct.UserResponse{MessageType: data.Event, Dashboard: dashboard}
+}
 
-	return webStruct.UserResponse{MessageType: data.Event, Dashboard: &mainStruct.Dashboard{DashboardData: dashboardData, FSMetrics: FSMetrics}}
+func dashboardSnapshot() *mainStruct.Dashboard {
+	dashboard := webcache.DashboardSnapshot()
+	daemon := daemonCache.Snapshot()
+	dashboard.Services = &mainStruct.DashboardServices{PostgreSQL: daemon.DatabaseConnection, ESL: daemon.ESLConnection}
+	if !daemon.ESLConnection {
+		dashboard.FreeSWITCH = &mainStruct.FreeSWITCHMetrics{}
+	}
+	if dashboard.FreeSWITCH.Hostname == "" {
+		dashboard.FreeSWITCH.Hostname = cfg.CustomPbx.Fs.Esl.Host
+	}
+	if !dashboard.Timestamp.IsZero() {
+		registrations := cache.GetDomainSipRegsCounter()
+		dashboard.DomainSipRegs = &registrations
+		total, answered := pbxcache.GetChannelsCounter()
+		dashboard.CallsCounter = map[string]int{"total": total, "answered": answered}
+	}
+	return dashboard
 }

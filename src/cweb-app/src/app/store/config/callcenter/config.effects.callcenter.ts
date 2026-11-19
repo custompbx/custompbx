@@ -1,7 +1,8 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {
   ConfigActionTypes,
@@ -291,11 +292,11 @@ export class ConfigEffectsCallcenter {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddCallcenterQueue),
       map((action: AddCallcenterQueue) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotCallcenterError({error: response.error});
+                return new StoreGotCallcenterError({error: creationErrorForStore(response)});
               }
               return new StoreAddCallcenterQueue({response});
             }),
@@ -396,11 +397,11 @@ export class ConfigEffectsCallcenter {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddCallcenterAgent),
       map((action: AddCallcenterAgent) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotCallcenterError({error: response.error});
+                return new StoreGotCallcenterError({error: creationErrorForStore(response)});
               }
               return new StoreAddCallcenterAgent({response});
             }),
@@ -501,11 +502,11 @@ export class ConfigEffectsCallcenter {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddCallcenterTier),
       map((action: AddCallcenterTier) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotCallcenterError({error: response.error});
+                return new StoreGotCallcenterError({error: creationErrorForStore(response)});
               }
               return new StoreAddCallcenterTier({response});
             }),

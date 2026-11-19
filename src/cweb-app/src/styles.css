@@ -108,7 +108,76 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 
 .page-content { padding: var(--cpbx-space-5); max-width: 1600px; margin: 0 auto; }
+.form-field-error { color: var(--cpbx-danger); font-size: .875rem; }
+
+.cpbx-tab-panel.cpbx-create-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: 0 1rem;
+  max-width: 80rem;
+}
+.records-advanced > summary {
+  color: var(--cpbx-primary);
+  cursor: pointer;
+  margin: 0 var(--cpbx-page-gutter) var(--cpbx-space-3);
+}
+.records-advanced ~ .chips-pad:has(.cpbx-chip) { margin-inline: var(--cpbx-page-gutter); }
+.record-query-summary {
+  color: var(--cpbx-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: .875rem;
+  gap: .5rem 1rem;
+  margin: 0 var(--cpbx-page-gutter) var(--cpbx-space-3);
+  overflow-wrap: anywhere;
+}
+.record-periods,
+.record-query-filters,
+.record-links__items {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.record-periods button[aria-pressed="true"] {
+  background: var(--cpbx-primary-soft);
+  color: var(--cpbx-primary-strong);
+}
+.record-query-filters .cpbx-chip { max-width: 100%; white-space: normal; }
+.record-links > summary { cursor: pointer; }
+.record-links__items {
+  background: var(--cpbx-surface);
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius-sm);
+  color: var(--cpbx-text);
+  margin-block-start: .25rem;
+  padding: .35rem .5rem;
+}
 .page-section { background: var(--cpbx-surface); border: 1px solid var(--cpbx-border); border-radius: var(--cpbx-radius); box-shadow: var(--cpbx-shadow-sm); }
+
+/* Page panels and cards fill the space below their headers. */
+.app-main > :has(
+  > .cpbx-tab-panel,
+  > .cpbx-card:last-child,
+  > app-simple-config-page,
+  > div > .cpbx-tab-panel:not(.cpbx-tab-panel--nested)
+),
+.app-main > * > app-simple-config-page,
+.app-main > * > div:has(> .cpbx-tab-panel:not(.cpbx-tab-panel--nested)) {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main > * > .cpbx-tab-panel,
+.app-main > * > .cpbx-card:last-child,
+.app-main > * > app-simple-config-page,
+.app-main > * > app-simple-config-page > .cpbx-card:last-child,
+.app-main > * > div:has(> .cpbx-tab-panel:not(.cpbx-tab-panel--nested)),
+.app-main > * > div > .cpbx-tab-panel:not(.cpbx-tab-panel--nested) {
+  flex: 1 0 auto;
+}
+
 .cpbx-card { background: var(--cpbx-surface); border: 1px solid var(--cpbx-border); border-radius: var(--cpbx-radius); display: block; min-width: 0; }
 .cpbx-card__header { border-bottom: 1px solid var(--cpbx-border); padding: 1rem 1.25rem; }
 .cpbx-card__title { color: var(--cpbx-text); font-size: 1rem; font-weight: 650; margin: 0; }
@@ -283,6 +352,14 @@ span {
   box-shadow: var(--cpbx-shadow);
   max-height: 90vh;
   max-width: 50vw;
+}
+
+@media (max-width: 600px) {
+  .over-component {
+    inset-inline: .5rem;
+    max-height: calc(100dvh - 4.5rem);
+    max-width: none;
+  }
 }
 
 @layer components {
@@ -1405,6 +1482,21 @@ span {
     cursor: pointer;
   }
 
+  @media (max-width: 480px) {
+    .cpbx-tab-nav {
+      flex-wrap: wrap;
+      min-height: 0;
+      padding: .375rem .5rem;
+    }
+
+    .cpbx-tab-nav__item {
+      min-height: 2.5rem;
+      max-width: 100%;
+      padding: .5rem .625rem;
+      white-space: normal;
+    }
+  }
+
   .cpbx-tab-nav__item:hover:not(:disabled) {
     background: #e9edf3;
     color: var(--cpbx-text);
@@ -1422,15 +1514,11 @@ span {
   }
 
   .cpbx-tab-panel {
+    display: flow-root;
     min-width: 0;
     max-width: 100%;
-    min-height: calc(100dvh - 14rem);
-    overflow-x: hidden;
+    overflow-x: clip;
     background: var(--cpbx-surface);
-  }
-
-  .cpbx-tab-panel--nested {
-    min-height: 0;
   }
 
   .cpbx-tab-panel--controlled {

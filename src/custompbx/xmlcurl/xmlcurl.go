@@ -2,6 +2,7 @@ package xmlcurl
 
 import (
 	"custompbx/altData"
+	"custompbx/dialplantrace"
 	"custompbx/mainStruct"
 	"custompbx/pbxcache"
 	"encoding/xml"
@@ -40,7 +41,9 @@ const (
 )
 
 type DebugLog struct {
-	Log []string
+	Log    []string
+	trace  *dialplantrace.Evaluation
+	legacy bool
 }
 
 func (d *DebugLog) AddLogLine(line string) {
@@ -162,24 +165,36 @@ func Dialplan(post map[string]string, events chan interface{}) []byte {
 		return NotFound(post)
 	}
 	context := pbxcache.GetContextByName(contextName)
+	var evaluation *dialplantrace.Evaluation
+	if dialplantrace.Default.Active() {
+		mode := dialplantrace.Internal
+		if context == nil || context.Dialplan.NoProceed {
+			mode = dialplantrace.Static
+		}
+		evaluation = dialplantrace.Default.Lookup(dialplantrace.CallFromHeaders(post), mode)
+		defer evaluation.Commit()
+	}
 	if context == nil {
 		return NotFound(post)
 	}
 
 	var actions []mainStruct.Action
 	extName := ""
-	debugLog := DebugLog{}
+	debugLog := DebugLog{trace: evaluation, legacy: pbxcache.GetDialplanDebug()}
 
 	r := regexp.MustCompile(`^eavesdrop::(.+)$`)
 	res := r.FindStringSubmatch(post["Caller-Destination-Number"])
 	if len(res) > 1 && res[1] != "" {
 		actions = append(actions, mainStruct.Action{Application: "answer", Data: ""})
 		actions = append(actions, mainStruct.Action{Application: "eavesdrop", Data: res[1]})
+		for _, action := range actions {
+			evaluation.Add(dialplantrace.Step{Kind: "action", Application: action.Application, Data: action.Data})
+		}
 	} else if context.Dialplan.NoProceed {
 		return context.FullXMLCache.Get()
 	} else {
 		actions, extName = huntActions(post, context, &debugLog)
-		if pbxcache.GetDialplanDebug() {
+		if debugLog.legacy {
 			events <- &mainStruct.DialplanDebug{Log: debugLog.Log, Actions: actions}
 		}
 	}
@@ -242,12 +257,16 @@ func huntActions(post map[string]string, context *mainStruct.Context, debugLog *
 	var result []mainStruct.Action
 	//change range to i++
 	for extIndex := 0; extIndex < len(extensions); extIndex++ {
+		extension := extensions[extIndex]
 		stackedCondition := true
 		conditions := extensions[extIndex].Conditions.ConditionsList()
 		for condIndex := 0; condIndex < len(conditions); condIndex++ {
+			condition := conditions[condIndex]
 			antiActions := conditions[condIndex].AntiActions.ActionsList()
 			actions := conditions[condIndex].Actions.ActionsList()
 			if !stackedCondition {
+				debugLog.trace.Add(dialplantrace.Step{Kind: "condition", Outcome: "skipped", Extension: extension.Name,
+					ConditionID: condition.Id, Field: condition.Field, Expression: condition.Expression, Detail: "stacked"})
 				if len(antiActions) != 0 || len(actions) != 0 {
 					stackedCondition = true
 				}
@@ -255,7 +274,7 @@ func huntActions(post map[string]string, context *mainStruct.Context, debugLog *
 			}
 			var ok bool
 			var matchedGroups []string
-			if ok, matchedGroups = checkCondition(conditions[condIndex], post, debugLog); !ok {
+			if ok, matchedGroups = checkCondition(condition, post, debugLog); !ok {
 				if len(antiActions) == 0 {
 					if len(actions) == 0 {
 						stackedCondition = false
@@ -266,6 +285,8 @@ func huntActions(post map[string]string, context *mainStruct.Context, debugLog *
 				extensionName += "_" + extensions[extIndex].Name
 				for aActIndex := 0; aActIndex < len(antiActions); aActIndex++ {
 					result = append(result, mainStruct.Action{Application: antiActions[aActIndex].Application, Data: antiActions[aActIndex].Data})
+					debugLog.trace.Add(dialplantrace.Step{Kind: "antiaction", Extension: extension.Name, ConditionID: condition.Id,
+						Application: antiActions[aActIndex].Application, Data: antiActions[aActIndex].Data})
 				}
 				if extensions[extIndex].Continue != continueTrue {
 					return result, extensionName
@@ -294,6 +315,8 @@ func huntActions(post map[string]string, context *mainStruct.Context, debugLog *
 					}
 				}
 				result = append(result, mainStruct.Action{Application: actions[actIndex].Application, Data: actionData, Inline: actions[actIndex].Inline})
+				debugLog.trace.Add(dialplantrace.Step{Kind: "action", Extension: extension.Name, ConditionID: condition.Id,
+					Application: actions[actIndex].Application, Data: actionData})
 			}
 			if extensions[extIndex].Continue != continueTrue {
 				return result, extensionName + "_" + extensions[extIndex].Name
@@ -310,6 +333,21 @@ func huntActions(post map[string]string, context *mainStruct.Context, debugLog *
 }
 
 func checkCondition(condition *mainStruct.Condition, post map[string]string, debugLog *DebugLog) (bool, []string) {
+	// The date checks consume fields recursively. Keep that scratch state local.
+	working := *condition
+	match, groups := evaluateCondition(&working, post, debugLog)
+	if debugLog.trace != nil && condition.Field == "" {
+		field := ""
+		if condition.Regex != "" {
+			field = "regex=" + condition.Regex
+		}
+		debugLog.trace.Add(dialplantrace.Step{Kind: "condition", Outcome: conditionOutcome(match), Extension: condition.Extension.Name,
+			ConditionID: condition.Id, Field: field, Detail: condition.Break})
+	}
+	return match, groups
+}
+
+func evaluateCondition(condition *mainStruct.Condition, post map[string]string, debugLog *DebugLog) (bool, []string) {
 
 	switch true {
 	case condition.Field != "":
@@ -325,7 +363,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Year = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Mon != "":
 		month := int(time.Now().Month())
 		_, ok := matchList(condition.Year)[month]
@@ -333,7 +371,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Mon = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Week != "":
 		_, week := time.Now().ISOWeek()
 		_, ok := matchList(condition.Year)[week]
@@ -341,7 +379,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Week = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Wday != "":
 		weekday := int(time.Now().Weekday()) + 1
 		_, ok := matchList(condition.Year)[weekday]
@@ -349,7 +387,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Wday = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Hour != "":
 		hour := time.Now().Hour()
 		_, ok := matchList(condition.Year)[hour]
@@ -357,7 +395,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Hour = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Minute != "":
 		minute := time.Now().Minute()
 		_, ok := matchList(condition.Year)[minute]
@@ -365,7 +403,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Minute = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Mday != "":
 		day := time.Now().Day()
 		_, ok := matchList(condition.Year)[day]
@@ -373,7 +411,7 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Mday = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.Yday != "":
 		day := time.Now().YearDay()
 		_, ok := matchList(condition.Year)[day]
@@ -381,19 +419,19 @@ func checkCondition(condition *mainStruct.Condition, post map[string]string, deb
 			return false, []string{}
 		}
 		condition.Yday = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.DateTime != "":
 		if !matchListDate(condition.TimeOfDay) {
 			return false, []string{}
 		}
 		condition.DateTime = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 	case condition.TimeOfDay != "":
 		if !matchListTime(condition.TimeOfDay) {
 			return false, []string{}
 		}
 		condition.TimeOfDay = ""
-		return checkCondition(condition, post, debugLog)
+		return evaluateCondition(condition, post, debugLog)
 
 	// case condition.Mweek != "":
 	// case condition.Minday != "":
@@ -628,7 +666,11 @@ func matchListDate(condition string) bool {
 }
 
 func LogDialplan(match bool, condition *mainStruct.Condition, expression string, debugLog *DebugLog) {
-	if !pbxcache.GetDialplanDebug() {
+	if debugLog.trace != nil && condition.Field != "" {
+		debugLog.trace.Add(dialplantrace.Step{Kind: "condition", Outcome: conditionOutcome(match), Extension: condition.Extension.Name,
+			ConditionID: condition.Id, Field: condition.Field, Value: expression, Expression: condition.Expression, Detail: condition.Break})
+	}
+	if !debugLog.legacy {
 		return
 	}
 	if expression == "" {
@@ -649,7 +691,11 @@ func LogDialplan(match bool, condition *mainStruct.Condition, expression string,
 }
 
 func LogDialplanRegex(match bool, regex *mainStruct.Regex, expression string, debugLog *DebugLog) {
-	if !pbxcache.GetDialplanDebug() {
+	if debugLog.trace != nil {
+		debugLog.trace.Add(dialplantrace.Step{Kind: "condition", Outcome: conditionOutcome(match), Extension: regex.Condition.Extension.Name,
+			ConditionID: regex.Condition.Id, Field: regex.Field, Value: expression, Expression: regex.Expression, Detail: "regex=" + regex.Condition.Regex})
+	}
+	if !debugLog.legacy {
 		return
 	}
 	if expression == "" {
@@ -664,6 +710,13 @@ func LogDialplanRegex(match bool, regex *mainStruct.Regex, expression string, de
 		fmt.Sprintf("[CONDITION %d] [REGEX=%+v] (%t) [%+v] %+v(%+v) =~ /%+v/ \n",
 			regex.Condition.Id, regex.Condition.Regex, match, regex.Condition.Extension.Name, fieldCondition, expression, regex.Expression),
 	)
+}
+
+func conditionOutcome(match bool) string {
+	if match {
+		return "pass"
+	}
+	return "fail"
 }
 
 func checkRegexes(regexList []*mainStruct.Regex, post map[string]string, regCase string, debugLog *DebugLog) bool {

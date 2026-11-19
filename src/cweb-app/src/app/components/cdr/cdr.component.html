@@ -1,158 +1,114 @@
-<app-inner-header name="CDR" translationKey="navigation.cdr" [loadCounter]="loadCounter()"></app-inner-header>
-<app-tab-nav ariaLabel="CDR sections" [tabs]="['Search', 'Settings']"
-  [tabKeys]="['common.tabs.search', 'common.tabs.settings']"
-  [(selectedIndex)]="selectedTab" (selectedIndexChange)="tabChanged($event)"></app-tab-nav>
-<div class="cpbx-tab-panel" [hidden]="selectedTab() !== 0">
-    <div>
-      <div class="cpbx-form-panel">
-        <button class="switch-button cpbx-button cpbx-button--secondary"
-          (click)="getRecords()">
-          {{'ui.getRecords' | transloco}}
-        </button>
-      </div>
-      <div class="cpbx-form-panel">
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.field' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().field" [disabled]="!columns()">
-<option [ngValue]="null" disabled hidden>{{'ui.field' | transloco}}</option>
-            <option [ngValue]="null">
-              ---
-            </option>
-            @for (val of columns(); track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
-            }
-          </select>
-</label>
+<app-inner-header name="CDR" translationKey="navigation.cdr" [loadCounter]="loadCounter()" />
+<app-tab-nav ariaLabel="CDR" [tabs]="['Search', 'Details', 'Settings']"
+  [tabKeys]="['common.tabs.search', 'common.tabs.details', 'common.tabs.settings']"
+  [selectedIndex]="activeTab()" [disabled]="[false, !inspection.row(), false]"
+  (selectedIndexChange)="tabChanged($event)" />
 
-        <label class="cpbx-field cpbx-field--sm">
-<span class="cpbx-label">{{'ui.operand' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().operand" [disabled]="!filter().field">
-<option [ngValue]="null" disabled hidden>{{'ui.operand' | transloco}}</option>
-            @for (val of operands; track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
-            }
-          </select>
-</label>
-
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.value' | transloco}}</span>
-<input name="Value" [(ngModel)]="filter().field_value" [disabled]="!filter().operand" required [placeholder]="'ui.value' | transloco" class="cpbx-input">
-</label>
-        @if (!filters()[toEditFilter()]) {
-          <button class="switch-button cpbx-button cpbx-button--secondary"
-            [disabled]="!filter().field_value || !filter().operand || !filter().field"
-            (click)="addFilter()">
-            {{'ui.addFilter' | transloco}}
-          </button>
-        }
-        @if (filters()[toEditFilter()]) {
-          <button class="switch-button cpbx-button cpbx-button--primary"
-            [disabled]="!filter().field_value || !filter().operand || !filter().field"
-            (click)="saveFilter()">
-            {{'ui.editFilter' | transloco}}
-          </button>
-        }
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.sortField' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="sortColumns" [disabled]="!columns()">
-<option [ngValue]="null" disabled hidden>{{'ui.sortField' | transloco}}</option>
-            <option [ngValue]="null">
-              ---
-            </option>
-            @for (val of columns(); track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
-            }
-          </select>
-</label>
-        <label class="cpbx-checkbox checkbox-spacer-left">
-          <input class="cpbx-checkbox__input" type="checkbox" [(ngModel)]="sortObject().desc"
-            [disabled]="sortObject().fields.length == 0 && !sortColumns">
-          <span>DESC</span>
-        </label>
-        <button class="switch-button cpbx-button cpbx-button--secondary"
-          [disabled]="!sortColumns"
-          (click)="addSorter()">
-          {{'ui.addSorting' | transloco}}
-        </button>
-      </div>
-      <div class="chips-pad">
-        <div class="cpbx-chip-list" aria-label="Filter selection">
-          @for (filterItem of filters(); track filterItem; let i = $index) {
-            <span class="cpbx-chip">
-              <button type="button" class="cpbx-chip__label" (click)="editFilter(i)">{{filterItem.field}} {{filterItem.operand}} {{filterItem.field_value}}</button>
-              <button type="button" class="cpbx-chip__remove" (click)="removeFilter(filterItem)" aria-label="Remove filter">×</button>
-            </span>
+<app-record-browser mode="cdr" [hidden]="activeTab() !== 0" [query]="query" [pageSizes]="paginationScale"
+  [columns]="filterColumns()" [availableFields]="columns()" (searchStarted)="ensureSettings()">
+  @if (technicalColumns().length) {
+    <label record-options class="cpbx-checkbox">
+      <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="showAllColumns()" (ngModelChange)="showAllColumns.set($event)">
+      <span>{{'ui.allColumns' | transloco}}</span>
+    </label>
+  }
+  <div record-table class="record-table-window" tabindex="0" role="region" [attr.aria-label]="'recordsUx.results' | transloco">
+    <table class="cpbx-data-table record-table" role="table"
+      [class.record-table--wide]="showAllColumns()" [class.record-table--compact]="!showAllColumns()">
+      <thead>
+        <tr>
+          <th class="record-time" scope="col">{{'workspaceUx.time' | transloco}}</th>
+          <th scope="col">{{'recordsUx.route' | transloco}}</th>
+          <th class="cdr-duration" scope="col">{{'recordsUx.duration' | transloco}}</th>
+          <th class="cdr-cause" scope="col">{{'recordsUx.hangupCause' | transloco}}</th>
+          @for (field of extraColumns(); track field) {
+            <th scope="col">{{field}}</th>
           }
-          @if (sortObject().fields.length > 0) {
-            <span class="cpbx-chip cpbx-chip--sort">
-              <span>ORDER BY </span>
-              @for (sort of sortObject().fields; track sort; let i = $index) {
-                <span>{{sort}}@if (i < sortObject().fields.length - 1) {
-                  <i
-                  >,</i>
-                } </span>
+          <th class="record-actions" scope="col"><span class="sr-only">{{'common.pageActions' | transloco}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of list(); track $index; let index = $index) {
+          <tr>
+            <td class="record-time"><bdi>{{displayTime(row)}}</bdi></td>
+            <td class="cdr-route">
+              <div class="cdr-party" dir="ltr">
+                <bdi>{{displayValue(row['caller_id_number'])}}</bdi> <span>→</span> <bdi>{{displayValue(row['destination_number'])}}</bdi>
+              </div>
+              @if (identifier(row); as id) {
+                <bdi class="record-ellipsis cdr-id" [title]="id">{{id}}</bdi>
               }
-              @if (sortObject().desc) {
-                <span>DESC</span>
-              }
-              @if (!sortObject().desc) {
-                <span>ASC</span>
-              }
-              <button type="button" class="cpbx-chip__remove" (click)="clearSorting()" aria-label="Clear sorting">×</button>
-            </span>
-          }
-        </div>
-      </div>
-      @if (list()) {
-        <div class="table-container">
-          <table class="cpbx-data-table full-width-table">
-            <thead>
-              <tr>
-                @for (disCol of columns(); track disCol) {
-                  <th scope="col" (click)="filter().field = disCol">{{disCol}}</th>
+            </td>
+            <td class="cdr-duration">
+              <span class="cdr-mobile-label">{{'recordsUx.duration' | transloco}}</span>
+              <bdi>{{formatDuration(row['duration'])}}</bdi>
+            </td>
+            <td class="cdr-cause">
+              @if (row['hangup_cause']; as cause) {
+                <bdi class="status-badge" [class.success]="cause === 'NORMAL_CLEARING'">{{cause}}</bdi>
+              } @else { — }
+            </td>
+            @for (field of extraColumns(); track field) {
+              <td class="record-mobile-full">
+                <span class="cdr-mobile-label">{{field}}</span>
+                @if (field === settings()[fieldFileServeColumn]) {
+                  <button class="cpbx-button cpbx-button--secondary record-row-open" type="button"
+                    [disabled]="query.loading() || !recordingUrl(row[field])" (click)="openDetails(index)">
+                    {{'cdrPage.playback' | transloco}}
+                  </button>
+                } @else {
+                  <bdi class="record-ellipsis" [title]="displayValue(row[field])">{{displayValue(row[field])}}</bdi>
                 }
-              </tr>
-            </thead>
-            <tbody>
-              @for (element of list(); track $index) {
-                <tr>
-                @for (disCol of columns(); track disCol) {
-                  <td>
-                  @if (settings()[fieldFileServeColumn] == disCol) {
-                    <audio controls>
-                      <source [src]="element[disCol]" [type]="'audio/'+fileTypeByName(element[disCol])">
-                      {{'cdrPage.audioUnsupported' | transloco}}
-                    </audio>
-                  }
-                  @if (settings()[fieldFileServeColumn] != disCol) {
-                    <span>{{element[disCol]}}</span>
-                  }
-                  </td>
-                }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-      @if (pageTotal > 0) {
-        <app-paginator
-          [length]="pageTotal"
-          [pageIndex]="pageEvent().pageIndex"
-          [pageSize]="pageEvent().pageSize"
-          [pageSizeOptions]="paginationScale"
-          (page)="pageEvent.set($event)">
-        </app-paginator>
-      }
-    </div>
+              </td>
+            }
+            <td class="record-actions record-mobile-full">
+              <div class="record-row-actions">
+                <button class="cpbx-button cpbx-button--secondary record-row-open" type="button"
+                  [disabled]="query.loading()" (click)="openDetails(index)">{{'common.tabs.details' | transloco}}</button>
+                <app-record-links mode="cdr" [row]="row" />
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
   </div>
-<div class="cpbx-tab-panel" [hidden]="selectedTab() !== 1">
+</app-record-browser>
+
+@if (activeTab() === 1 && inspection.row(); as row) {
+  <app-record-details mode="cdr" title="recordsUx.callDetails" [row]="row" [index]="inspection.index()"
+    [count]="list().length" (move)="inspection.select($event)">
+    <div class="cdr-inspector">
+      <dl class="cdr-call-summary">
+        <div><dt>{{'ui.callerNumber' | transloco}}</dt><dd><bdi>{{displayValue(row['caller_id_number'])}}</bdi></dd></div>
+        <div><dt>{{'ui.calledNumber' | transloco}}</dt><dd><bdi>{{displayValue(row['destination_number'])}}</bdi></dd></div>
+        <div><dt>{{'workspaceUx.time' | transloco}}</dt><dd><bdi>{{displayTime(row)}}</bdi></dd></div>
+        <div><dt>{{'recordsUx.duration' | transloco}}</dt><dd><bdi>{{formatDuration(row['duration'])}}</bdi></dd></div>
+        <div><dt>{{'recordsUx.hangupCause' | transloco}}</dt><dd><bdi>{{displayValue(row['hangup_cause'])}}</bdi></dd></div>
+      </dl>
+      <section class="cdr-playback" [attr.aria-label]="'cdrPage.playback' | transloco">
+        <h3 class="cpbx-card__title">{{'cdrPage.playback' | transloco}}</h3>
+        @if (recordingUrl(row[settings()[fieldFileServeColumn]]); as url) {
+          <audio controls preload="none" [src]="url">{{'cdrPage.audioUnsupported' | transloco}}</audio>
+        } @else {
+          <p>{{'ui.noRecording' | transloco}}</p>
+        }
+      </section>
+      <section class="cdr-fields">
+        <h3 class="cpbx-card__title">{{'recordsUx.fields' | transloco}}</h3>
+        <dl class="cdr-field-list">
+          @for (field of columns(); track field) {
+            @if (field !== settings()[fieldFileServeColumn]) {
+              <div><dt><bdi>{{field}}</bdi></dt><dd><bdi>{{displayValue(row[field])}}</bdi></dd></div>
+            }
+          }
+        </dl>
+      </section>
+    </div>
+  </app-record-details>
+}
+
+<div class="cpbx-tab-panel" [hidden]="activeTab() !== 2">
     <div class="cdr-settings-page">
       <section class="cdr-settings-form" aria-labelledby="cdr-settings-title">
         <header class="cdr-settings-header">

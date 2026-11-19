@@ -24,13 +24,18 @@
         <input [(ngModel)]="user.password" name="password" type="password" [placeholder]="'auth.passwordPlaceholder' | transloco" required autocomplete="current-password">
       </label>
 
-      @if (userService.errorMessage) {
+      @if (retrySeconds() > 0) {
+        <div class="login-error">
+          <span role="status">{{'auth.attemptsPaused' | transloco}}</span>
+          <span>{{'auth.retryIn' | transloco: {seconds: retrySeconds()} }}</span>
+        </div>
+      } @else if (userService.errorMessage) {
         <div class="login-error" role="alert">
           {{userService.errorMessage}}
         </div>
       }
 
-      <button class="login-submit" type="submit">{{'auth.signIn' | transloco}}</button>
+      <button class="login-submit" type="submit" [disabled]="signInDisabled()">{{'auth.signIn' | transloco}}</button>
     </form>
   </section>
 </main>

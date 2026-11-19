@@ -139,22 +139,19 @@
                   </div>
   <div appCpbxTabPanel [active]="selectedIndex === 1">
                     @if (list()) {
-                      <form class="cpbx-form-panel" (ngSubmit)="onAclListSubmit()">
-                        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'configuration.newAclListName' | transloco" required name="name" [(ngModel)]="newItemName" class="cpbx-input">
-</label>
+                      <app-add-name-form #aclAdd nameLabel="configuration.newAclListName" [create]="createAclList"
+                        [disabled]="!defaultBehavior"
+                        (showList)="selectedIndex = 0">
                         <label class="cpbx-field cpbx-field--sm">
-<span class="cpbx-label">{{'common.default' | transloco}}</span>
-<select class="cpbx-select" required name="default" [(ngModel)]="defaultBehavior">
-<option [ngValue]="null" disabled hidden>{{'common.default' | transloco}}</option>
-                            @for (val of aclBehavior; track val) {
-                              <option [ngValue]="val">{{val}}</option>
+                          <span class="cpbx-label">{{ 'common.default' | transloco }}</span>
+                          <select class="cpbx-select" [attr.aria-label]="'common.default' | transloco" [ngModelOptions]="{standalone: true}"
+                            [(ngModel)]="defaultBehavior" [disabled]="aclAdd.busy()">
+                            @for (value of aclBehavior; track value) {
+                              <option [ngValue]="value">{{ value }}</option>
                             }
                           </select>
-</label>
-                        <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-                      </form>
+                        </label>
+                      </app-add-name-form>
                     }
                   </div>
   <div appCpbxTabPanel [active]="selectedIndex === 2">

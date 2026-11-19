@@ -5,6 +5,7 @@ import { WebsocketService } from './websocket';
 import {IWsMessage} from './websocket/websocket.interfaces';
 import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
+import {CreationRequests} from './creation-requests.service';
 import {Iuser} from '../store/auth/auth.reducers';
 import {
   WsRequestScope,
@@ -18,6 +19,7 @@ export interface IMessage {
   error?: string;
   error_code?: string;
   retryable?: boolean;
+  retry_after_seconds?: number;
 }
 
 export interface WsFailure extends IMessage {
@@ -27,6 +29,7 @@ export interface WsFailure extends IMessage {
 const REQUEST_TIMEOUT_MS = 15000;
 const SAFE_READ_RETRY_DELAY_MS = 500;
 const WEBSOCKET_DISCONNECTED = 'websocket_disconnected';
+export const LOGIN_RATE_LIMITED = 'login_rate_limited';
 
 export function isSafeReadOperation(method: string): boolean {
   const normalized = method.trim();
@@ -78,14 +81,16 @@ export class WsDataService {
   constructor(
     private wsService: WebsocketService,
     private cookie: CookiesStorageService,
-    private requestTracker: WsRequestTrackerService
+    private requestTracker: WsRequestTrackerService,
+    private creationRequests: CreationRequests = new CreationRequests(),
   ) {
     this.status = this.wsService.status;
     this.status.subscribe(connected => this.connected.set(connected));
   }
 
-  logIn(login: string, password: string): Observable<any> {
-    return this.request(WS.ON.LOGIN, {login, password});
+  logIn(login: string, password: string): Observable<IMessage & {token?: string; user?: Iuser}> {
+    return this.request(WS.ON.LOGIN, {login, password}, WS.ON.LOGIN, 'global',
+      response => response.error_code !== LOGIN_RATE_LIMITED);
   }
 
   getUserByToken(): Observable<any> {
@@ -100,8 +105,36 @@ export class WsDataService {
     return this.request('set_settings', {token: this.cookie.getToken(), ...data}, WS.ON.SETTINGS, 'settings');
   }
 
+  getDialplanApplications(): Observable<IMessage & {data?: unknown}> {
+    const method = '[Dialplan][Get] Applications';
+    return this.request(method, {}, method, 'dialplan', () => false);
+  }
+
+  getFsCliCommands(): Observable<IMessage & {data?: unknown}> {
+    const method = '[FSCLI][Get] Commands';
+    return this.request(method, {}, method, 'fscli', () => false);
+  }
+
+  dialplanTrace(operation: 'Get' | 'Start' | 'Stop', filter: Record<string, string> = {}): Observable<IMessage & {data?: unknown}> {
+    const method = `[Dialplan][${operation}] Trace`;
+    return this.request(method, filter, method, 'dialplanTrace', () => false);
+  }
+
+  getAvailableModules(): Observable<IMessage & {data?: unknown}> {
+    const method = '[Config][Get] Available modules';
+    return this.request(method, {}, method, 'configuration', () => false);
+  }
+
+  getDirectoryVariableNames(): Observable<IMessage & {data?: unknown}> {
+    const method = '[Directory][Get] Variable names';
+    return this.request(method, {}, method, 'directory', () => false);
+  }
+
   universalSender(method: string, data: any): Observable<any> {
-    return this.request(method, {token: this.cookie.getToken(), ...data});
+    const receipt = this.creationRequests.claim(method, data);
+    const request = this.request(method, {token: this.cookie.getToken(), ...data}, method,
+      classifyWsRequestScope(method), () => !receipt || receipt.subscriber.closed);
+    return receipt ? this.creationRequests.observe(request, receipt) : request;
   }
 
   private request(
@@ -109,15 +142,16 @@ export class WsDataService {
     data: Record<string, unknown>,
     responseType = method,
     scope: WsRequestScope = classifyWsRequestScope(method),
+    reportFailure: (response: IMessage) => boolean = () => true,
   ): Observable<any> {
-    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType, scope);
+    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType, scope, reportFailure);
 
     const key = stableRequestKey(method, responseType, data);
     return defer(() => {
       const existing = this.inFlightReads.get(key);
       if (existing) return existing;
 
-      const request$ = this.createRequest(method, data, responseType, scope).pipe(
+      const request$ = this.createRequest(method, data, responseType, scope, reportFailure).pipe(
         finalize(() => this.inFlightReads.delete(key)),
         shareReplay({bufferSize: 1, refCount: true})
       );
@@ -131,10 +165,11 @@ export class WsDataService {
     data: Record<string, unknown>,
     responseType: string,
     scope: WsRequestScope,
+    reportFailure: (response: IMessage) => boolean,
   ): Observable<IMessage> {
     return this.requestAttempt(method, data, responseType, scope, 0).pipe(
       tap(response => {
-        if (response?.error) this.failureMessages.next(response as WsFailure);
+        if (response?.error && reportFailure(response)) this.failureMessages.next(response as WsFailure);
       })
     );
   }

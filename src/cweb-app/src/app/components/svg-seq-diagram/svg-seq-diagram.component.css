@@ -1,0 +1,33 @@
+:host, svg {
+  display: block;
+}
+
+svg {
+  max-width: none;
+  text-rendering: geometricPrecision;
+}
+
+.two-lanes {
+  margin-inline: auto;
+  max-inline-size: 100%;
+}
+
+.packet {
+  cursor: pointer;
+}
+
+.packet:hover .packet-hit {
+  fill-opacity: .5;
+}
+
+.packet--active:hover .packet-hit {
+  fill-opacity: .65;
+}
+
+.packet:focus-visible {
+  outline: none;
+}
+
+.packet:focus-visible .packet-hit {
+  stroke: #3949ab;
+}

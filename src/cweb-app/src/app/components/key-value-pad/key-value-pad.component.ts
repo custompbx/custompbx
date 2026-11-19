@@ -1,6 +1,7 @@
-import {Component, Input} from '@angular/core';
+import {Component, EventEmitter, Input, Output} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {KeyValuePad2Component} from '../key-value-pad-2/key-value-pad-2.component';
+import {NameSuggestion} from '../name-autocomplete/name-autocomplete.component';
 
 @Component({
   standalone: true,
@@ -17,6 +18,8 @@ export class KeyValuePadComponent {
   @Input() toCopy: number;
   @Input() store: Store<any>;
   @Input() dispatchers: any;
+  @Input() nameSuggestions: readonly NameSuggestion[] | null = null;
+  @Output() readonly nameSuggestionsOpened = new EventEmitter<void>();
 
   readonly fieldsMask = {name: {name: 'name'}, value: {name: 'value'}};
 

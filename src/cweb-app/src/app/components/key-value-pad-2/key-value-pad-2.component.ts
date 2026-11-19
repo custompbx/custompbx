@@ -1,4 +1,4 @@
-import {Component, Input, OnInit} from '@angular/core';
+import {Component, EventEmitter, Input, OnInit, Output} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {DragDropModule} from '@angular/cdk/drag-drop';
 import {AbstractControl, FormsModule} from '@angular/forms';
@@ -6,6 +6,7 @@ import {CdkDragDrop} from '@angular/cdk/drag-drop';
 import {ConfirmationService} from '../../services/confirmation.service';
 import {resolvePositionedReorder} from '../../utils/reorder';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {NameAutocompleteComponent, NameSuggestion} from '../name-autocomplete/name-autocomplete.component';
 
 type FieldSlot = 'name' | 'value' | 'extraField1' | 'extraField2' | 'extraField3' | 'extraField4' | 'extraField5' | 'extraField6' | 'extraField7';
 type FieldSize = 'sm' | 'md' | 'wide';
@@ -22,7 +23,7 @@ type FieldConfig = {
 
 @Component({
 standalone: true,
-  imports: [CommonModule, DragDropModule, FormsModule, TranslocoPipe],
+  imports: [CommonModule, DragDropModule, FormsModule, TranslocoPipe, NameAutocompleteComponent],
     selector: 'app-key-value-pad-2',
     templateUrl: './key-value-pad-2.component.html',
     styleUrls: ['./key-value-pad-2.component.css']
@@ -49,6 +50,8 @@ export class KeyValuePad2Component implements OnInit {
   @Input() grandParentId: number;
   @Input() pending = false;
   @Input() sortable = false;
+  @Input() nameSuggestions: readonly NameSuggestion[] | null = null;
+  @Output() readonly nameSuggestionsOpened = new EventEmitter<void>();
   public filterText = '';
   protected readonly fieldSlots: FieldSlot[] = [
     'name',

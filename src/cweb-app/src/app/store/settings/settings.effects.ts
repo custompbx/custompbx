@@ -1,3 +1,4 @@
+import {creationErrorForStore} from '../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
@@ -65,7 +66,7 @@ import {
   StoreDelWebDirectoryUsersTemplateParameter,
   StoreUpdateWebDirectoryUsersTemplateVariable,
 } from './settings.actions';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../services/ws-data.service';
 
 @Injectable({
@@ -148,11 +149,11 @@ export class SettingsEffects {
     return this.actions.pipe(
       ofType(SettingsActionTypes.ADD_WEB_USER),
       map((action: AddWebUser) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotWebError({error: response.error});
+                return new StoreGotWebError({error: creationErrorForStore(response)});
               }
               return new StoreAddWebUser({response});
             }),
@@ -570,12 +571,12 @@ export class SettingsEffects {
   AddWebDirectoryUsersTemplate: Observable<any> = createEffect(() => {
     return this.actions.pipe(
       ofType(SettingsActionTypes.AddWebDirectoryUsersTemplate),
-      map((action: AddUserToken) => action),
-      switchMap(action => {
+      map((action: AddWebDirectoryUsersTemplate) => action),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotWebError({error: response.error});
+                return new StoreGotWebError({error: creationErrorForStore(response)});
               }
               return new StoreAddWebDirectoryUsersTemplate({response});
             }),

@@ -293,6 +293,9 @@ export function reducer(state = initialState, action: any): State {
       };
     }
 
+    case ConfigActionTypes.STORE_IMPORT_MODULE:
+    case ConfigActionTypes.STORE_FROM_SCRATCH_MODULE:
+    case ConfigActionTypes.STORE_IMPORT_ALL_MODULES:
     case ConfigActionTypes.StoreImportXMLModuleConfig:
     case ConfigActionTypes.StoreTruncateModuleConfig:
     case ConfigActionTypes.STORE_SWITCH_MODULE:

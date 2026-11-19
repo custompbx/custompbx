@@ -1,65 +1,37 @@
-@if (data) {
-  <svg id="idOfMySvgGraphic"
-    version="1.1" [style]="{width: nodeCounter() * 200 + '.px', height: data.length * 50 + 150 + 'px', display: 'block' }"
-    xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-    style="overflow: hidden; position: relative;">
-    <style>
-      .on-pointer { cursor: pointer; } /* specific elements */
-    </style>
-    <defs style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-      <path stroke-linecap="round" d="M5,0 0,2.5 5,5z" id="arrowhead-block"
-        style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-      </path>
-      <marker id="arrowhead" markerHeight="5" markerWidth="5"
-        orient="auto" refX="5" refY="2.5" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-        <use xlink:href="#arrowhead-block" transform="rotate(180 2.5 2.5) scale(1,1)"
-          stroke-width="1.0000" fill="#000000" stroke="none"
-          style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-        </use>
-      </marker>
-    </defs>
-    @for (node of nodes | keyvalue; track node) {
-      <g>
-        <text [attr.x]="node.value.startX" [attr.y]="node.value.startY"
-          text-anchor="middle" font-family="Andale Mono, monospace"
-          font-size="14px" stroke="none" fill="#000000"
-          style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-          <tspan dy="4.5" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-            {{node.key}}
-          </tspan>
-        </text>
-        <path fill="none" stroke="#000000"
-          [attr.d]="'M' + node.value.startX + ',' + (node.value.startY + 20) + 'V' + endY"
-          stroke-width="2"
-          style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0);">
-        </path>
-        @for (msg of node.value.msgs; track msg) {
-          <g>
-            <text [attr.x]="node.value.startX" [attr.y]="startY + msg.seq * 50" [attr.text-anchor]="node.value.startX < nodes[msg.to].startX ? 'start' : 'end'"
-              font-family="Andale Mono, monospace" font-size="14px" stroke="none"
-              [attr.fill]="methodColor(msg.name)"
-              >
-              <tspan [attr.dx]="node.value.startX < nodes[msg.to].startX ? 5 : -5" dy="-20" class="on-pointer" (click)="chooseToView(msg.body)">
-                {{methodName(msg)}}
-              </tspan>
-            </text>
-            <text [attr.x]="node.value.startX" [attr.y]="startY + msg.seq * 50" [attr.text-anchor]="node.value.startX < nodes[msg.to].startX ? 'start' : 'end'"
-              font-family="Andale Mono, monospace" font-size="14px" stroke="none"
-              fill="#000000"
-              >
-              <tspan [attr.dx]="node.value.startX < nodes[msg.to].startX ? 5 : -5" dy="-5" font-size="10px">
-                {{msg.date}}
-              </tspan>
-            </text>
-            <path fill="none" stroke="#000000"
-              [attr.d]="'M' + node.value.startX + ',' + (startY + msg.seq * 50) + 'H' + nodes[msg.to].startX"
-              stroke-width="2" marker-end="url(#arrowhead)"
-              stroke-dasharray="none"
-              >
-            </path>
-          </g>
-        }
-      </g>
-    }
-  </svg>
-}
+@let flow = diagram();
+<svg [attr.width]="flow.width" [attr.height]="flow.height" [attr.viewBox]="'0 0 ' + flow.width + ' ' + flow.height"
+  [class.two-lanes]="flow.lanes.length <= 2" preserveAspectRatio="none"
+  xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace, Consolas, monospace">
+  <rect width="100%" height="100%" fill="#fff" />
+  @for (lane of flow.lanes; track lane.address) {
+    <path [attr.d]="'M' + lane.x + ' 42 V' + (flow.height - 7)" stroke="#aab3ca" stroke-dasharray="4 5" />
+    <g>
+      @if (lane.address.length > 26) {
+        <title>{{lane.address}}</title>
+      }
+      <rect [attr.x]="lane.x - 98" y="8" width="196" height="34" rx="8" fill="#eef0ff" />
+      <text [attr.x]="lane.x" y="29" text-anchor="middle" font-size="12" font-weight="600" fill="#283593">
+        {{lane.address.length > 26 ? lane.address.slice(0, 14) + '…' + lane.address.slice(-11) : lane.address}}
+      </text>
+    </g>
+  }
+  @for (packet of flow.packets; track $index; let index = $index) {
+    <g class="packet" role="button" tabindex="0" [class.packet--active]="index === activePacket()"
+      [attr.aria-label]="packet.description" [attr.aria-pressed]="index === activePacket()"
+      (click)="packetSelected.emit(index)"
+      (keydown.enter)="packetSelected.emit(index); $event.preventDefault()"
+      (keydown.space)="packetSelected.emit(index); $event.preventDefault()">
+      <rect class="packet-hit" x="5" [attr.y]="packet.y - 28" [attr.width]="flow.width - 10" height="54" rx="6"
+        fill="#eef0ff" [attr.fill-opacity]="index === activePacket() ? '.65' : '0'" stroke="transparent" />
+      <text x="16" [attr.y]="packet.y + 4" fill="#55617d" font-size="10">{{index + 1}}</text>
+      <path [attr.d]="packet.line + ' ' + packet.arrow" fill="none" [attr.stroke]="packet.color"
+        stroke-linejoin="round" stroke-linecap="round" stroke-width="1.75" />
+      <text [attr.x]="packet.center" [attr.y]="packet.y - 9" text-anchor="middle" [attr.fill]="packet.color" font-size="12" font-weight="700">
+        {{packet.label}}
+      </text>
+      <text [attr.x]="packet.center" [attr.y]="packet.y + 21" text-anchor="middle" fill="#55617d" font-size="10">
+        {{packet.stamp}}
+      </text>
+    </g>
+  }
+</svg>

@@ -48,12 +48,13 @@ import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {EditableTableCellEvent, EditableTableComponent} from '../../editable-table/editable-table.component';
 import {CpbxPageEvent, PaginatorComponent} from '../../paginator/paginator.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, EditableTableComponent, PaginatorComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, EditableTableComponent, PaginatorComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-callcenter',
   templateUrl: './callcenter.component.html',
   styleUrls: ['./callcenter.component.css'],
@@ -87,9 +88,6 @@ export class CallcenterComponent implements OnInit {
   });
 
   // --- Local Component State (Variables) ---
-  public newQueueName: string = '';
-  public newAgentName: string = '';
-  public agentName: string = '';
   public selectedIndex: number = 0;
   public detailTabIndex: number = 0;
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
@@ -156,11 +154,6 @@ export class CallcenterComponent implements OnInit {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-
-      // Reset new item names on error, as per original logic
-      this.newQueueName = '';
-      this.newAgentName = '';
-      this.agentName = '';
     }
   });
 
@@ -349,9 +342,7 @@ export class CallcenterComponent implements OnInit {
     this.store.dispatch(new StoreDropNewCallcenterQueueParam({id: parentId, index: index}));
   }
 
-  AddCallcenterQueue() {
-    this.store.dispatch(new AddCallcenterQueue({name: this.newQueueName}));
-  }
+  readonly createQueue = (name: string) => new AddCallcenterQueue({name});
 
   ImportCallcenterAgentsAndTiers() {
     this.store.dispatch(new ImportCallcenterAgentsAndTiers(null));
@@ -373,9 +364,7 @@ export class CallcenterComponent implements OnInit {
     }));
   }
 
-  AddCallcenterAgent() {
-    this.store.dispatch(new AddCallcenterAgent({name: this.newAgentName}));
-  }
+  readonly createAgent = (name: string) => new AddCallcenterAgent({name});
 
   UpdateCallcenterAgent(id: number, key: string, value: any) {
     if (id === 0 || key === '') {
@@ -477,12 +466,7 @@ export class CallcenterComponent implements OnInit {
     }));
   }
 
-  AddCallcenterTier() {
-    if (this.queueId === null) {
-      return; // Cannot add tier without a queue ID
-    }
-    this.store.dispatch(new AddCallcenterTier({id: this.queueId, name: this.agentName}));
-  }
+  readonly createTier = (name: string) => new AddCallcenterTier({id: this.queueId, name});
 
   UpdateCallcenterTier(id: number, key: string, value: any) {
     if (id === 0 || key === '') {

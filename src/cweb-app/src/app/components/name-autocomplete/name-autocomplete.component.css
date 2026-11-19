@@ -1,0 +1,55 @@
+:host { display: block; min-width: 0; }
+
+:host > input { width: 100%; }
+
+.suggestions-menu {
+  width: min(24rem, calc(100vw - 1rem));
+  overflow: hidden;
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius-md);
+  background: var(--cpbx-surface);
+  box-shadow: var(--cpbx-shadow);
+}
+
+.suggestions-menu__options {
+  max-height: min(17rem, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.suggestions-menu__option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .65rem;
+  padding: .45rem .7rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.suggestions-menu__option + .suggestions-menu__option {
+  border-block-start: 1px solid var(--cpbx-border);
+}
+
+.suggestions-menu__option:hover,
+.suggestions-menu__option[aria-selected="true"] {
+  background: var(--cpbx-primary-soft);
+}
+
+.suggestions-menu__name {
+  font-family: ui-monospace, monospace;
+  font-weight: 650;
+}
+
+.suggestions-menu__module,
+.suggestions-menu__description,
+.suggestions-menu__syntax,
+.suggestions-menu__status {
+  color: var(--cpbx-text-muted);
+  font-size: .8rem;
+}
+
+.suggestions-menu__module { margin-inline-start: auto; }
+.suggestions-menu__description, .suggestions-menu__syntax { flex-basis: 100%; }
+.suggestions-menu__syntax { unicode-bidi: isolate; }
+.suggestions-menu__status { padding: .6rem .7rem; }

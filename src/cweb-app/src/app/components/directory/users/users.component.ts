@@ -1,4 +1,4 @@
-import {Component, OnDestroy, OnInit, ViewChild, inject, signal, computed, effect} from '@angular/core';
+import {Component, OnDestroy, OnInit, ViewChild, inject, signal, computed} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {AppState} from '../../../store/app.states';
 import {
@@ -16,6 +16,7 @@ import {
   UpdateDirectoryUserCache,
   UpdateDirectoryUserCidr,
   AddDirectoryUser,
+  DirectoryActionTypes,
   DeleteDirectoryUser,
   UpdateDirectoryUserName,
   SwitchDirectoryUser,
@@ -39,7 +40,6 @@ import {KeyValuePadComponent} from "../../key-value-pad/key-value-pad.component"
 import {CodeEditorComponent} from "../../code-editor/code-editor.component";
 import {
   selectDirectoryDomains,
-  selectDirectoryError,
   selectDirectoryTemplateItems,
   selectDirectoryTemplates,
   selectDirectoryUsers,
@@ -47,12 +47,15 @@ import {
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
+import {FreeswitchVariableNames} from '../../../services/freeswitch-variable-names.service';
 
 @Component({
   standalone: true,
-  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-users',
+  providers: [FreeswitchVariableNames],
   templateUrl: './users.component.html',
   styleUrls: ['./users.component.css']
 })
@@ -66,17 +69,19 @@ export class UsersComponent implements OnInit, OnDestroy {
   private i18n = inject(TranslocoService);
   private requestTracker = inject(WsRequestTrackerService);
 
-  private directoryError = this.store.selectSignal(selectDirectoryError);
   public list = this.store.selectSignal(selectDirectoryDomains);
   public userList = this.store.selectSignal(selectDirectoryUsers);
+  readonly variableNames = inject(FreeswitchVariableNames);
   public usersTemplates = this.store.selectSignal(selectDirectoryTemplates);
   public templatesItems = this.store.selectSignal(selectDirectoryTemplateItems);
   public loadCounter = this.requestTracker.countSignal('directory');
+  readonly addingUser = this.requestTracker.countSignal(undefined, DirectoryActionTypes.AddDirectoryUser);
 
   // --- Local State as Signals/Properties ---
-  public newUserName = signal('');
-  public bulkUsers: number;
+  public bulkUsers = 1;
   public domainId: number;
+  public newUserDomainId: number | null = null;
+  readonly userSearch = signal('');
   public selectedIndex: number = 0;
   public toCopy: number;
   public userParamDispatchers: object;
@@ -84,20 +89,6 @@ export class UsersComponent implements OnInit, OnDestroy {
   public domainIds = signal<Array<number>>([]);
   public XMLBody: string;
   public editorInited: boolean;
-
-  // --- Effect for Side Effects (Replaces Subscription logic) ---
-  private userEffect = effect(() => {
-    const errorMessage = this.directoryError();
-
-    if (errorMessage) {
-      this._snackBar.open('Error: ' + errorMessage + '!', null, {
-        duration: 3000,
-        panelClass: ['error-snack'],
-      });
-    } else {
-      this.newUserName.set('');
-    }
-  });
 
   ngOnInit() {
     this.userParamDispatchers = {
@@ -175,9 +166,53 @@ export class UsersComponent implements OnInit, OnDestroy {
     return nameObject && valueObject && (nameObject.dirty || valueObject.dirty) && nameObject.valid && valueObject.valid;
   }
 
-  onUserSubmit() {
-    // Read the signal value using newUserName()
-    this.store.dispatch(new AddDirectoryUser({name: this.newUserName(), id: this.domainId, bulk: this.bulkUsers}));
+  readonly createUser = (name: string, units: number) => new AddDirectoryUser({name, id: this.newUserDomainId, bulk: units});
+
+  validBulk(): boolean {
+    return Number.isInteger(this.bulkUsers) && this.bulkUsers >= 1 && this.bulkUsers <= 100;
+  }
+
+  readonly userGroups = computed(() => this.onlyValues(this.list()).map(domain => ({
+    domain,
+    users: this.onlyValuesByParent(this.userList(), domain.id),
+  })));
+
+  readonly matchingUserIds = computed(() => {
+    const query = this.userSearch().trim().toLocaleLowerCase();
+    return new Set(this.onlyValues(this.userList()).filter(user =>
+      !query || String(user.name ?? '').toLocaleLowerCase().includes(query)
+        || String(user.number_alias ?? '').toLocaleLowerCase().includes(query)
+    ).map(user => user.id));
+  });
+
+  readonly userCounts = computed(() => {
+    let visible = 0;
+    let total = 0;
+    for (const group of this.userGroups()) {
+      total += group.users.length;
+      if (this.domainSelected(group.domain.id)) {
+        visible += group.users.filter(user => this.matchingUserIds().has(user.id)).length;
+      }
+    }
+    return {visible, total};
+  });
+
+  domainSelected(id: number): boolean {
+    return !this.domainIds().length || this.domainIds().includes(id);
+  }
+
+  groupVisible(group: {domain: {id: number}; users: Array<{id: number}>}): boolean {
+    return this.domainSelected(group.domain.id)
+      && group.users.some(user => this.matchingUserIds().has(user.id));
+  }
+
+  hasUserFilters(): boolean {
+    return !!this.userSearch().trim() || this.domainIds().length > 0;
+  }
+
+  resetUserFilters(): void {
+    this.userSearch.set('');
+    this.domainIds.set([]);
   }
 
   checkDirty(condition: AbstractControl): boolean {
@@ -205,7 +240,7 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   ImportXMLUser() {
-    this.store.dispatch(new ImportXMLDomainUser({file: this.XMLBody, id: this.domainId}));
+    this.store.dispatch(new ImportXMLDomainUser({file: this.XMLBody, id: this.newUserDomainId}));
   }
 
   copy(key) {
@@ -246,39 +281,6 @@ export class UsersComponent implements OnInit, OnDestroy {
     });
   }
 
-  // Domain list filtered by domainIds
-  public filteredDomains = computed(() => {
-    const list = this.list(); // Read the domains list from state
-    const domainIds = this.domainIds(); // Read the local filter array
-
-    if (domainIds.length === 0) {
-      return list;
-    }
-
-    const res: object = {};
-    if (!list) {
-      return res;
-    }
-
-    // Note: The logic in the original domainFilter iterates over Object.keys(list)
-    // which is fine, but we can stick to the computed signal approach for reactivity.
-    Object.keys(list).forEach(
-      key => {
-        if (domainIds.includes(Number(key))) {
-          res[key] = list[key];
-        }
-      }
-    );
-
-    return res;
-  });
-
-  // Replaced domainFilter() with filteredDomains computed signal,
-  // but kept the original function signature for compatibility if it's called outside the template.
-  domainFilter (): object {
-    return this.filteredDomains();
-  }
-
   objectLenght(obj: object): number {
     return Object.keys(obj).length;
   }
@@ -314,8 +316,17 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.store.dispatch(new GetWebDirectoryUsersTemplateForm({id}));
   }
 
-  onTemplateUserSubmit(data) {
-    this.store.dispatch(new CreateWebDirectoryUsersByTemplate({data}));
+  createFromTemplate(templateId: number) {
+    return (name: string) => {
+      const template = this.templatesItems()[templateId];
+      return new CreateWebDirectoryUsersByTemplate({
+        data: {
+          ...template, name,
+          parameters: template.parameters?.map(parameter => ({...parameter})),
+          variables: template.variables?.map(variable => ({...variable})),
+        },
+      });
+    };
   }
 
 }

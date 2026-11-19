@@ -21,13 +21,14 @@ import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-fifo',
   templateUrl: './fifo.component.html',
   styleUrls: ['./fifo.component.css']
@@ -40,7 +41,6 @@ export class FifoComponent implements OnInit, OnDestroy {
   public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('fifo'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
-  private newFifoName: string;
   public selectedIndex: number;
   private panelCloser = [];
   public settingsExpanded = false;
@@ -58,9 +58,7 @@ export class FifoComponent implements OnInit, OnDestroy {
     this.selectedIndex = 0;
     effect(() => {
       const errorMessage = this.errorMessage();
-      if (!errorMessage) {
-        this.newFifoName = '';
-      } else {
+      if (errorMessage) {
         this._snackBar.open('Error: ' + errorMessage + '!', null, {
           duration: 3000,
           panelClass: ['error-snack'],
@@ -197,9 +195,7 @@ export class FifoComponent implements OnInit, OnDestroy {
     this.store.dispatch(new StoreDropNewFifoFifoMember({id: parentId, index: index}));
   }
 
-  onFifoSubmit() {
-    this.store.dispatch(new AddFifoFifo({name: this.newFifoName}));
-  }
+  readonly createFifo = (name: string) => new AddFifoFifo({name});
 
   checkDirty(condition: AbstractControl): boolean {
     if (condition) {

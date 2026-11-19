@@ -362,36 +362,29 @@
                                     }
                                   </div>
                           }
-                          @if (webUsersTabIndex === 1) {
-                                  <div class="cpbx-tab-panel cpbx-tab-panel--nested">
+                                  <div class="cpbx-tab-panel cpbx-tab-panel--nested" [hidden]="webUsersTabIndex !== 1">
                                     <h3>{{ 'settingsPage.newUserData' | transloco }}</h3>
-                                    <form #newUserForm="ngForm" class="cpbx-form-panel full-form" (ngSubmit)="onNewUserSubmit(newUserForm)"
-                                      ngNativeValidate>
+                                    <app-add-name-form #webUserAdd nameLabel="settingsPage.login" [create]="createWebUser" [allowList]="false" (created)="password = ''"
+                                      [disabled]="groupId === null || password.length < 6"
+                                      (showList)="webUsersTabIndex = 0">
                                       <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'settingsPage.login' | transloco }}</span>
-<input placeholder="New user login" required name="login" (ngModel)="login" class="cpbx-input">
-</label>
+                                        <span class="cpbx-label">{{ 'settingsPage.password' | transloco }}</span>
+                                        <input type="password" autocomplete="new-password" minlength="6" [(ngModel)]="password"
+                                          [ngModelOptions]="{standalone: true}" [disabled]="webUserAdd.busy()" class="cpbx-input">
+                                      </label>
                                       <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'settingsPage.password' | transloco }}</span>
-<input placeholder="Password" required name="password" (ngModel)="password" class="cpbx-input">
-</label>
-                                      <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'settingsPage.userGroup' | transloco }}</span>
-<select class="cpbx-select" required name="group_id" (ngModel)="groupId">
-<option [ngValue]="null" disabled hidden>{{ 'settingsPage.userGroup' | transloco }}</option>
-                                          @for (val of onlyValues(usersGroups()); track val.id) {
-                                            <option [ngValue]="val.id">
-                                              {{val.name}}
-                                            </option>
+                                        <span class="cpbx-label">{{ 'settingsPage.userGroup' | transloco }}</span>
+                                        <select class="cpbx-select" [attr.aria-label]="'settingsPage.userGroup' | transloco" [ngModelOptions]="{standalone: true}"
+                                          [(ngModel)]="groupId" [disabled]="webUserAdd.busy()">
+                                          <option [ngValue]="null" disabled>{{ 'settingsPage.userGroup' | transloco }}</option>
+                                          @for (group of onlyValues(usersGroups()); track group.id) {
+                                            <option [ngValue]="group.id">{{ group.name }}</option>
                                           }
                                         </select>
-</label>
-                                      <button class="cpbx-button cpbx-button--primary" type="submit"
-                                        [disabled]="newUserForm.invalid || !newUserForm.dirty || newUserForm.value.password.length < 6">{{ 'common.actions.submit' | transloco }}</button>
-                                    </form>
+                                      </label>
+                                    </app-add-name-form>
 
                                   </div>
-                          }
                           @if (webUsersTabIndex === 2) {
                                   <div class="cpbx-tab-panel cpbx-tab-panel--nested">
                                     <h3>{{ 'settingsPage.userLogins' | transloco }}</h3>
@@ -658,31 +651,24 @@
                                                                             </section>
                                                                           </div>
                                   }
-                                  @if (webUserTemplatesTabIndex === 1) {
-                                                                          <div class="cpbx-tab-panel cpbx-tab-panel--nested">
+                                                                          <div class="cpbx-tab-panel cpbx-tab-panel--nested" [hidden]="webUserTemplatesTabIndex !== 1">
                                                                             <section class="cpbx-card">
-                                                                              <div class="cpbx-form-panel">
+                                                                              <app-add-name-form #templateAdd nameLabel="settingsPage.templateName" [create]="createTemplate"
+                                                                                [disabled]="!domainId"
+                                                                                (showList)="webUserTemplatesTabIndex = 0">
                                                                                 <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.domain' | transloco }}</span>
-<select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
-<option [ngValue]="null" disabled hidden>{{ 'common.fields.domain' | transloco }}</option>
-                                                                                    <option>--</option>
+                                                                                  <span class="cpbx-label">{{ 'common.fields.domain' | transloco }}</span>
+                                                                                  <select class="cpbx-select" [attr.aria-label]="'common.fields.domain' | transloco" [ngModelOptions]="{standalone: true}"
+                                                                                    [(ngModel)]="domainId" [disabled]="templateAdd.busy()">
+                                                                                    <option [ngValue]="null" disabled>{{ 'common.fields.domain' | transloco }}</option>
                                                                                     @for (domain of onlyValues(directoryDomains()); track domain.id) {
-                                                                                      <option [ngValue]="domain.id">{{domain.name}}</option>
+                                                                                      <option [ngValue]="domain.id">{{ domain.name }}</option>
                                                                                     }
-                                                                                </select>
-</label>
-                                                                              <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'settingsPage.templateName' | transloco }}</span>
-<input [placeholder]="'settingsPage.templateName' | transloco" [(ngModel)]="templateName" name="cache" autocomplete="off" class="cpbx-input">
-</label>
-                                                                                <button class="cpbx-button cpbx-button--primary" type="button"
-                                                                                  [disabled]="!templateName"
-                                                                                  (click)="AddWebUsersTemplates()">{{ 'common.actions.submit' | transloco }}</button>
-                                                                              </div>
+                                                                                  </select>
+                                                                                </label>
+                                                                              </app-add-name-form>
                                                                             </section>
                                                                           </div>
-                                  }
                                   @if (webUserTemplatesTabIndex === 2) {
                                                                           <div class="cpbx-tab-panel cpbx-tab-panel--nested">
                                                                             <section class="cpbx-card">

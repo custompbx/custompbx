@@ -1,173 +1,291 @@
-<app-inner-header name="HEP" translationKey="navigation.hep" [loadCounter]="loadCounter()"></app-inner-header>
-<app-tab-nav ariaLabel="HEP sections" [tabs]="['Search', 'Details', 'Settings']"
-  [tabKeys]="['common.tabs.search', 'common.tabs.details', 'common.tabs.settings']"
-  [disabled]="[false, selectedCallIds().length === 0, false]"
-  [(selectedIndex)]="selectedIndex" (selectedIndexChange)="mainTabChanged($event)"></app-tab-nav>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
-    <div>
-      <div class="filter-container">
-        <button class="switch-button cpbx-button cpbx-button--secondary"
-          (click)="getRecords()">
-          {{'ui.getRecords' | transloco}}
-        </button>
-      </div>
-      <div class="filter-container">
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.field' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().field" [disabled]="!columns">
-<option [ngValue]="null" disabled hidden>{{'ui.field' | transloco}}</option>
-            <option [ngValue]="null">
-              ---
-            </option>
-            @for (val of columns; track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
+<app-inner-header name="HEP" translationKey="navigation.hep" [loadCounter]="loadCounter()" />
+<app-tab-nav ariaLabel="HEP" [tabs]="['Search', 'Details']"
+  [tabKeys]="['common.tabs.search', 'common.tabs.details']"
+  [disabled]="[false, query.loading() || !(selectedCallIds().length || inspectedCallIds().length)]"
+  [selectedIndex]="selectedIndex()" (selectedIndexChange)="mainTabChanged($event)" />
+
+<div class="hep-workspace" [hidden]="selectedIndex() !== 0">
+  <section class="page-section" [attr.aria-label]="'common.tabs.search' | transloco">
+    <app-record-search mode="hep" [loading]="query.loading()" [result]="query.result()" [failed]="query.failed()"
+      [hasAdvancedFilters]="hasAdvancedFilters()" (search)="search($event)" (reset)="resetFilters()"
+      (retry)="query.retry()" (removeFilters)="removeAppliedFilters($event)" (inspectCall)="inspectLinkedCall($event)" />
+
+    <details #advancedFilters class="hep-advanced">
+      <summary>{{'ui.advancedFilters' | transloco}}</summary>
+      <div class="hep-advanced-grid">
+        <form class="hep-filter-form" (ngSubmit)="saveFilter()">
+          <label class="cpbx-field">
+            <span class="cpbx-label">{{'ui.field' | transloco}}</span>
+            <select class="cpbx-select" name="field" [(ngModel)]="filter().field">
+              <option [ngValue]="null" disabled>—</option>
+              @for (field of columns; track field) {
+                <option [ngValue]="field">{{field}}</option>
+              }
+            </select>
+          </label>
+          <label class="cpbx-field">
+            <span class="cpbx-label">{{'ui.operand' | transloco}}</span>
+            <select class="cpbx-select" name="operand" [(ngModel)]="filter().operand" [disabled]="!filter().field">
+              <option [ngValue]="null" disabled>—</option>
+              @for (operand of operands; track operand) {
+                <option [ngValue]="operand">{{operand}}</option>
+              }
+            </select>
+          </label>
+          <label class="cpbx-field">
+            <span class="cpbx-label">{{'ui.value' | transloco}}</span>
+            <input class="cpbx-input" name="value" [(ngModel)]="filter().field_value" [disabled]="!filter().operand" required>
+          </label>
+          <div class="hep-actions">
+            <button class="cpbx-button cpbx-button--secondary" type="submit"
+              [disabled]="!filter().field || !filter().operand || !filter().field_value?.trim()">
+              {{(toEditFilter() === null ? 'ui.addFilter' : 'common.actions.save') | transloco}}
+            </button>
+            @if (toEditFilter() !== null) {
+              <button class="cpbx-button cpbx-button--secondary" type="button" (click)="cancelFilter()">
+                {{'common.actions.cancel' | transloco}}
+              </button>
             }
-          </select>
-</label>
-
-        <label class="cpbx-field cpbx-field--sm">
-<span class="cpbx-label">{{'ui.operand' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().operand" [disabled]="!filter().field">
-<option [ngValue]="null" disabled hidden>{{'ui.operand' | transloco}}</option>
-            @for (val of operands; track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
-            }
-          </select>
-</label>
-
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.value' | transloco}}</span>
-<input name="Value" [(ngModel)]="filter().field_value" [disabled]="!filter().operand" required [placeholder]="'ui.value' | transloco" class="cpbx-input">
-</label>
-        @if (!filters()[toEditFilter()]) {
-          <button class="switch-button cpbx-button cpbx-button--secondary"
-            [disabled]="!filter().field_value || !filter().operand || !filter().field"
-            (click)="addFilter()">
-            {{'ui.addFilter' | transloco}}
-          </button>
-        }
-        @if (filters()[toEditFilter()]) {
-          <button class="switch-button cpbx-button cpbx-button--primary"
-            [disabled]="!filter().field_value || !filter().operand || !filter().field"
-            (click)="saveFilter()">
-            {{'ui.editFilter' | transloco}}
-          </button>
-        }
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.sortField' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="sortColumns" [disabled]="!columns">
-<option [ngValue]="null" disabled hidden>{{'ui.sortField' | transloco}}</option>
-            <option [ngValue]="null">
-              ---
-            </option>
-            @for (val of columns; track val) {
-              <option [ngValue]="val">
-                {{val}}
-              </option>
-            }
-          </select>
-</label>
-        <label class="cpbx-checkbox checkbox-spacer-left">
-          <input class="cpbx-checkbox__input" type="checkbox" [(ngModel)]="sortObject().desc"
-            [disabled]="sortObject().fields.length == 0 && !sortColumns">
-          <span>DESC</span>
-        </label>
-        <button class="switch-button cpbx-button cpbx-button--secondary"
-          [disabled]="!sortColumns"
-          (click)="addSorter()">
-          {{'ui.addSorting' | transloco}}
-        </button>
-      </div>
-      <div class="chips-pad">
-        <div class="cpbx-chip-list" aria-label="Filter selection">
-          @for (filterItem of filters(); track filterItem; let i = $index) {
-            <span class="cpbx-chip">
-              <button type="button" class="cpbx-chip__label" (click)="editFilter(i)">{{filterItem.field}} {{filterItem.operand}} {{filterItem.field_value}}</button>
-              <button type="button" class="cpbx-chip__remove" (click)="removeFilter(filterItem)" aria-label="Remove filter">×</button>
-            </span>
-          }
-          @if (sortObject().fields.length > 0) {
-            <span class="cpbx-chip cpbx-chip--sort">
-              <span>ORDER BY </span>
-              @for (sort of sortObject().fields; track sort; let i = $index) {
-                <span>{{sort}}@if (i < sortObject().fields.length - 1) {
-                  <i
-                  >,</i>
-                } </span>
-              }
-              @if (sortObject().desc) {
-                <span>DESC</span>
-              }
-              @if (!sortObject().desc) {
-                <span>ASC</span>
-              }
-              <button type="button" class="cpbx-chip__remove" (click)="clearSorting()" aria-label="Clear sorting">×</button>
-            </span>
-          }
-        </div>
-      </div>
-
-      @if (list()) {
-        <div class="table-container">
-          <table class="cpbx-data-table full-width-table">
-            <thead>
-              <tr>
-                @for (disCol of columns; track disCol) {
-                  <th scope="col" (click)="filter().field = disCol">{{disCol}}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of list(); track $index) {
-                <tr (click)="chooseCallId(row)" [class.chosen]="toView()[row['sip_call_id']]">
-                  @for (disCol of columns; track disCol) {
-                    <td>{{row[disCol]}}</td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-
-      @if (pageTotal() > 0) {
-        <app-paginator
-          [length]="pageTotal()"
-          [pageIndex]="pageEvent().pageIndex"
-          [pageSize]="pageEvent().pageSize"
-          [pageSizeOptions]="paginationScale"
-          (page)="pageEvent.set($event)">
-        </app-paginator>
-      }
-    </div>
-  </div>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-    <div class="hep-details-toolbar" aria-label="HEP export actions">
-      <button class="switch-button cpbx-button cpbx-button--secondary" type="button" (click)="exportAsPng()">{{'ui.exportPng' | transloco}}</button>
-      <button class="switch-button cpbx-button cpbx-button--secondary" type="button" (click)="exportAsText()">{{'ui.exportTxt' | transloco}}</button>
-    </div>
-    <section class="cpbx-card">
-      <div class="cpbx-card__content">
-        <article class="hep-details">
-          <div class="hep-details-body">
-            <section class="flow">
-              <app-svg-seq-diagram [inData]="details()" (toView)="gotMsg($event)"></app-svg-seq-diagram>
-            </section>
-            <section class="msg">
-              {{showMsg()}}
-            </section>
           </div>
-        </article>
-      <!--pre>{{list.hepDetails | json}}</pre-->
+        </form>
+
+        <form class="hep-sort-form" (ngSubmit)="addSorter()">
+          <label class="cpbx-field">
+            <span class="cpbx-label">{{'ui.sortField' | transloco}}</span>
+            <select class="cpbx-select" name="sort" [(ngModel)]="sortColumn">
+              <option [ngValue]="null" disabled>—</option>
+              @for (field of columns; track field) {
+                <option [ngValue]="field" [disabled]="sortObject().fields.includes(field)">{{field}}</option>
+              }
+            </select>
+          </label>
+          <label class="cpbx-checkbox hep-descending">
+            <input class="cpbx-checkbox__input" type="checkbox" name="descending"
+              [ngModel]="sortObject().desc" (ngModelChange)="setSortDirection($event)"
+              [disabled]="!sortColumn && !sortObject().fields.length">
+            <span>{{'ui.descending' | transloco}}</span>
+          </label>
+          <button class="cpbx-button cpbx-button--secondary" type="submit" [disabled]="!sortColumn">
+            {{'ui.addSorting' | transloco}}
+          </button>
+        </form>
       </div>
-    </section>
+    </details>
+    @if (hasAdvancedFilters()) {
+      <div class="cpbx-chip-list hep-draft-filters">
+        @for (entry of filters(); track entry; let index = $index) {
+          @let label = entry.field + ' ' + entry.operand + ' ' + entry.field_value;
+          <span class="cpbx-chip">
+            <button type="button" class="cpbx-chip__label" (click)="advancedFilters.open = true; editFilter(index)"
+              [title]="'ui.editFilter' | transloco">
+              <bdi>{{label}}</bdi>
+            </button>
+            <button type="button" class="cpbx-chip__remove" (click)="removeFilter(index)"
+              [attr.aria-label]="'workspaceUx.removeFilter' | transloco: {filter: label}">×</button>
+          </span>
+        }
+        @if (sortObject().fields.length) {
+          <span class="cpbx-chip cpbx-chip--sort">
+            <bdi>{{sortObject().fields.join(', ')}} · {{sortObject().desc ? 'DESC' : 'ASC'}}</bdi>
+            <button type="button" class="cpbx-chip__remove" (click)="clearSorting()"
+              [attr.aria-label]="'recordsUx.clearSorting' | transloco">×</button>
+          </span>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="page-section" [attr.aria-label]="'recordsUx.results' | transloco">
+    <div class="hep-card-heading">
+      <div class="hep-heading-title">
+        <h2 class="cpbx-card__title">{{'recordsUx.results' | transloco}}</h2>
+        @if (query.result()) {
+          <span class="status-badge">{{query.total()}}</span>
+        }
+      </div>
+      @if (list().length) {
+        <label class="cpbx-checkbox">
+          <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="showAllColumns()" (ngModelChange)="showAllColumns.set($event)">
+          <span>{{'ui.allColumns' | transloco}}</span>
+        </label>
+      }
+    </div>
+
+    @if (list().length) {
+      @if (selectedCallIds().length) {
+        <div class="hep-selection">
+          <span role="status">{{'hepUx.selectedCalls' | transloco: {count: selectedCallIds().length} }}</span>
+          <div class="hep-actions">
+            <button class="cpbx-button cpbx-button--primary hep-compact-button" type="button"
+              [disabled]="query.loading()" (click)="openDiagram(selectedCallIds())">
+              {{'hepUx.openSelected' | transloco}}
+            </button>
+            <button class="cpbx-button cpbx-button--secondary hep-compact-button" type="button"
+              (click)="selectedCallIds.set([])">
+              {{'hepUx.clearSelection' | transloco}}
+            </button>
+          </div>
+        </div>
+      }
+      <div class="hep-table-window" tabindex="0" role="region" [attr.aria-label]="'recordsUx.results' | transloco">
+        <table class="cpbx-data-table hep-table" role="table" [class.hep-table--all]="showAllColumns()"
+          [class.hep-table--compact]="!showAllColumns()">
+          <thead>
+            <tr>
+              <th scope="col" class="hep-select-cell"><span class="sr-only">{{'hepUx.selection' | transloco}}</span></th>
+              <th scope="col" class="hep-time-cell">{{'workspaceUx.time' | transloco}}</th>
+              <th scope="col" class="hep-method-cell">{{'ui.sipMethod' | transloco}}</th>
+              <th scope="col" class="hep-route-cell">{{'recordsUx.route' | transloco}}</th>
+              <th scope="col" class="hep-id-cell">{{'ui.searchCallId' | transloco}}</th>
+              @if (showAllColumns()) {
+                @for (field of metadataColumns; track field) {
+                  <th scope="col">{{field}}</th>
+                }
+              }
+              <th scope="col" class="hep-actions-cell"><span class="sr-only">{{'common.pageActions' | transloco}}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of list(); track $index) {
+              <tr [class.hep-row--selected]="selectedCalls().has(row.sip_call_id)">
+                <td class="hep-select-cell">
+                  @if (row.sip_call_id; as callId) {
+                    <input class="cpbx-checkbox__input" type="checkbox" [attr.aria-label]="callId"
+                      [disabled]="query.loading()" [checked]="selectedCalls().has(callId)" (change)="chooseCallId(callId)">
+                  }
+                </td>
+                <td class="hep-time-cell text-muted"><bdi>{{row['hep_timestamp'] || row['record_timestamp'] || '—'}}</bdi></td>
+                <td class="hep-method-cell">
+                  @if (row.sip_first_method; as method) {
+                    <bdi class="status-badge hep-method">{{method}}</bdi>
+                  } @else { — }
+                </td>
+                <td class="hep-route-cell">
+                  <div class="hep-route" dir="ltr">
+                    <bdi>{{row.sip_from_user || row['hep_src_ip'] || '—'}}</bdi>
+                    <span class="text-muted">→</span>
+                    <bdi>{{row.sip_uri_user || row['hep_dst_ip'] || '—'}}</bdi>
+                  </div>
+                </td>
+                <td class="hep-id-cell">
+                  <bdi class="hep-ellipsized" [attr.title]="row.sip_call_id || null">{{row.sip_call_id || '—'}}</bdi>
+                </td>
+                @if (showAllColumns()) {
+                  @for (field of metadataColumns; track field) {
+                    <td><bdi class="hep-ellipsized" [attr.title]="row[field] ?? null">{{row[field] ?? '—'}}</bdi></td>
+                  }
+                }
+                <td class="hep-actions-cell">
+                  <div class="hep-actions">
+                    @if (row.sip_call_id; as callId) {
+                      <button class="cpbx-button cpbx-button--secondary hep-compact-button" type="button"
+                        [disabled]="query.loading()" (click)="openDiagram([callId])"
+                        [attr.aria-label]="'workspaceUx.openSipFlow' | transloco">
+                        {{'hepUx.diagram' | transloco}}
+                      </button>
+                    }
+                    <app-record-links mode="hep" [row]="row" />
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (query.result(); as result) {
+        <app-paginator [length]="query.total()" [pageIndex]="result.page.pageIndex" [pageSize]="result.page.pageSize"
+          [pageSizeOptions]="paginationScale" [loading]="query.loading()" (page)="query.changePage($event)" />
+      }
+    } @else if (!query.loading() && !query.failed()) {
+      <div class="hep-state">
+        <app-icon name="search" />
+        <p>{{(query.result() ? 'ui.noRecords' : 'hepUx.startSearch') | transloco}}</p>
+      </div>
+    }
+  </section>
 </div>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">
-  <section class="cpbx-card">
-    <div class="cpbx-card__content"></div>
+
+<div class="hep-workspace" [hidden]="selectedIndex() !== 1">
+  <section class="page-section">
+    <header class="hep-card-heading hep-details-toolbar">
+      <div class="hep-detail-heading">
+        <h2 class="cpbx-card__title" #detailsHeading tabindex="-1">{{'hepUx.diagram' | transloco}}</h2>
+        @if (inspectedCallIds().length) {
+          <div class="hep-inspected-calls">
+            <span>{{'ui.searchCallId' | transloco}}</span>
+            @for (callId of inspectedCallIds(); track callId) {
+              <bdi class="cpbx-chip hep-call-id">{{callId}}</bdi>
+            }
+          </div>
+        }
+      </div>
+      <div class="hep-actions">
+        <button class="cpbx-button cpbx-button--secondary hep-compact-button" type="button"
+          [disabled]="!details().length" (click)="exportAsPng()">
+          <app-icon name="get_app" />{{'ui.exportPng' | transloco}}
+        </button>
+        <button class="cpbx-button cpbx-button--secondary hep-compact-button" type="button"
+          [disabled]="!details().length" (click)="exportAsText()">
+          {{'ui.exportTxt' | transloco}}
+        </button>
+      </div>
+    </header>
+
+    <div class="hep-details-body">
+      @if (detailsLoading()) {
+        <p class="hep-state" role="status">{{'common.loading' | transloco}}</p>
+      } @else if (detailsFailed()) {
+        <div class="hep-state">
+          <span class="form-field-error" role="status">{{'workspaceUx.recordsFailed' | transloco}}</span>
+          <button class="cpbx-button cpbx-button--secondary" type="button" (click)="loadDetails()">{{'workspaceUx.retry' | transloco}}</button>
+        </div>
+      } @else if (activePacket(); as packet) {
+        <div class="hep-inspector">
+          <div class="hep-diagram-pane">
+            <div class="hep-diagram-hint">{{'hepUx.pickMessage' | transloco}}</div>
+            <div #diagramWindow class="hep-diagram-window" dir="ltr" tabindex="0" role="region"
+              [attr.aria-label]="'hepUx.diagram' | transloco">
+              <app-svg-seq-diagram #sequenceDiagram [inData]="details()" [activePacket]="packetIndex()"
+                (packetSelected)="selectPacket($event)" />
+            </div>
+          </div>
+          <section class="hep-message" [attr.aria-label]="'hepUx.message' | transloco">
+            <div class="hep-message-header">
+              <h3 class="cpbx-card__title">{{'hepUx.message' | transloco}}</h3>
+              <button class="cpbx-button cpbx-button--secondary hep-compact-button" type="button"
+                [disabled]="!packet.hep_payload" (click)="copyMessage(packet.hep_payload)">
+                {{'common.actions.copy' | transloco}}
+              </button>
+            </div>
+            <div class="hep-message-meta">
+              <bdi class="status-badge hep-method">{{packetLabel(packet)}}</bdi>
+              @if (packet.hep_timestamp) {
+                <bdi>{{packet.hep_timestamp}}</bdi>
+              }
+              <div class="hep-message-nav">
+                <button class="cpbx-button cpbx-button--secondary hep-step-button hep-step-prev" type="button"
+                  [attr.aria-label]="'hepUx.previous' | transloco" [title]="'hepUx.previous' | transloco"
+                  [disabled]="packetIndex() === 0" (click)="selectPacket(packetIndex() - 1)">
+                  <app-icon name="chevron_right" />
+                </button>
+                <span role="status">{{packetIndex() + 1}} / {{details().length}}</span>
+                <button class="cpbx-button cpbx-button--secondary hep-step-button hep-step-next" type="button"
+                  [attr.aria-label]="'hepUx.next' | transloco" [title]="'hepUx.next' | transloco"
+                  [disabled]="packetIndex() === details().length - 1" (click)="selectPacket(packetIndex() + 1)">
+                  <app-icon name="chevron_right" />
+                </button>
+              </div>
+            </div>
+            @if (packet.hep_payload) {
+              <pre class="hep-message-payload" dir="ltr" tabindex="0" [attr.aria-label]="'hepUx.message' | transloco">{{packet.hep_payload}}</pre>
+            } @else {
+              <p class="hep-state">{{'hepUx.noPayload' | transloco}}</p>
+            }
+          </section>
+        </div>
+      } @else if (selectedIndex() === 1) {
+        <p class="hep-state">{{'ui.noRecords' | transloco}}</p>
+      }
+    </div>
   </section>
 </div>

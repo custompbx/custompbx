@@ -24,11 +24,12 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-directory',
   templateUrl: './directory.component.html',
   styleUrls: ['./directory.component.css']
@@ -38,7 +39,6 @@ export class DirectoryComponent implements OnInit, OnDestroy {
   private readonly selectModule = createConfigurationModuleSelector('directory');
   public list = this.store.selectSignal(this.selectModule);
   public loadCounter = injectConfigurationLoadCounter();
-  public newProfileName: string;
   public selectedIndex: number;
   private lastErrorMessage: string;
   private panelCloser = [];
@@ -159,9 +159,7 @@ export class DirectoryComponent implements OnInit, OnDestroy {
     this.store.dispatch(new StoreDropNewDirectoryProfileParameter({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddDirectoryProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddDirectoryProfile({name});
 
   checkDirty(condition: AbstractControl): boolean {
     if (condition) {

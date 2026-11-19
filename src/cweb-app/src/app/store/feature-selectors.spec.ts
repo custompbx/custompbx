@@ -11,15 +11,11 @@ import {
 } from './config/config.selectors';
 import {initialState as cdrInitial} from './cdr/cdr.reducers';
 import {initialState as directoryInitial} from './directory/directory.reducers';
-import {initialState as hepInitial} from './hep/hep.reducers';
 import {initialState as instancesInitial} from './instances/instances.reducers';
-import {initialState as logsInitial} from './logs/logs.reducers';
 import {
-  selectCdrData,
+  selectCdrSettings,
   selectCurrentInstanceId,
-  selectHepDetails,
   selectInstances,
-  selectLogsData,
 } from './operational.selectors';
 import {
   selectDirectoryDomains,
@@ -162,9 +158,7 @@ describe('feature selectors', () => {
   });
 
   it('projects operational data without exposing whole feature states', () => {
-    expect(selectCdrData.projector(cdrInitial)).toBe(cdrInitial.cdrData);
-    expect(selectHepDetails.projector(hepInitial)).toBe(hepInitial.hepDetails);
-    expect(selectLogsData.projector(logsInitial)).toBe(logsInitial.logsData);
+    expect(selectCdrSettings.projector(cdrInitial)).toBe(cdrInitial.settings);
     expect(selectInstances.projector(instancesInitial)).toBe(instancesInitial.instances);
     expect(selectCurrentInstanceId.projector(instancesInitial)).toBe(0);
   });

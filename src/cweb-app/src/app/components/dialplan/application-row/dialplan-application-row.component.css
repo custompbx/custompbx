@@ -5,13 +5,16 @@
 }
 
 .dialplan-application-row {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
   gap: var(--cpbx-space-3);
   min-width: 0;
+  padding-block: var(--cpbx-space-2);
   width: 100%;
 }
+
+.dialplan-application-row.is-disabled { background: var(--cpbx-surface-muted); }
 
 .dialplan-application-row.is-draft {
   background: var(--cpbx-surface-muted);
@@ -19,8 +22,43 @@
   padding: var(--cpbx-space-3);
 }
 
-.cpbx-field {
+.dialplan-application-row .cpbx-field {
   margin: 0;
+  min-width: 0;
+}
+
+.dialplan-row-order,
+.dialplan-application-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-2);
+}
+
+.dialplan-row-position, .dialplan-row-status { color: var(--cpbx-text-muted); font-size: .8rem; }
+.dialplan-row-position { font-variant-numeric: tabular-nums; }
+.dialplan-row-status { flex-basis: 100%; }
+.dialplan-application-name { flex: 1 1 9rem; }
+.dialplan-application-data { flex: 2 1 15rem; }
+
+.dialplan-application-syntax {
+  color: var(--cpbx-text-muted);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.dialplan-application-data textarea {
+  field-sizing: content;
+  min-height: var(--cpbx-control-height);
+  height: auto;
+  max-height: 12rem;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.dialplan-application-controls .cpbx-button[aria-disabled="true"] {
+  opacity: .6;
+  cursor: not-allowed;
 }
 
 .inline-action {
@@ -31,8 +69,7 @@
 }
 
 @media (max-width: 767px) {
-  .cpbx-field,
-  .cpbx-field--md {
+  .dialplan-application-row .cpbx-field {
     flex-basis: 100%;
     width: 100%;
   }

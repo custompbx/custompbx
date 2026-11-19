@@ -65,13 +65,8 @@
     </div>
 
     <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-      <form class="cpbx-form-panel" (ngSubmit)="onListenerSubmit()">
-        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.name' | transloco }}</span>
-<input placeholder="New listener name" required name="name" [ngModel]="newListenerName()" (ngModelChange)="newListenerName.set($event)" class="cpbx-input">
-</label>
-        <button class="cpbx-button cpbx-button--primary" type="submit">{{ 'common.actions.submit' | transloco }}</button>
-      </form>
+      <app-add-name-form nameLabel="common.fields.name" [create]="createListener"
+        (showList)="selectedIndex = 0" />
     </div>
 
     <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">

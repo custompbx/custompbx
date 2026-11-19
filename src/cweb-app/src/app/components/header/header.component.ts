@@ -6,13 +6,14 @@ import {
   ViewChild,
   ViewContainerRef
 } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {UserService} from '../../services/user.service';
 import {Iuser} from '../../store/auth/auth.reducers';
 import {Store} from '@ngrx/store';
 import {AppState} from '../../store/app.states';
 import {StartPhone, ToggleShowPhone} from '../../store/header/header.actions';
 import {PhoneComponent} from "../phone/phone.component";
-import {RouterLink} from "@angular/router";
+import {NavigationEnd, Router, RouterLink} from "@angular/router";
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocaleService} from '../../i18n/locale.service';
@@ -49,6 +50,16 @@ export class HeaderComponent implements OnDestroy {
   public readonly localeService = inject(LocaleService);
   public readonly startPhone = this.store.selectSignal(selectHeaderPhoneStarted);
   public readonly hidePhone = this.store.selectSignal(selectHeaderPhoneHidden);
+
+  constructor() {
+    const router = inject(Router);
+    router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      const state = router.lastSuccessfulNavigation()?.extras.state;
+      if (event instanceof NavigationEnd && state?.['recordSearch'] && state['fromDuplicate'] && !this.clone) {
+        this.closeClone();
+      }
+    });
+  }
 
   ngOnDestroy() {
     this.componentRef?.destroy();
@@ -137,15 +148,14 @@ export class HeaderComponent implements OnDestroy {
   }
 
   cloneComponent() {
+    if (!this.clone) {
+      this.closeClone();
+      return;
+    }
     if (!this.currentComponent) {
       return;
     }
-    this.clone = !this.clone;
-    if (this.clone) {
-      this.componentRef?.destroy();
-      this.container.clear();
-      return;
-    }
+    this.clone = false;
     this.container.clear();
     if (typeof this.currentComponent.getChildComponentFactory === 'function') {
       const componentClass = this.currentComponent.getChildComponentFactory().componentType;
@@ -155,6 +165,13 @@ export class HeaderComponent implements OnDestroy {
     }
     const hostElement = this.componentRef.location.nativeElement;
     hostElement.classList.add('over-component');
+  }
+
+  private closeClone(): void {
+    this.componentRef?.destroy();
+    this.componentRef = undefined;
+    this.container.clear();
+    this.clone = true;
   }
 
   private closeMenuWhenOutside(menu: HTMLDetailsElement | undefined, target: Node): void {
@@ -173,7 +190,8 @@ export class HeaderComponent implements OnDestroy {
   }
 
   private menuItems(menu: HTMLDetailsElement): HTMLElement[] {
-    return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+    return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'))
+      .filter(item => item.getClientRects().length > 0);
   }
 
   private focusMenuTrigger(menu: HTMLDetailsElement | undefined): void {

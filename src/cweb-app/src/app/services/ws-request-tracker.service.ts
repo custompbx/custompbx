@@ -8,6 +8,7 @@ export type WsRequestScope =
   | 'directory'
   | 'settings'
   | 'dialplan'
+  | 'dialplanTrace'
   | 'cdr'
   | 'hep'
   | 'logs'

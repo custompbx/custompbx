@@ -1,134 +1,87 @@
-import {Component, EventEmitter, Input, OnInit, Output} from '@angular/core';
-import {CommonModule} from "@angular/common";
+import {ChangeDetectionStrategy, Component, computed, input, output} from '@angular/core';
 
-export interface IseqDiagram {
-  [addr: string]: {
-    startX: number,
-    startY: number,
-    endX: number,
-    // endY: number,
-    msgs: [{
-      seq: number,
-      to: string,
-      date: string,
-      name: string,
-      body: string,
-      name_cseq: string
-    }],
-  };
+export interface SipPacket {
+  hep_src_ip?: string | null;
+  hep_src_port?: number | string | null;
+  hep_dst_ip?: string | null;
+  hep_dst_port?: number | string | null;
+  hep_timestamp?: string | null;
+  sip_first_method?: string | null;
+  sip_cseq_method?: string | null;
+  hep_payload?: string | null;
 }
 
-export interface IdataItem {
-  hep_src_ip: string;
-  hep_src_port: string;
-  hep_dst_ip: string;
-  hep_dst_port: string;
-  hep_timestamp: string;
-  sip_first_method: string;
-  hep_payload: string;
-  sip_cseq_method: string;
+export function sipEndpoint(ip?: string | null, port?: number | string | null): string {
+  if (!ip) return '—';
+  if (!port) return ip;
+  return (ip.includes(':') && !ip.startsWith('[') ? '[' + ip + ']' : ip) + ':' + port;
 }
+
+export function sipPacketLabel(packet: SipPacket): string {
+  const method = packet.sip_first_method?.trim() || packet.sip_cseq_method?.trim() || '—';
+  const cseq = packet.sip_cseq_method?.trim();
+  return /^[1-6]\d{2}$/.test(method) && cseq ? method + ' · ' + cseq : method;
+}
+
+function packetColor(method?: string | null): string {
+  if (/^[456]\d{2}$/.test(method ?? '')) return '#b91c1c';
+  if (/^3\d{2}$/.test(method ?? '')) return '#92400e';
+  if (/^2\d{2}$/.test(method ?? '')) return '#137344';
+  return '#3949ab';
+}
+
+const laneWidth = 208;
+const rowHeight = 56;
 
 @Component({
-standalone: true,
-    imports: [CommonModule],
-    selector: 'app-svg-seq-diagram',
-    templateUrl: './svg-seq-diagram.component.svg',
-    styleUrls: ['./svg-seq-diagram.component.css']
+  standalone: true,
+  selector: 'app-svg-seq-diagram',
+  templateUrl: './svg-seq-diagram.component.svg',
+  styleUrl: './svg-seq-diagram.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
+export class SvgSeqDiagramComponent {
+  readonly inData = input<readonly SipPacket[]>([]);
+  readonly activePacket = input(0);
+  readonly packetSelected = output<number>();
 
-export class SvgSeqDiagramComponent implements OnInit {
+  readonly diagram = computed(() => {
+    const lanes = new Map<string, number>();
+    const lane = (address: string): number => {
+      const position = lanes.get(address);
+      if (position !== undefined) return position;
+      const x = 126 + laneWidth * lanes.size;
+      lanes.set(address, x);
+      return x;
+    };
 
-  public data: Array<IdataItem>;
-  public startX = 80;
-  public startY = 20;
-  public endY = 300;
-  public nodes: IseqDiagram = {};
-
-  @Input()
-  set inData(data: Array<IdataItem>) {
-    this.data = data;
-    this.structuring(this.data);
-  }
-
-  @Output() toView = new EventEmitter<string>();
-
-  constructor() { }
-
-  ngOnInit(): void {
-  }
-
-  structuring (data: Array<IdataItem>) {
-    this.nodes = {};
-    this.endY = data.length * 50 + 70;
-    data.forEach(
-      (msg, i) => {
-        if (this.nodes[msg.hep_src_ip + ':' + msg.hep_src_port]) {
-          this.nodes[msg.hep_src_ip + ':' + msg.hep_src_port].msgs.push({
-            seq: i + 1,
-            to: msg.hep_dst_ip + ':' + msg.hep_dst_port,
-            date: msg.hep_timestamp,
-            name: msg.sip_first_method,
-            body: msg.hep_payload,
-            name_cseq: msg.sip_cseq_method,
-          });
-          return;
-        }
-        this.nodes[msg.hep_src_ip + ':' + msg.hep_src_port] = {
-          startX: this.getX(this.nodeCounter()),
-          startY: this.startY,
-          endX: this.getX(this.nodeCounter()),
-          msgs: [{
-            seq: i + 1,
-            to: msg.hep_dst_ip + ':' + msg.hep_dst_port,
-            date: msg.hep_timestamp,
-            name: msg.sip_first_method,
-            body: msg.hep_payload,
-            name_cseq: msg.sip_cseq_method,
-          }],
-        };
-      }
-    );
-  }
-
-  getX (index: number): number {
-    return this.startX + index * 170;
-  }
-
-  nodeCounter(): number {
-    return Object.keys(this.nodes).length;
-  }
-
-  methodColor(method: string) {
-    switch (method.charAt(0)) {
-      case '1':
-      case '2':
-      case '3':
-        return 'green';
-      case '4':
-      case '5':
-      case '6':
-        return 'red';
-      default:
-        return 'blue';
-    }
-  }
-
-  methodName(msgs: any) {
-    switch (msgs.name.charAt(0)) {
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-        return msgs.name + '(' + msgs.name_cseq + ')';
-      default:
-        return msgs.name;
-    }
-  }
-
-  chooseToView(body) {
-    this.toView.emit(body);
-  }
+    const packets = this.inData().map((packet, index) => {
+      const source = sipEndpoint(packet.hep_src_ip, packet.hep_src_port);
+      const destination = sipEndpoint(packet.hep_dst_ip, packet.hep_dst_port);
+      const from = lane(source);
+      const to = lane(destination);
+      const y = 83 + rowHeight * index;
+      const direction = to >= from ? 1 : -1;
+      const label = sipPacketLabel(packet);
+      const local = from === to;
+      const line = local
+        ? 'M' + from + ' ' + y + ' h52 v12 h-52'
+        : 'M' + from + ' ' + y + ' H' + to;
+      const arrowY = local ? y + 12 : y;
+      const arrowX = to + (local ? 7 : -direction * 7);
+      return {
+        y, label, line, color: packetColor(packet.sip_first_method),
+        center: local ? from + 51 : (from + to) / 2,
+        stamp: packet.hep_timestamp?.split(/[ T]/).at(-1) ?? '',
+        description: (index + 1) + '. ' + label + ', ' + source + ' → ' + destination,
+        arrow: 'M' + arrowX + ' ' + (arrowY - 4) + ' L' + to + ' ' + arrowY + ' L' + arrowX + ' ' + (arrowY + 4),
+      };
+    });
+    return {
+      lanes: Array.from(lanes, ([address, x]) => ({address, x})),
+      packets,
+      width: lanes.size * laneWidth + 44,
+      height: packets.length * rowHeight + 54,
+    };
+  });
 }

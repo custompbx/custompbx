@@ -74,9 +74,10 @@ export interface Icondition {
   regexes: Array<Iregex>;
   actions: Array<Iaction>;
   antiactions: Array<Iantiaction>;
-  newRegexes: Array<Iregex>;
-  newActions: Array<Iaction>;
-  newAntiactions: Array<Iantiaction>;
+  // Keep draft indices stable while add requests are in flight.
+  newRegexes: Array<Iregex | null>;
+  newActions: Array<Iaction | null>;
+  newAntiactions: Array<Iantiaction | null>;
   new: Array<object>;
   break?: DialplanBreak;
 }
@@ -180,7 +181,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_contexts'];
       return {
         ...state,
-        contexts: reconcileEntityRecord(state.contexts, data || {}),
+        contexts: action.payload.response.error ? state.contexts : reconcileEntityRecord(state.contexts, data || {}),
         errorMessage: action.payload.response.error || null,
       };
     }
@@ -220,8 +221,9 @@ export function reducer(state = initialState, action: All): State {
     case DialplanActionTypes.STORE_MOVE_EXTENSION:
     case DialplanActionTypes.STORE_GET_EXTENSIONS: {
       const id = action.payload.response.id;
-      const data = action.payload.response['dialplan_extensions'];
-      if (!state.contexts[id] || !Array.isArray(data)) {
+      const response = action.payload.response;
+      const data = response['dialplan_extensions'] === null ? [] : response['dialplan_extensions'];
+      if (response.error || !state.contexts?.[id] || !Array.isArray(data)) {
         return {
           ...state,
           errorMessage: action.payload.response.error || null,
@@ -343,14 +345,16 @@ export function reducer(state = initialState, action: All): State {
       }
       const id = ids[0];
 
-      if (!state.contexts[contextId] || !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(data[id])) {
+      const items = data[id] === null ? [] : data[id];
+      if (action.payload.response.error || !state.contexts?.[contextId] ||
+        !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(items)) {
         return {
           ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
 
-      const conditions = (<Array<Icondition>>[...data[id]])
+      const conditions = (<Array<Icondition>>[...items])
         .sort(function (a, b) {
         if (a.position > b.position) {
           return 1;
@@ -639,6 +643,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_REGEX: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,
@@ -686,6 +691,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_ACTION: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,
@@ -733,6 +739,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_ANTIACTION: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,

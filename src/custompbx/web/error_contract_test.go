@@ -6,6 +6,8 @@ import (
 
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
+
+	"github.com/lib/pq"
 )
 
 func TestClassifyOperationError(t *testing.T) {
@@ -41,6 +43,7 @@ func TestConfigurationAndOperationalValidationErrorsUseStableCodes(t *testing.T)
 		{name: "profile missing id", call: runProfileCommand, data: &webStruct.MessageData{Event: "profile"}},
 		{name: "queue missing id", call: runCallcenterQueueCommand, data: &webStruct.MessageData{Event: "queue"}},
 		{name: "module import missing name", call: importConfModules, data: &webStruct.MessageData{Event: "module"}},
+		{name: "unknown module creation", call: fromScratchConfModules, data: &webStruct.MessageData{Event: "module-create", Name: "unsupported-module"}},
 		{name: "xml import missing payload", call: ImportXMLModuleConfig, data: &webStruct.MessageData{Event: "xml"}},
 		{name: "cli missing command", call: runCLICommand, data: &webStruct.MessageData{Event: "cli"}},
 		{name: "hep missing ids", call: GetHEPDetails, data: &webStruct.MessageData{Event: "hep"}},
@@ -93,6 +96,22 @@ func TestRegistryHandlerRecoversAfterTransientDependencyFailure(t *testing.T) {
 
 func TestDependencyErrorResponseIsRetryable(t *testing.T) {
 	response := dependencyErrorResponse("event", errors.New("database unavailable"))
+	if response.ErrorCode != errorCodeDependencyUnavailable || !response.Retryable {
+		t.Fatalf("unexpected dependency response: %+v", response)
+	}
+}
+
+func TestNamedItemCreationDistinguishesConflictsFromDependencyFailures(t *testing.T) {
+	for _, err := range []error{
+		errors.New("context name already exists"),
+		&pq.Error{Code: "23505", Message: "duplicate key value"},
+	} {
+		response := addNamedItemErrorResponse("create", err)
+		if response.MessageType != "create" || response.ErrorCode != errorCodeConflict || response.Retryable {
+			t.Fatalf("unexpected duplicate name response: %+v", response)
+		}
+	}
+	response := addNamedItemErrorResponse("create", errors.New("database offline"))
 	if response.ErrorCode != errorCodeDependencyUnavailable || !response.Retryable {
 		t.Fatalf("unexpected dependency response: %+v", response)
 	}

@@ -68,13 +68,8 @@
         </section>
       </div>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-        <form class="cpbx-form-panel" (ngSubmit)="onTableSubmit()">
-          <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.name' | transloco }}</span>
-<input placeholder="New table name" required name="name" [(ngModel)]="newTableName" class="cpbx-input">
-</label>
-          <button class="cpbx-button cpbx-button--primary" type="submit">{{ 'common.actions.submit' | transloco }}</button>
-        </form>
+        <app-add-name-form nameLabel="common.fields.name" [create]="createTable"
+          (showList)="selectedIndex = 0" />
       </div>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">
         <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">

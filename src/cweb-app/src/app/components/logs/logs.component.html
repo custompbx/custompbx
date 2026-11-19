@@ -1,128 +1,88 @@
-<app-inner-header name="Logs" translationKey="navigation.logs" [loadCounter]="loadCounter()"></app-inner-header>
-<div class="logs-card">
-  <div class="cpbx-form-panel">
-    <button class="switch-button cpbx-button cpbx-button--secondary"
-            (click)="getRecords()">
-      {{'ui.getRecords' | transloco}}
-    </button>
-  </div>
-  <div class="cpbx-form-panel">
-    <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.field' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().field" [disabled]="!columns">
-<option [ngValue]="null" disabled hidden>{{'ui.field' | transloco}}</option>
-        <option [ngValue]="null">
-          ---
-        </option>
-        @for (val of columns; track val) {
-          <option [ngValue]="val">
-            {{ val }}
-          </option>
-        }
-      </select>
-</label>
+<app-inner-header name="Logs" translationKey="navigation.logs" [loadCounter]="query.loading() ? 1 : 0" />
+<app-tab-nav ariaLabelKey="navigation.logs" [tabs]="['Search', 'Details']" [tabKeys]="['common.tabs.search', 'common.tabs.details']"
+  [selectedIndex]="activeTab()" [disabled]="[false, !inspection.row()]" (selectedIndexChange)="selectedTab.set($event)" />
 
-    <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.operand' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="filter().operand" [disabled]="!filter().field">
-<option [ngValue]="null" disabled hidden>{{'ui.operand' | transloco}}</option>
-        @for (val of operands; track val) {
-          <option [ngValue]="val">
-            {{ val }}
-          </option>
-        }
-      </select>
-</label>
-
-    <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.value' | transloco}}</span>
-<input name="Value" [(ngModel)]="filter().field_value" [disabled]="!filter().operand" required [placeholder]="'ui.value' | transloco" class="cpbx-input">
-</label>
-    @if (!filters()[toEditFilter()]) {
-      <button class="switch-button cpbx-button cpbx-button--secondary"
-              [disabled]="!filter().field_value || !filter().operand || !filter().field"
-              (click)="addFilter()">
-        {{'ui.addFilter' | transloco}}
-      </button>
-    } @else {
-      <button class="switch-button cpbx-button cpbx-button--primary"
-              [disabled]="!filter().field_value || !filter().operand || !filter().field"
-              (click)="saveFilter()">
-        {{'ui.editFilter' | transloco}}
-      </button>
-    }
-    <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'ui.sortField' | transloco}}</span>
-<select class="cpbx-select" [(ngModel)]="sortColumns" [disabled]="!columns">
-<option [ngValue]="null" disabled hidden>{{'ui.sortField' | transloco}}</option>
-        <option [ngValue]="null">
-          ---
-        </option>
-        <option *ngFor="let val of columns" [ngValue]="val">
-          {{ val }}
-        </option>
-      </select>
-</label>
-    <label class="cpbx-checkbox checkbox-spacer-left">
-      <input class="cpbx-checkbox__input" type="checkbox" [(ngModel)]="sortObject().desc"
-        [disabled]="sortObject().fields.length == 0 && !sortColumns">
-      <span>DESC</span>
-    </label>
-    <button class="switch-button cpbx-button cpbx-button--secondary"
-            [disabled]="!sortColumns"
-            (click)="addSorter()">
-      {{'ui.addSorting' | transloco}}
-    </button>
-  </div>
-  <div class="chips-pad">
-    <div class="cpbx-chip-list" aria-label="Filter selection">
-      @for (filterItem of filters(); track $index; let i = $index) {
-        <span class="cpbx-chip">
-          <button type="button" class="cpbx-chip__label" (click)="editFilter(i)">{{ filterItem.field }} {{ filterItem.operand }} {{ filterItem.field_value }}</button>
-          <button type="button" class="cpbx-chip__remove" (click)="removeFilter(filterItem)" aria-label="Remove filter">×</button>
-        </span>
-      }
-      @if (sortObject().fields.length > 0) {
-        <span class="cpbx-chip cpbx-chip--sort">
-          <span>ORDER BY </span>
-          @for (sort of sortObject().fields; track $index; let i = $index) {
-            <span>
-              {{ sort }}
-              @if (i < sortObject().fields.length - 1) {
-                <i>,</i>
+<app-record-browser mode="logs" [hidden]="activeTab() !== 0" [query]="query" [pageSizes]="paginationScale" [columns]="columns">
+  <label record-options class="cpbx-checkbox">
+    <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="wrapLines()" (ngModelChange)="wrapLines.set($event)">
+    <span>{{'ui.wrapLines' | transloco}}</span>
+  </label>
+  <label record-options class="cpbx-checkbox">
+    <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="showAllColumns()" (ngModelChange)="showAllColumns.set($event)">
+    <span>{{'ui.allColumns' | transloco}}</span>
+  </label>
+  <div record-table class="record-table-window" tabindex="0" role="region" [attr.aria-label]="'recordsUx.results' | transloco">
+    <table class="cpbx-data-table record-table log-table" role="table"
+      [class.record-table--wide]="showAllColumns()" [class.record-table--compact]="!showAllColumns()">
+      <thead>
+        <tr>
+          <th class="record-time" scope="col">{{'workspaceUx.time' | transloco}}</th>
+          <th class="log-level" scope="col">{{'recordsUx.logLevel' | transloco}}</th>
+          <th scope="col">{{'ui.logText' | transloco}}</th>
+          @if (showAllColumns()) {
+            @for (field of metadataColumns; track field) {
+              <th scope="col">{{field}}</th>
+            }
+          }
+          <th class="record-actions" scope="col"><span class="sr-only">{{'common.pageActions' | transloco}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of list(); track $index; let index = $index) {
+          @let severity = level(row['log_level']);
+          <tr>
+            <td class="record-time"><bdi>{{displayValue(row['created'] ?? row['record_timestamp'])}}</bdi></td>
+            <td class="log-level">
+              <span class="status-badge" [class.danger]="severity.tone === 'danger'" [class.warning]="severity.tone === 'warning'"
+                [class.success]="severity.tone === 'success'">{{severity.label}}</span>
+            </td>
+            <td class="record-mobile-full">
+              <bdi class="record-ellipsis log-preview" [class.log-preview--wrapped]="wrapLines()">{{row.body || '—'}}</bdi>
+            </td>
+            @if (showAllColumns()) {
+              @for (field of metadataColumns; track field) {
+                <td><bdi class="record-ellipsis" [title]="displayValue(row[field])">{{displayValue(row[field])}}</bdi></td>
               }
-            </span>
-          }
-          @if (sortObject().desc) {
-            <span>DESC</span>
-          } @else {
-            <span>ASC</span>
-          }
-          <button type="button" class="cpbx-chip__remove" (click)="clearSorting()" aria-label="Clear sorting">×</button>
-        </span>
-      }
-    </div>
-  </div>
-  @if (list().length > 0) {
-    <div>
-      <div class="log-container">
-        @for (item of list(); track $index) {
-          <ng-container>
-          <pre [ngClass]="colors[item['log_level']] + ' ' + 'pre-margin'"
-               [title]="item['user_data']">{{ item['body'] }}</pre>
-          </ng-container>
+            }
+            <td class="record-actions record-mobile-full">
+              <div class="record-row-actions">
+                <button class="cpbx-button cpbx-button--secondary record-row-open" type="button"
+                  [disabled]="query.loading()" (click)="openDetails(index)">{{'common.tabs.details' | transloco}}</button>
+                <app-record-links mode="logs" [row]="row" />
+              </div>
+            </td>
+          </tr>
         }
+      </tbody>
+    </table>
+  </div>
+</app-record-browser>
+
+@if (activeTab() === 1 && inspection.row(); as row) {
+  @let severity = level(row['log_level']);
+  <app-record-details mode="logs" title="recordsUx.logDetails" [row]="row" [index]="inspection.index()"
+    [count]="list().length" [copyText]="row.body ?? ''" (move)="inspection.select($event)">
+    <div class="log-inspector">
+      <div class="log-message-toolbar">
+        <span class="status-badge" [class.danger]="severity.tone === 'danger'" [class.warning]="severity.tone === 'warning'"
+          [class.success]="severity.tone === 'success'">{{severity.label}}</span>
+        <bdi class="text-muted">{{displayValue(row['created'] ?? row['record_timestamp'])}}</bdi>
+        <label class="cpbx-checkbox">
+          <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="wrapMessage()" (ngModelChange)="wrapMessage.set($event)">
+          <span>{{'ui.wrapLines' | transloco}}</span>
+        </label>
       </div>
+      <pre class="log-message" dir="ltr" tabindex="0" [class.log-message--wrapped]="wrapMessage()"
+        [attr.aria-label]="'ui.logText' | transloco">{{row.body || '—'}}</pre>
+      <dl class="log-metadata">
+        <div>
+          <dt>{{'recordsUx.source' | transloco}}</dt>
+          <dd><bdi>{{displayValue(row['log_file'])}}@if (row['log_line']) {<span>:{{row['log_line']}}</span>}</bdi></dd>
+        </div>
+        <div><dt>{{'workspaceUx.channelId' | transloco}}</dt><dd><bdi>{{displayValue(row['user_data'])}}</bdi></dd></div>
+        <div><dt>{{'recordsUx.logFunction' | transloco}}</dt><dd><bdi>{{displayValue(row['log_func'])}}</bdi></dd></div>
+        <div><dt>{{'recordsUx.logChannel' | transloco}}</dt><dd><bdi>{{displayValue(row['text_channel'])}}</bdi></dd></div>
+      </dl>
     </div>
-  }
-  @if (pageTotal() > 0) {
-    <app-paginator
-      [length]="pageTotal()"
-      [pageIndex]="pageEvent().pageIndex"
-      [pageSize]="pageEvent().pageSize"
-      [pageSizeOptions]="paginationScale"
-      (page)="pageEvent.set($event)"
-      [showFirstLastButtons]="true">
-    </app-paginator>
-  }
-</div>
+  </app-record-details>
+}

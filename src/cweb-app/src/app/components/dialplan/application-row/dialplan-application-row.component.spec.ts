@@ -26,8 +26,12 @@ describe('DialplanApplicationRowComponent', () => {
   });
 
   it('does not save an unchanged persisted row', () => {
+    const emitted: unknown[] = [];
+    fixture.componentInstance.save.subscribe(value => emitted.push(value));
     const save = fixture.nativeElement.querySelector('.cpbx-button--primary') as HTMLButtonElement;
-    expect(save.disabled).toBeTrue();
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    save.click();
+    expect(emitted).toEqual([]);
   });
 
   it('uses cancel and no toggle for a draft row', () => {
@@ -37,16 +41,20 @@ describe('DialplanApplicationRowComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Disable');
   });
 
-  it('saves a changed valid row on Enter', () => {
+  it('saves changed multiline data with Ctrl+Enter', async () => {
+    await fixture.whenStable();
     const emitted: unknown[] = [];
     fixture.componentInstance.save.subscribe(value => emitted.push(value));
-    const inputs = fixture.nativeElement.querySelectorAll('input') as NodeListOf<HTMLInputElement>;
-    inputs[1].value = 'sofia/internal/1000';
-    inputs[1].dispatchEvent(new Event('input'));
+    const data = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    data.value = 'first line\nsecond line';
+    data.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    inputs[1].dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
 
-    expect(emitted).toEqual([fixture.componentInstance.item()]);
+    data.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+    expect(emitted).toEqual([]);
+
+    data.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}));
+    expect(emitted).toEqual([{...fixture.componentInstance.item(), data: 'first line\nsecond line'}]);
   });
 
   it('does not save an unchanged persisted row on Enter', () => {

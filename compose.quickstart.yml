@@ -1,0 +1,79 @@
+name: custompbx-quickstart
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: custompbx
+      POSTGRES_PASSWORD: custompbx
+      POSTGRES_DB: custompbx
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      default:
+        aliases: [postgres-host]
+
+  custompbx:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    working_dir: /var/lib/custompbx
+    environment:
+      CUSTOMPBX_CONFIG: /var/lib/custompbx/config.json
+      CUSTOMPBX_DEMO_CDR_BOOTSTRAP: "true"
+    # Keep generated config and credentials outside the application's image volume.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -e "$$CUSTOMPBX_CONFIG" ]; then
+          umask 077
+          cat /etc/custompbx/config.example.json > "$$CUSTOMPBX_CONFIG.tmp"
+          mv "$$CUSTOMPBX_CONFIG.tmp" "$$CUSTOMPBX_CONFIG"
+        fi
+        exec /usr/local/bin/cpbx
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 18
+    ports:
+      - "127.0.0.1:${CUSTOMPBX_WEB_PORT:-8080}:8080/tcp"
+    volumes:
+      - custompbx-data:/var/lib/custompbx
+      - ./docker/config.example.json:/etc/custompbx/config.example.json:ro
+      - freeswitch-recordings:/var/lib/custompbx/recordings
+    networks:
+      default:
+        aliases: [custompbx-host]
+
+  freeswitch:
+    image: ghcr.io/custompbx/freeswitch:latest
+    hostname: freeswitch-host
+    restart: unless-stopped
+    depends_on:
+      custompbx:
+        # CustomPBX becomes ready once this service connects via ESL.
+        condition: service_started
+    volumes:
+      - freeswitch-recordings:/var/lib/freeswitch/recordings
+    networks:
+      default:
+        aliases: [freeswitch-host]
+
+volumes:
+  postgres-data:
+  custompbx-data:
+  freeswitch-recordings:

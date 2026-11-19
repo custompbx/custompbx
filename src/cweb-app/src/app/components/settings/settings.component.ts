@@ -40,7 +40,7 @@ import {
 } from '../../store/settings/settings.actions';
 import {ConfirmationService} from '../../services/confirmation.service';
 import {ToastService} from '../../services/toast.service';
-import { AbstractControl, FormsModule, UntypedFormGroup } from '@angular/forms';
+import { AbstractControl, FormsModule } from '@angular/forms';
 import { GetDirectoryDomains, GetDirectoryUsers } from '../../store/directory/directory.actions';
 import { InnerHeaderComponent } from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
@@ -51,6 +51,7 @@ import {IconComponent} from '../icon/icon.component';
 import {SUPPORTED_LOCALES} from '../../i18n/locale.registry';
 import {LocaleService} from '../../i18n/locale.service';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../add-name-form/add-name-form.component';
 import {
   selectNewWebUsersTemplateParameters,
   selectNewWebUsersTemplateVariables,
@@ -73,7 +74,7 @@ import {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-settings',
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.css']
@@ -120,17 +121,12 @@ export class SettingsComponent {
 
   // --- Local Component State & Constants ---
   public readonly userLocales = SUPPORTED_LOCALES;
-  public login: string = '';
   public password: string = '';
-  public groupId: 0 = 0;
+  public groupId: number | null = null;
   public acceptFile: 'image/*' = 'image/*';
-  public templateName: string = '';
-  public domainId: number = 0;
-  public newUserFormSent: UntypedFormGroup | null = null; // Stays as a mutable property
+  public domainId: number | null = null;
 
-  // --- Effects for Side Effects (Error Handling, Form Reset) ---
-
-  // Handles errors from the settings state and form reset logic
+  // Handles errors from the settings state
   private settingsSideEffect = effect(() => {
     const settingsError = this.settingsError();
     if (settingsError) {
@@ -138,14 +134,6 @@ export class SettingsComponent {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    }
-
-    // Logic to reset the form after a successful user submission
-    // We observe the users signal to detect changes that likely indicate success.
-    const users = this.users();
-    if (this.newUserFormSent) {
-      this.newUserFormSent.reset();
-      this.newUserFormSent = null;
     }
   });
 
@@ -180,10 +168,7 @@ export class SettingsComponent {
     this.store.dispatch(new SetSettings(this.settings())); // Accessing signal value with parentheses
   }
 
-  onNewUserSubmit(f: any) {
-    this.newUserFormSent = f.form;
-    this.store.dispatch(new AddWebUser(f.value));
-  }
+  readonly createWebUser = (name: string) => new AddWebUser({login: name, password: this.password, group_id: this.groupId});
 
   updatePassword(id: number, pass: string) {
     this.store.dispatch(new UpdateWebUserPassword({password: pass, id: id}));
@@ -317,11 +302,8 @@ export class SettingsComponent {
     this.store.dispatch(new GetWebDirectoryUsersTemplates(null));
   }
 
-  AddWebUsersTemplates() {
-    this.store.dispatch(
-      new AddWebDirectoryUsersTemplate({data: {name: this.templateName, domain: {id: this.domainId}}})
-    );
-  }
+  readonly createTemplate = (name: string) =>
+    new AddWebDirectoryUsersTemplate({data: {name, domain: {id: this.domainId}}});
 
   delWebUsersTemplates(id: number) {
     this.store.dispatch(new DelWebDirectoryUsersTemplate({id: id}));

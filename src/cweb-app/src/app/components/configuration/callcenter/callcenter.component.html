@@ -503,38 +503,25 @@
               </div>
             </section>
           </div>
-          <div appCpbxTabPanel [active]="selectedIndex === 1">
-            <form class="cpbx-form-panel" (ngSubmit)="AddCallcenterQueue()">
+          <div appCpbxTabPanel [active]="selectedIndex === 1" class="cpbx-create-grid">
+            <app-add-name-form nameLabel="ui.queueName" [create]="createQueue"
+              (showList)="mainTabChanged(0)" />
+            <app-add-name-form nameLabel="ui.newAgentName" [create]="createAgent"
+              (showList)="mainTabChanged(0)" />
+            <app-add-name-form #tierAdd nameLabel="ui.tierAgentName" [create]="createTier"
+              [disabled]="!list().queues?.[queueId]"
+              (showList)="mainTabChanged(0)">
               <label class="cpbx-field cpbx-field--md">
-                <span class="cpbx-label">{{'ui.queueName' | transloco}}</span>
-                <input class="cpbx-input" placeholder="New queue name" required name="name" [(ngModel)]="newQueueName">
-              </label>
-              <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!newQueueName">{{'common.actions.submit' | transloco}}</button>
-            </form>
-            <form class="cpbx-form-panel" (ngSubmit)="AddCallcenterAgent()">
-              <label class="cpbx-field cpbx-field--md">
-                <span class="cpbx-label">{{'ui.newAgentName' | transloco}}</span>
-                <input class="cpbx-input" placeholder="New agent name" name="name" [(ngModel)]="newAgentName" required>
-              </label>
-              <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!newAgentName">{{'common.actions.submit' | transloco}}</button>
-            </form>
-            <form class="cpbx-form-panel" (ngSubmit)="AddCallcenterTier()">
-              <label class="cpbx-field cpbx-field--md">
-                <span class="cpbx-label">{{'ui.queue' | transloco}}</span>
-                <select class="cpbx-select" required name="queue" [(ngModel)]="queueId">
-                  @for (val of onlyValues(list().queues); track trackByFnId($index, val)) {
-                    <option [ngValue]="val.id">
-                      {{val.name}}
-                    </option>
+                <span class="cpbx-label">{{ 'ui.queue' | transloco }}</span>
+                <select class="cpbx-select" [attr.aria-label]="'ui.queue' | transloco" [ngModelOptions]="{standalone: true}"
+                  [(ngModel)]="queueId" [disabled]="tierAdd.busy()">
+                  <option [ngValue]="null" disabled>{{ 'ui.queue' | transloco }}</option>
+                  @for (queue of onlyValues(list().queues); track queue.id) {
+                    <option [ngValue]="queue.id">{{ queue.name }}</option>
                   }
                 </select>
               </label>
-              <label class="cpbx-field cpbx-field--md">
-                <span class="cpbx-label">{{'ui.tierAgentName' | transloco}}</span>
-                <input class="cpbx-input" placeholder="Agent name" name="name" [(ngModel)]="agentName" required>
-              </label>
-              <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!queueId || !agentName">{{'common.actions.submit' | transloco}}</button>
-            </form>
+            </app-add-name-form>
           </div>
           <div appCpbxTabPanel [active]="selectedIndex === 2">
             <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">

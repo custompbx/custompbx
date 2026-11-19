@@ -433,6 +433,7 @@ func (r *Regexes) RegexList() []*Regex {
 		}
 		regexes = append(regexes, ex)
 	}
+	sort.Slice(regexes, func(i, j int) bool { return regexes[i].Id < regexes[j].Id })
 	return regexes
 }
 
@@ -647,7 +648,6 @@ func (c *Context) CacheFullXML() {
 			xmlCon.Minute = con.Minute
 			xmlCon.Week = con.Week
 			xmlCon.Yday = con.Yday
-			xmlCon.Yday = con.Yday
 			xmlCon.Minday = con.Minday
 			xmlCon.DateTime = con.DateTime
 			xmlCon.TzOffset = con.TzOffset
@@ -656,6 +656,7 @@ func (c *Context) CacheFullXML() {
 			xmlCon.Attrwday = con.Wday
 			xmlCon.Attrmweek = con.Mweek
 			xmlCon.Attrmon = con.Mon
+			xmlCon.Attrmday = con.Mday
 			xmlCon.Attrhour = con.Hour
 			for _, act := range con.Actions.ActionsList() {
 				xmlAct := new(xmlStruct.Action)

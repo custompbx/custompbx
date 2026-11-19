@@ -1,0 +1,56 @@
+:host { display: block; }
+
+.trace-controls, .trace-step__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .65rem;
+}
+
+.trace-panel p, .trace-panel h4, .trace-summary, .trace-timeline { margin: 0; }
+.trace-status:empty { display: none; }
+
+.trace-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem 1.2rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: .6rem;
+}
+
+.trace-summary dt, .trace-step small { color: var(--cpbx-text-muted); }
+.trace-summary dd { margin: .15rem 0 0; font-weight: 600; }
+.trace-uuid { grid-column: 1 / -1; }
+
+.trace-timeline {
+  display: grid;
+  gap: .4rem;
+  list-style: none;
+  padding: 0;
+}
+
+.trace-step {
+  display: grid;
+  row-gap: .35rem;
+  padding: .6rem .8rem;
+  border: 1px solid var(--cpbx-border);
+  border-inline-start: 3px solid var(--cpbx-primary);
+  border-radius: .4rem;
+}
+
+.trace-step[data-outcome="pass"], .trace-step[data-outcome="finished"] { border-inline-start-color: var(--cpbx-success); }
+.trace-step[data-outcome="fail"] { border-inline-start-color: var(--cpbx-danger); }
+.trace-step[data-outcome="skipped"] { border-inline-start-color: var(--cpbx-text-muted); }
+
+.trace-outcome {
+  padding: .05rem .4rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: .35rem;
+  font-size: .875em;
+}
+
+.trace-step__heading { align-items: baseline; }
+.trace-summary dd, .trace-step code, .trace-logs { overflow-wrap: anywhere; }
+.trace-value { unicode-bidi: plaintext; white-space: pre-wrap; }
+.trace-logs { padding-inline-start: 1.25rem; }

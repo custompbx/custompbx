@@ -1,23 +1,39 @@
-.fs-cli-card {
-  background: #fff;
-  border-radius: var(--cpbx-panel-radius);
-  margin: var(--cpbx-page-gutter);
-  min-height: 18rem;
-  padding: 1px 0 1rem;
+.fs-cli-card { width: auto; margin: var(--cpbx-page-gutter); min-width: 0; padding: 1rem; }
+
+.fs-cli-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .6rem .8rem;
+  max-width: 55rem;
 }
+
+.fs-cli-command { min-width: 0; }
+.fs-cli-submit { white-space: nowrap; }
+.fs-cli-syntax {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cpbx-text-muted);
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+.fs-cli-syntax code { unicode-bidi: isolate; }
 
 .term-field {
-  background-color: black;
-  color: #efefef;
-  font: 1.3rem Inconsolata, monospace;
-  min-height: 30px;
-  padding: 20px;
-  line-height: 30px;
-  width: fit-content;
-  min-width: 97%;
+  margin-block-start: 1rem;
+  padding: 1rem;
+  max-height: min(65vh, 48rem);
+  overflow: auto;
+  border-radius: var(--cpbx-radius);
+  background: #172033;
+  color: #eef3fc;
 }
 
-.term-body {
-  margin: 0;
-}
+.term-body { margin: 0; font: .9rem/1.55 ui-monospace, monospace; }
 
+@media (max-width: 520px) {
+  .fs-cli-card { margin: var(--cpbx-space-3); padding: .75rem; }
+  .fs-cli-form { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .fs-cli-submit { justify-self: start; }
+  .fs-cli-syntax { grid-row: 2; }
+}

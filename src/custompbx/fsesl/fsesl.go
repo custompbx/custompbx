@@ -6,6 +6,7 @@ import (
 	"custompbx/cache"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
+	"custompbx/dialplantrace"
 	"custompbx/intermediateDB"
 	"custompbx/logsafe"
 	"custompbx/mainStruct"
@@ -578,11 +579,14 @@ func Connect(eventChannel chan interface{}, logsChannel chan mainStruct.LogType)
 	if esl != nil && esl.Connected() {
 		return
 	}
+	webcache.SetDashboardFreeSWITCH(mainStruct.FreeSWITCHMetrics{})
 	var err error
 	evFilters := make(map[string][]string)
 	evFilters[EventName] = append(evFilters[EventName], NameChannelCreate)
 	evFilters[EventName] = append(evFilters[EventName], NameChannelAnswer)
 	evFilters[EventName] = append(evFilters[EventName], NameChannelDestroy)
+	evFilters[EventName] = append(evFilters[EventName], nameChannelStateEvent, nameChannelExecute, nameChannelExecuteComplete)
+	evFilters[EventName] = append(evFilters[EventName], nameHeartbeat)
 	evFilters[EventName] = append(evFilters[EventName], NameCustom)
 	evFilters[EventName] = append(evFilters[EventName], NamePublish)
 	evFilters[EventName] = append(evFilters[EventName], NameUnPublish)
@@ -591,23 +595,27 @@ func Connect(eventChannel chan interface{}, logsChannel chan mainStruct.LogType)
 
 	// We are interested in heartbeats, channel_answer, channel_hangup define handler for them
 	evHandlers := map[string][]func(string, int){
-		NameChannelCreate:      {func(event string, id int) { channelCreateHandler(event, id, eventChannel) }},
-		NameChannelAnswer:      {func(event string, id int) { channelAnswerHandler(event, id, eventChannel) }},
-		NameChannelDestroy:     {func(event string, id int) { channelDestroyHandler(event, id, eventChannel) }},
-		NameCSRegister:         {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
-		NameCSUnregister:       {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
-		NameCSExpire:           {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
-		NameCSInfo:             {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
-		NameCSGatewayAdd:       {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
-		NameCSGatewayDelete:    {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
-		NameCSGatewayState:     {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
-		NamePublish:            {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
-		NameUnPublish:          {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
-		NameModuleUnload:       {func(event string, id int) { moduleHandler(event, id, eventChannel) }},
-		NameModuleLoad:         {func(event string, id int) { moduleHandler(event, id, eventChannel) }},
-		NameCVLogin:            {func(event string, id int) { vertoRegsHandler(event, id, eventChannel) }},
-		NameCVClientDisconnect: {func(event string, id int) { vertoRegsHandler(event, id, eventChannel) }},
-		NameCCallcenter:        {func(event string, id int) { callcenterHandler(event, id, eventChannel) }},
+		NameChannelCreate:          {func(event string, id int) { channelCreateHandler(event, id, eventChannel) }},
+		NameChannelAnswer:          {func(event string, id int) { channelAnswerHandler(event, id, eventChannel) }},
+		NameChannelDestroy:         {func(event string, id int) { channelDestroyHandler(event, id, eventChannel) }},
+		nameChannelStateEvent:      {traceChannelEvent},
+		nameChannelExecute:         {traceChannelEvent},
+		nameChannelExecuteComplete: {traceChannelEvent},
+		nameHeartbeat:              {dashboardHeartbeat},
+		NameCSRegister:             {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
+		NameCSUnregister:           {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
+		NameCSExpire:               {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
+		NameCSInfo:                 {func(event string, id int) { sofiaRegsHandler(event, id, eventChannel) }},
+		NameCSGatewayAdd:           {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
+		NameCSGatewayDelete:        {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
+		NameCSGatewayState:         {func(event string, id int) { sofiaGatewayHandler(event, id, eventChannel) }},
+		NamePublish:                {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
+		NameUnPublish:              {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
+		NameModuleUnload:           {func(event string, id int) { moduleHandler(event, id, eventChannel) }},
+		NameModuleLoad:             {func(event string, id int) { moduleHandler(event, id, eventChannel) }},
+		NameCVLogin:                {func(event string, id int) { vertoRegsHandler(event, id, eventChannel) }},
+		NameCVClientDisconnect:     {func(event string, id int) { vertoRegsHandler(event, id, eventChannel) }},
+		NameCCallcenter:            {func(event string, id int) { callcenterHandler(event, id, eventChannel) }},
 		// "CUSTOM sofia::profile_start": {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
 		// "CUSTOM sofia::profile_stop": {func(event string, id int) { sofiaProfileHandler(event, id, eventChannel) }},
 	}
@@ -664,6 +672,7 @@ func StartListenFSEvents() {
 }
 
 func logHandlerFunc(headers map[string]string, body string, logsChannel chan mainStruct.LogType) {
+	dialplantrace.Default.FreeSWITCHLog(headers["Log-File"], headers["User-Data"], body)
 	logLine, err := strconv.Atoi(headers["Log-Line"])
 	if err != nil {
 		logLine = 0
@@ -835,6 +844,7 @@ func channelDestroyHandler(event string, id int, eventChannel chan interface{}) 
 	defer channelStateMu.Unlock()
 	var filterHeaders []string
 	eventMap := fsock.FSEventStrToMap(event, filterHeaders)
+	dialplantrace.Default.Hangup(eventMap[NameChannelUuid], eventMap["Hangup-Cause"])
 	logDelayedChannelEvent(eventMap)
 
 	cCache := pbxcache.GetChannelsCache()
@@ -946,6 +956,8 @@ func cleanupUnknownDestroyedChannel(eventMap map[string]string, eventChannel cha
 	eventChannel <- user
 }
 
+var sipRegistrationsMu sync.Mutex
+
 func sofiaRegsHandler(event string, id int, eventChannel chan interface{}) {
 	if !altData.IsDirectoryEnabled() {
 		return
@@ -974,34 +986,12 @@ func sofiaRegsHandler(event string, id int, eventChannel chan interface{}) {
 		log.Println("no user: " + userName)
 		return
 	}
-	directoryCache := cache.GetDirectoryCache()
-	cDomain := directoryCache.DomainCache.GetById(domain.Id)
-	if cDomain == nil {
-		cDomain = directoryCache.DomainCache.SetByData(domain.Id, domain.Name, 0)
-	}
-	cUser := directoryCache.UserCache.GetById(user.Id)
-	if cUser == nil {
-		cUser = directoryCache.UserCache.SetByData(user.Id, user.Name, false)
-	}
-	if len(eventMap[HeaderStatus]) > 10 && eventMap[HeaderStatus][:10] == "Registered" {
-		if cUser.SipRegister {
-			return
-		}
-		cUser.SipRegister = true
-		cDomain.SipRegsCounter++
-		cUser.UpdateUser(user)
-		eventChannel <- user
-	} else {
-		if !cUser.SipRegister {
-			return
-		}
-		cUser.SipRegister = false
-		cDomain.SipRegsCounter--
-		cUser.UpdateUser(user)
+	sipRegistrationsMu.Lock()
+	changed := cache.GetDirectoryCache().SetSIPRegistration(user, domain, strings.HasPrefix(eventMap[HeaderStatus], "Registered"))
+	sipRegistrationsMu.Unlock()
+	if changed {
 		eventChannel <- user
 	}
-	domain.SipRegsCounter = cDomain.SipRegsCounter
-	eventChannel <- &mainStruct.Dashboard{FSMetrics: &mainStruct.FSMetrics{DomainSipRegs: map[string]int{domain.Name: domain.SipRegsCounter}}}
 }
 
 func GetDomainsWithNames() map[string]*altStruct.DirectoryDomain {
@@ -1060,6 +1050,8 @@ func sofiaProfileHandler(event string, id int, eventChannel chan interface{}) {
 		profile.Started = true
 		profile.Uri = eventMap[HeaderProfileUri]
 	} else if eventMap[EventName] == NameUnPublish {
+		profile.Started = false
+		profile.State = ""
 		gateways := altData.GetSofiaProfileGateways(profile.Id)
 		eventChannel <- &mainStruct.Dashboard{FSMetrics: &mainStruct.FSMetrics{SofiaGateways: &gateways}}
 		for _, gateway := range gateways {
@@ -1094,7 +1086,7 @@ func sofiaGatewayHandler(event string, id int, eventChannel chan interface{}) {
 		gateway.State = eventMap[HeaderState]
 	}
 
-	eventChannel <- &mainStruct.Dashboard{FSMetrics: &mainStruct.FSMetrics{SofiaGateways: gateway}}
+	eventChannel <- &mainStruct.Dashboard{FSMetrics: &mainStruct.FSMetrics{SofiaGateways: []*altStruct.ConfigSofiaProfileGateway{gateway}}}
 	eventChannel <- gateway
 }
 
@@ -1243,6 +1235,8 @@ func callcenterHandler(event string, id int, eventChannel chan interface{}) {
 }
 
 func GetDirectorySipRegs() {
+	sipRegistrationsMu.Lock()
+	defer sipRegistrationsMu.Unlock()
 	if esl == nil || !esl.Connected() {
 		return
 	}
@@ -1259,7 +1253,10 @@ func GetDirectorySipRegs() {
 		return
 	}
 	domains := GetDomainsWithNames()
-	directoryCache := cache.GetDirectoryCache()
+	if domains == nil {
+		return
+	}
+	registered := make(map[int64]*altStruct.DirectoryDomainUser)
 	for _, reg := range regs.Registrations {
 		domain := domains[reg.Realm]
 		if domain == nil {
@@ -1271,19 +1268,10 @@ func GetDirectorySipRegs() {
 			log.Println("no user")
 			continue
 		}
-		cDomain := directoryCache.DomainCache.GetById(domain.Id)
-		if cDomain == nil {
-			cDomain = directoryCache.DomainCache.SetByData(domain.Id, domain.Name, 0)
-		}
-		cUser := directoryCache.UserCache.GetById(user.Id)
-		if cUser == nil {
-			cUser = directoryCache.UserCache.SetByData(user.Id, user.Name, false)
-		}
-		cDomain.SipRegsCounter++
-		cUser.SipRegister = true
-		//domain.SipRegsCounter++
-		//user.SipRegister = true
+		user.Parent = domain
+		registered[user.Id] = user
 	}
+	cache.GetDirectoryCache().ReplaceSIPRegistrations(domains, registered)
 }
 
 func GetChannels(eventChannels ...chan interface{}) {
@@ -1566,6 +1554,9 @@ func SetModuleLoadedStatus(name string) {
 	}
 	if name == mainStruct.ModAcl {
 		module.Loaded = true
+		return
+	}
+	if esl == nil || !esl.Connected() {
 		return
 	}
 
@@ -2029,27 +2020,25 @@ func ParseDirectoryUsersXML(domainId int64, rawXML string) error {
 	return nil
 }
 
-func GetXMLConfigurations() {
+func GetXMLConfigurations() (int, error) {
 	if esl == nil || !esl.Connected() {
-		return
+		return 0, errors.New("no esl connection")
 	}
 	rawXML, err := esl.SendApiCmd("xml_locate configuration")
 	if err != nil {
-		return
+		return 0, err
 	}
 	var configurationXML xmlStruct.Section
 	err = xml.Unmarshal([]byte(rawXML), &configurationXML)
 
 	if err != nil {
-		fmt.Println(err)
-		return
+		return 0, err
 	}
 
-	if configurationXML.Configuration != nil {
-		for _, eslConfig := range configurationXML.Configuration {
-			_ = InitConfigModule(eslConfig)
-		}
+	if len(configurationXML.Configuration) == 0 {
+		return 0, errors.New("config not recognized")
 	}
+	return importModuleConfigurations(configurationXML.Configuration, true)
 }
 
 func GetXMLModuleConfiguration(confName string) error {
@@ -2091,30 +2080,74 @@ func GetXMLModuleConfigurationStruct(confName string) (*xmlStruct.Configuration,
 	return configurationXML, nil
 }
 
-func ParseConfigXML(rawXML string) error {
-	var sectionXML xmlStruct.Section
-	err := xml.Unmarshal([]byte(rawXML), &sectionXML)
+func ParseConfigXML(rawXML string) (int, error) {
+	configurations, err := parseModuleConfigurations(rawXML)
 	if err != nil {
-		err = xml.Unmarshal([]byte(rawXML), &sectionXML.Configuration)
+		return 0, err
 	}
-	if err != nil {
-		return errors.New("cant parse")
+	return importModuleConfigurations(configurations, false)
+}
+
+func parseModuleConfigurations(rawXML string) ([]*xmlStruct.Configuration, error) {
+	var root struct {
+		XMLName       xml.Name
+		Name          string                     `xml:"name,attr"`
+		Configuration []*xmlStruct.Configuration `xml:"configuration"`
+		Sections      []*xmlStruct.Section       `xml:"section"`
 	}
-	if sectionXML.Configuration == nil {
-		return errors.New("config not recognized")
+	if err := xml.Unmarshal([]byte(rawXML), &root); err != nil {
+		return nil, errors.New("cant parse")
 	}
-	var errs []string
-	for _, eslConfig := range sectionXML.Configuration {
-		err = InitConfigModule(eslConfig)
-		if err != nil {
-			errs = append(errs, eslConfig.Attrname+": "+err.Error())
-			err = nil
+
+	var configurations []*xmlStruct.Configuration
+	switch root.XMLName.Local {
+	case "configuration":
+		var configuration xmlStruct.Configuration
+		if err := xml.Unmarshal([]byte(rawXML), &configuration); err != nil {
+			return nil, errors.New("cant parse")
+		}
+		configurations = []*xmlStruct.Configuration{&configuration}
+	case "section":
+		if root.Name == "" || root.Name == "configuration" {
+			configurations = root.Configuration
+		}
+	case "include":
+		configurations = root.Configuration
+	case "document":
+		for _, section := range root.Sections {
+			if section.Attrname == "configuration" {
+				configurations = append(configurations, section.Configuration...)
+			}
 		}
 	}
-	if len(errs) > 0 {
-		return errors.New(strings.Join(errs, "\n"))
+	if len(configurations) == 0 {
+		return nil, errors.New("config not recognized")
 	}
-	return nil
+	return configurations, nil
+}
+
+func importModuleConfigurations(configurations []*xmlStruct.Configuration, skipExisting bool) (int, error) {
+	total := 0
+	var errs []string
+	for _, conf := range configurations {
+		if conf == nil {
+			continue
+		}
+		if skipExisting && !mainStruct.IsConfName(conf.Attrname) {
+			continue
+		}
+		if err := InitConfigModule(conf); err != nil {
+			if !skipExisting || !errors.Is(err, altData.ErrConfigurationExists) {
+				errs = append(errs, conf.Attrname+": "+err.Error())
+			}
+			continue
+		}
+		total++
+	}
+	if len(errs) > 0 {
+		return total, errors.New(strings.Join(errs, "\n"))
+	}
+	return total, nil
 }
 
 func InitConfigModule(conf *xmlStruct.Configuration) error {

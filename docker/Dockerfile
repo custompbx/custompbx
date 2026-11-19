@@ -99,7 +99,7 @@ RUN go test -race ./web ./webStruct ./cfg ./db
 FROM backend-base AS integration-test
 COPY docker/test-config.json /test/config.json
 ENV CUSTOMPBX_CONFIG=/test/config.json
-CMD ["sh", "-c", "go test -tags=integration ./db && go test -tags=integration ./intermediateDB"]
+CMD ["sh", "-c", "go test -tags=integration ./db && go test -tags=integration ./intermediateDB ./cdrDb"]
 
 FROM backend-base AS backend
 # Copy frontend assets and compile them into the binary.
@@ -112,8 +112,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o cpbx .
 FROM alpine:latest AS release
 WORKDIR /app
 
-# Copy Golang backend from previous stage
-COPY --from=backend /app/cpbx /app/cpbx
+# Keep the executable outside the runtime volume so recreating a container
+# picks up the new binary with the existing configuration.
+COPY --from=backend /app/cpbx /usr/local/bin/cpbx
+RUN ln -s /usr/local/bin/cpbx /app/cpbx
 
 # Set environment variables if necessary
 # ENV ...
@@ -124,4 +126,4 @@ VOLUME ["/app"]
 EXPOSE 8080
 
 # Run the Golang backend
-CMD ["/app/cpbx"]
+CMD ["/usr/local/bin/cpbx"]

@@ -156,14 +156,20 @@
   width: 100%;
 }
 
-.login-submit:hover {
+.login-submit:hover:not(:disabled) {
   background: var(--cpbx-primary-strong);
   box-shadow: 0 14px 28px rgba(57, 73, 171, .26);
   transform: translateY(-1px);
 }
 
-.login-submit:active {
+.login-submit:active:not(:disabled) {
   transform: translateY(0);
+}
+
+.login-submit:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+  box-shadow: none;
 }
 
 @media (max-width: 860px) {

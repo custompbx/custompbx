@@ -1,16 +1,60 @@
 package web
 
 import (
+	"custompbx/db"
 	"custompbx/fsesl"
 	"custompbx/mainStruct"
 	"custompbx/pbxcache"
 	"custompbx/webStruct"
+	"custompbx/xmlStruct"
+	"errors"
+	"log"
 )
 
 func importDialplan(data *webStruct.MessageData) webStruct.UserResponse {
 	fsesl.GetXMLDialplan()
 
 	return successResponse(data.Event)
+}
+
+func getDialplanApplications(data *webStruct.MessageData) webStruct.UserResponse {
+	applications, err := fsesl.GetDialplanApplications()
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return dataResponse(data.Event, applications)
+}
+
+func importDialplanXML(data *webStruct.MessageData) webStruct.UserResponse {
+	input, err := xmlStruct.ParseDialplanImport(data.File)
+	if err != nil {
+		return invalidRequestResponse(data.Event, err.Error())
+	}
+	if len(input.Extensions) > 0 && data.Id <= 0 {
+		return invalidRequestResponse(data.Event, "select a target context for extensions")
+	}
+	if len(input.Contexts) > 0 && data.Id != 0 {
+		return invalidRequestResponse(data.Event, "named contexts must use their XML names")
+	}
+	switch err := pbxcache.ImportDialplanXML(data.Id, input); {
+	case err == nil:
+		result := successResponse(data.Event)
+		count := len(input.Extensions)
+		for _, context := range input.Contexts {
+			count += len(context.Extension)
+		}
+		result.Total = &count
+		contexts, _ := pbxcache.GetContexts()
+		result.DialplanContexts = &contexts
+		return result
+	case errors.Is(err, db.ErrDialplanImportTarget):
+		return notFoundResponse(data.Event, err.Error())
+	case errors.Is(err, db.ErrDialplanImportConflict):
+		return codedErrorResponse(data.Event, errorCodeConflict, err.Error(), false)
+	default:
+		log.Printf("dialplan XML import failed: %v", err)
+		return operationFailedResponse(data.Event, "could not save dialplan XML")
+	}
 }
 
 func SwitchDialplanNoProceed(data *webStruct.MessageData) webStruct.UserResponse {
@@ -462,7 +506,7 @@ func addContext(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.SetContext(data.Name)
 	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
+		return addNamedItemErrorResponse(data.Event, err)
 	}
 	items := make(map[int64]*mainStruct.Context)
 	items[res.Id] = res
@@ -486,7 +530,7 @@ func addExtension(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := pbxcache.SetContextExtension(context, data.Name, "")
 	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
+		return addNamedItemErrorResponse(data.Event, err)
 	}
 	items := []*mainStruct.Extension{res}
 

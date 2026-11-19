@@ -139,28 +139,13 @@
           </section>
 
         </div>
-        <div appCpbxTabPanel [active]="conferenceTabIndex === 1">
-          <form class="cpbx-form-panel" (ngSubmit)="onProfileSubmit()">
-            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'configuration.profileName' | transloco }}</span>
-<input placeholder="New profile name" required name="name" [(ngModel)]="newProfileName" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
-          <form class="cpbx-form-panel" (ngSubmit)="onControlGroupSubmit()">
-            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'configuration.controlGroupName' | transloco }}</span>
-<input placeholder="New control group name" required name="name" [(ngModel)]="newControlGroupName" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
-          <form class="cpbx-form-panel" (ngSubmit)="onChatPermissionSubmit()">
-            <label class="cpbx-field cpbx-field--wide">
-<span class="cpbx-label">{{ 'configuration.chatPermissionProfileName' | transloco }}</span>
-<input placeholder="New chat permission profile name" required name="name" [(ngModel)]="newChatPermissionName" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
+        <div appCpbxTabPanel [active]="conferenceTabIndex === 1" class="cpbx-create-grid">
+          <app-add-name-form nameLabel="configuration.profileName" [create]="createProfile"
+            (showList)="conferenceTabIndex = 0" />
+          <app-add-name-form nameLabel="createUx.controlGroupName" [create]="createControlGroup"
+            (showList)="conferenceTabIndex = 0" />
+          <app-add-name-form nameLabel="createUx.chatPermissionProfileName" [create]="createChatPermission"
+            (showList)="conferenceTabIndex = 0" />
         </div>
 
         <div appCpbxTabPanel [active]="conferenceTabIndex === 2">
@@ -326,21 +311,11 @@
           </section>
         </div>
 
-        <div appCpbxTabPanel [active]="selectedIndex === 1">
-          <form class="cpbx-form-panel" (ngSubmit)="onLayoutSubmit()">
-            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'configuration.layoutName' | transloco }}</span>
-<input placeholder="New Layout name" required name="name" [(ngModel)]="newLayoutName" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
-          <form class="cpbx-form-panel" (ngSubmit)="onLayoutGroupSubmit()">
-            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.groupName' | transloco }}</span>
-<input placeholder="New Group name" required name="name" [(ngModel)]="newLayoutGroupName" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
+        <div appCpbxTabPanel [active]="selectedIndex === 1" class="cpbx-create-grid">
+          <app-add-name-form nameLabel="createUx.layoutName" [create]="createLayout"
+            (showList)="selectedIndex = 0" />
+          <app-add-name-form nameLabel="common.fields.groupName" [create]="createLayoutGroup"
+            (showList)="selectedIndex = 0" />
         </div>
 
         <div appCpbxTabPanel [active]="selectedIndex === 2">

@@ -609,7 +609,7 @@ export class StoreUpdateDirectoryGroupName implements Action {
 
 export class AddNewDirectoryGroup implements Action {
   readonly type = DirectoryActionTypes.AddNewDirectoryGroup;
-  constructor(public payload: any) {}
+  constructor(public payload: {name: string; id: number}) {}
 }
 
 export class StoreAddNewDirectoryGroup implements Action {

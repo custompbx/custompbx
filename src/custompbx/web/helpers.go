@@ -4,9 +4,11 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
+	"errors"
 	"strings"
 
 	"github.com/custompbx/customorm"
+	"github.com/lib/pq"
 )
 
 const (
@@ -24,6 +26,7 @@ const (
 	errorCodeInternal               = "internal_error"
 	errorCodeOperationFailed        = "operation_failed"
 	errorCodeAuthenticationFailed   = "authentication_failed"
+	errorCodeLoginRateLimited       = "login_rate_limited"
 	errorCodeAuthenticationRequired = "authentication_required"
 	errorCodePermissionDenied       = "permission_denied"
 )
@@ -44,6 +47,19 @@ func dependencyErrorResponse(event string, err error) webStruct.UserResponse {
 		message = err.Error()
 	}
 	return codedErrorResponse(event, errorCodeDependencyUnavailable, message, true)
+}
+
+func addNamedItemErrorResponse(event string, err error) webStruct.UserResponse {
+	var constraint *pq.Error
+	if errors.As(err, &constraint) && constraint.Code == "23505" {
+		return codedErrorResponse(event, errorCodeConflict, "name already exists", false)
+	}
+	if err != nil {
+		if code, _ := classifyOperationError(err.Error()); code == errorCodeConflict {
+			return codedErrorResponse(event, errorCodeConflict, err.Error(), false)
+		}
+	}
+	return dependencyErrorResponse(event, err)
 }
 
 func invalidRequestResponse(event, message string) webStruct.UserResponse {

@@ -1,7 +1,8 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {
   ConfigActionTypes,
@@ -250,11 +251,11 @@ export class ConfigEffectsOsp {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddOspProfile),
       map((action: AddOspProfile) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotOspError({error: response.error});
+                return new StoreGotOspError({error: creationErrorForStore(response)});
               }
               return new StoreAddOspProfile({response});
             }),

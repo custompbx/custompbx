@@ -9,6 +9,7 @@ import (
 	"github.com/gorilla/websocket"
 	"io"
 	"log"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -91,8 +92,10 @@ type MessageData struct {
 	Azure            altStruct.ConfigHttpCacheProfileAzureBlob `json:"azure,omitempty"`
 	LayoutImages     altStruct.ConfigConferenceLayoutImage     `json:"layout_images,omitempty"`
 
-	Text     string    `json:"text,omitempty"`
-	UpToTime time.Time `json:"up_to_time,omitempty"`
+	Text      string    `json:"text,omitempty"`
+	UpToTime  time.Time `json:"up_to_time,omitempty"`
+	TraceFrom string    `json:"trace_from,omitempty"`
+	TraceTo   string    `json:"trace_to,omitempty"`
 
 	Data     json.RawMessage `json:"data,omitempty"`
 	IntSlice []int64         `json:"-"`
@@ -186,6 +189,7 @@ type UserResponse struct {
 	Error                string                              `json:"error,omitempty"`
 	ErrorCode            string                              `json:"error_code,omitempty"`
 	Retryable            bool                                `json:"retryable,omitempty"`
+	RetryAfterSeconds    int                                 `json:"retry_after_seconds,omitempty"`
 	Id                   *int64                              `json:"id,omitempty"`
 	AffectedId           *int64                              `json:"affected_id,omitempty"`
 	Modules              *altStruct.Configurations           `json:"modules,omitempty"`
@@ -263,6 +267,7 @@ type WsContext struct {
 	ID               uint64
 	User             *mainStruct.WebUser
 	userID           atomic.Int64
+	userGroup        atomic.Int64
 	send             chan *UserResponse
 	done             chan struct{}
 	closeOnce        sync.Once
@@ -274,6 +279,18 @@ type WsContext struct {
 	pingInterval     time.Duration
 	readLoopStarted  atomic.Bool
 	writeLoopStarted atomic.Bool
+}
+
+// PeerIP is the address of the direct WebSocket peer.
+func (c *WsContext) PeerIP() netip.Addr {
+	if c == nil || c.ws == nil {
+		return netip.Addr{}
+	}
+	addr, err := netip.ParseAddrPort(c.ws.RemoteAddr().String())
+	if err != nil {
+		return netip.Addr{}
+	}
+	return addr.Addr().Unmap().WithZone("")
 }
 
 // Close closes the WebSocket connection and clears the send channel.
@@ -299,10 +316,12 @@ func (c *WsContext) CloseWithReason(reason string) (closeErr error) {
 func (c *WsContext) SetUser(user *mainStruct.WebUser) {
 	c.User = user
 	if user == nil {
+		c.userGroup.Store(0)
 		c.userID.Store(0)
 		return
 	}
 	c.userID.Store(user.Id)
+	c.userGroup.Store(int64(user.GroupId))
 }
 
 func (c *WsContext) UserID() int64 {
@@ -564,6 +583,10 @@ func (h *WsHub) Broadcast(data UserResponse) {
 		subscribed := connection.Subscriptions.Get(data.MessageType)
 		if !subscribed && data.MessageType != BroadcastConnection {
 			// fmt.Println("NOT Subscribed")
+			continue
+		}
+		if data.MessageType == GetDashboard &&
+			(connection.UserID() == 0 || connection.userGroup.Load() != int64(mainStruct.GetAdminId())) {
 			continue
 		}
 

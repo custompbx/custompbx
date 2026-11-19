@@ -62,6 +62,59 @@ func GetDomainSipRegsCounter() map[string]int {
 	return directoryCache.DomainCache.GetSipRegCounterList()
 }
 
+func (directory *directoryCacheStruct) SetSIPRegistration(user *altStruct.DirectoryDomainUser, domain *altStruct.DirectoryDomain, registered bool) bool {
+	directory.UserCache.mx.Lock()
+	defer directory.UserCache.mx.Unlock()
+	directory.DomainCache.mx.Lock()
+	defer directory.DomainCache.mx.Unlock()
+	return directory.setSIPRegistrationLocked(user, domain, registered)
+}
+
+func (directory *directoryCacheStruct) ReplaceSIPRegistrations(domains map[string]*altStruct.DirectoryDomain, users map[int64]*altStruct.DirectoryDomainUser) {
+	directory.UserCache.mx.Lock()
+	defer directory.UserCache.mx.Unlock()
+	directory.DomainCache.mx.Lock()
+	defer directory.DomainCache.mx.Unlock()
+	for _, cached := range directory.UserCache.byId {
+		cached.SipRegister = false
+	}
+	directory.DomainCache.byId = make(map[int64]*domainCacheStruct, len(domains))
+	for _, domain := range domains {
+		directory.DomainCache.byId[domain.Id] = &domainCacheStruct{Id: domain.Id, Name: domain.Name}
+	}
+	for _, user := range users {
+		directory.setSIPRegistrationLocked(user, user.Parent, true)
+	}
+}
+
+func (directory *directoryCacheStruct) setSIPRegistrationLocked(user *altStruct.DirectoryDomainUser, domain *altStruct.DirectoryDomain, registered bool) bool {
+	if domain == nil || user == nil {
+		return false
+	}
+	cached := directory.UserCache.byId[user.Id]
+	if cached == nil {
+		cached = &userCacheStruct{Id: user.Id, Name: user.Name}
+		directory.UserCache.byId[user.Id] = cached
+	}
+	if cached.SipRegister == registered {
+		return false
+	}
+	cached.SipRegister = registered
+	cached.updateUserLocked(user)
+	entry := directory.DomainCache.byId[domain.Id]
+	if entry == nil {
+		entry = &domainCacheStruct{Id: domain.Id}
+		directory.DomainCache.byId[domain.Id] = entry
+	}
+	entry.Name = domain.Name
+	if registered {
+		entry.SipRegsCounter++
+	} else {
+		entry.SipRegsCounter = max(0, entry.SipRegsCounter-1)
+	}
+	return true
+}
+
 func (d *domainCache) GetSipRegCounterList() map[string]int {
 	d.mx.RLock()
 	defer d.mx.RUnlock()

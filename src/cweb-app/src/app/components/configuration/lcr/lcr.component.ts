@@ -23,11 +23,12 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
 standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-lcr',
   templateUrl: './lcr.component.html',
   styleUrls: ['./lcr.component.css']
@@ -40,7 +41,6 @@ export class LcrComponent implements OnInit, OnDestroy {
   public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('lcr'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
-  private newProfileName: string;
   public selectedIndex: number;
   private panelCloser = [];
   public settingsExpanded = false;
@@ -57,9 +57,7 @@ export class LcrComponent implements OnInit, OnDestroy {
     this.selectedIndex = 0;
     effect(() => {
       const errorMessage = this.errorMessage();
-      if (!errorMessage) {
-        this.newProfileName = '';
-      } else {
+      if (errorMessage) {
         this._snackBar.open('Error: ' + errorMessage + '!', null, {
           duration: 3000,
           panelClass: ['error-snack'],
@@ -181,9 +179,7 @@ export class LcrComponent implements OnInit, OnDestroy {
     this.store.dispatch(new StoreDropNewLcrProfileParameter({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddLcrProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddLcrProfile({name});
 
   checkDirty(condition: AbstractControl): boolean {
     if (condition) {

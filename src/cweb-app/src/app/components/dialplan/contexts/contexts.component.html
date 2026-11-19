@@ -1,79 +1,214 @@
 <app-inner-header name="Dialplan" translationKey="navigation.dialplan" [loadCounter]="loadCounter()"></app-inner-header>
+@if (savingChanges()) {
+  <p class="record-query-summary" role="status">{{'dialplanUx.saving' | transloco}}</p>
+}
+@if (!list() && requests.status('contexts') === 'failed') {
+  <div class="state-panel" role="status">
+    <p>{{'dialplanUx.loadFailed' | transloco}}</p>
+    <button class="cpbx-button cpbx-button--secondary" type="button" (click)="retryContexts()">{{'workspaceUx.retry' | transloco}}</button>
+  </div>
+}
 @if (list()) {
   <app-tab-nav ariaLabel="Dialplan sections" [tabs]="mainTabs" [tabKeys]="mainTabKeys"
     [selectedIndex]="selectedIndex()" (selectedIndexChange)="mainTabChanged($event)"></app-tab-nav>
   <div appCpbxTabPanel [active]="selectedIndex() === 0">
-      @if (loadCounter() === 0 && !onlyValues(list())?.length) {
+      @if (!contexts().length) {
         <section class="cpbx-card">
           <div class="cpbx-card__content">
             {{'dialplan.noContexts' | transloco}}
-            <button class="switch-button cpbx-button cpbx-button--secondary"
-              (click)="importDialplan()">
-              {{'common.actions.import' | transloco}}
+            <button type="button" class="switch-button cpbx-button cpbx-button--secondary"
+              (click)="openXmlImport()">
+              {{'configuration.importFromXml' | transloco}}
             </button>
           </div>
         </section>
       }
-      @if (onlyValues(list())?.length) {
-        <section class="cpbx-card">
+      @if (contexts().length) {
+        <section class="cpbx-card dialplan-tree">
           <header class="cpbx-card__header">
-            <p class="cpbx-card__subtitle">{{'dialplan.contexts' | transloco}}</p>
+            <h2 class="cpbx-card__title">{{'dialplan.contexts' | transloco}}</h2>
+            <label class="cpbx-field cpbx-field--md">
+              <span class="cpbx-label">{{'dialplanUx.searchTree' | transloco}}</span>
+              <input type="search" class="cpbx-input" [ngModel]="contextSearch()" (ngModelChange)="contextSearch.set($event)">
+            </label>
+            @if (contextSearch()) {
+              <button class="cpbx-button cpbx-button--secondary" type="button" (click)="contextSearch.set('')">{{'settingsPage.clear' | transloco}}</button>
+            }
           </header>
           <div class="cpbx-card__content">
-            @for (context of onlyValues(list()); track $index) {
-              <div class="panel-wrapper">
+            @if (searchLoading()) {
+              <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
+            } @else if (!visibleContextCount() && !searchFailed()) {
+              <p class="dialplan-list-state" role="status">{{'dialplanUx.noMatches' | transloco}}</p>
+            }
+            @if (searchFailed()) {
+              <div class="dialplan-list-state" role="status">
+                {{'dialplanUx.loadFailed' | transloco}}
+                <button class="cpbx-button cpbx-button--secondary" type="button" (click)="reloadSearch()">{{'workspaceUx.retry' | transloco}}</button>
+              </div>
+            }
+            @for (context of contexts(); track context.id) {
+              <div class="dialplan-branch" [hidden]="!contextMatches(context)">
                 @if (context) {
-                  <app-disclosure (opened)="getExtensions(context.id)">
+                  <app-disclosure [compact]="true" [expanded]="contextExpanded(context)"
+                    (expandedChange)="setContextExpanded(context, $event)" (opened)="getExtensions(context.id)">
                     <span disclosureTitle>
                         {{context.name}}
                     </span>
                     <span disclosureDescription>
-                        {{'common.clickDetails' | transloco}}
+                      @if (context.extensions) {
+                        {{'dialplanUx.extensionCount' | transloco:{count: context.extensions.length} }}
+                      }
                     </span>
-                    <div cdkDropList class="example-list"
+                    <div class="condition-toolbar">
+                      @if (!searchText()) {
+                        <label class="cpbx-field cpbx-field--md">
+                          <span class="cpbx-label">{{'ui.searchExtensions' | transloco}}</span>
+                          <input type="search" class="cpbx-input" [ngModel]="extensionSearch()[context.id] || ''"
+                            (ngModelChange)="setExtensionSearch(context.id, $event)">
+                        </label>
+                      }
+                      <button class="cpbx-button cpbx-button--secondary" type="button" [id]="'dialplan-add-extension-' + context.id"
+                        [disabled]="inlineContextId() !== null" (click)="addExtensionFor(context.id)">
+                        {{'ui.addExtension' | transloco}}
+                      </button>
+                      <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="savingChanges()"
+                        (click)="openXmlImport(context.id)">{{'configuration.importFromXml' | transloco}}</button>
+                    </div>
+                    @if (inlineContextId() === context.id) {
+                      <form class="condition-toolbar" (ngSubmit)="submitInlineExtension(context.id)">
+                        <label class="cpbx-field cpbx-field--md">
+                          <span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>
+                          <input class="cpbx-input" [id]="'dialplan-extension-name-' + context.id" name="extensionName" required
+                            [(ngModel)]="inlineExtensionName" [readOnly]="requests.isPending('extension', context.id)">
+                        </label>
+                        <button class="cpbx-button cpbx-button--primary" type="submit"
+                          [disabled]="requests.isPending('extension', context.id) || !inlineExtensionName.trim()">
+                          {{(requests.isPending('extension', context.id) ? 'dialplanUx.saving' : 'common.actions.save') | transloco}}
+                        </button>
+                        <button class="cpbx-button cpbx-button--secondary" type="button"
+                          [disabled]="requests.isPending('extension', context.id)" (click)="cancelInlineExtension(context.id)">
+                          {{'common.actions.cancel' | transloco}}
+                        </button>
+                        @if (requests.status('extension', context.id) === 'failed') {
+                          <span class="form-field-error" role="status">{{'dialplanUx.saveFailed' | transloco}}</span>
+                        }
+                      </form>
+                    }
+                    <details class="dialplan-item-actions">
+                      <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
+                      <div class="dialplan-item-actions__controls">
+                        <label class="cpbx-field cpbx-field--md">
+                          <span class="cpbx-label">{{'dialplan.contextName' | transloco}}</span>
+                          <input class="cpbx-input" [ngModel]="context.name" #contextName="ngModel">
+                        </label>
+                        <button class="cpbx-button cpbx-button--secondary" type="button"
+                          [disabled]="!contextName.value?.trim() || contextName.value.trim() === context.name"
+                          (click)="openBottomSheetContext(context.id, contextName.value.trim(), context.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
+                        <button class="cpbx-button cpbx-button--danger-outline" type="button"
+                          (click)="openBottomSheetContext(context.id, '', context.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
+                      </div>
+                    </details>
+                    @if (requests.isPending('extensions', context.id) && !context.extensions) {
+                      <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
+                    } @else if (requests.status('extensions', context.id) === 'failed' && !context.extensions) {
+                      <div class="dialplan-list-state" role="status">
+                        {{'dialplanUx.loadFailed' | transloco}}
+                        <button class="cpbx-button cpbx-button--secondary" type="button" (click)="getExtensions(context.id)">{{'workspaceUx.retry' | transloco}}</button>
+                      </div>
+                    } @else if (context.extensions && !context.extensions.length) {
+                      <p class="dialplan-list-state">{{'dialplanUx.noExtensions' | transloco}}</p>
+                    } @else if (context.extensions && !hasMatchingExtensions(context)) {
+                      <p class="dialplan-list-state" role="status">{{'dialplanUx.noMatches' | transloco}}</p>
+                    }
+                    <div cdkDropList class="example-list" [cdkDropListDisabled]="!!(searchText() || extensionSearch()[context.id]?.trim())"
                       (cdkDropListDropped)="dropExtension($event, context.extensions)">
-                      @for (extension of context.extensions; track trackByFn($index, extension)) {
-                        <div class="panel-wrapper"
-                          cdkDrag>
+                      @for (extension of context.extensions; track extension.id) {
+                        <div class="dialplan-branch dialplan-branch--draggable" [hidden]="!extensionMatches(context, extension)" cdkDrag>
                           @if (extension) {
-                            <app-disclosure (opened)="getConditions(extension.id)">
+                            @if (!searchText() && !extensionSearch()[context.id]?.trim()) {
+                              <button class="kv-drag-handle" type="button" cdkDragHandle
+                                [attr.aria-label]="'common.moveItem' | transloco">::</button>
+                            }
+                            <app-disclosure [compact]="true" [expanded]="view.isExpanded('extension', extension.id)"
+                              (expandedChange)="view.setExpanded('extension', extension.id, $event)" (opened)="getConditions(extension.id)">
                               <span disclosureTitle>
-                                  <button class="kv-drag-handle" type="button" cdkDragHandle aria-label="Move context">::</button>
                                   {{extension.name}}
                                   @if (extension.continue === 'true') {
                                     <span class="continue-label">{{'dialplan.continue' | transloco}}</span>
                                   }
                               </span>
                               <span disclosureDescription>
-                                  {{'common.clickDetails' | transloco}}
+                                @if (extension.conditions) {
+                                  {{'dialplanUx.conditionCount' | transloco:{count: extension.conditions.length} }}
+                                }
                               </span>
                               <div class="condition-toolbar">
                                 <label class="cpbx-checkbox continue-box">
                                   <input class="cpbx-checkbox__input" type="checkbox"
-                                    [checked]="extension.continue === 'true'" (change)="switchContinue(extension)">
+                                    [checked]="extension.continue === 'true'" (change)="switchContinue(extension, $event)">
                                   <span>{{'dialplan.continue' | transloco}}</span>
                                 </label>
                                 <button class="cpbx-button cpbx-button--primary" type="button"
-                                  (click)="addCondition(extension.id)">
-                                  {{'dialplan.addCondition' | transloco}}
+                                  [disabled]="requests.isPending('addCondition', extension.id)" (click)="addCondition(extension.id)">
+                                  {{(requests.isPending('addCondition', extension.id) ? 'dialplanUx.saving' : 'dialplan.addCondition') | transloco}}
                                 </button>
                               </div>
+                              <details class="dialplan-item-actions">
+                                <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
+                                <div class="dialplan-item-actions__controls">
+                                  <label class="cpbx-field cpbx-field--md">
+                                    <span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>
+                                    <input class="cpbx-input" [ngModel]="extension.name" #extensionName="ngModel">
+                                  </label>
+                                  <button class="cpbx-button cpbx-button--secondary" type="button"
+                                    [disabled]="!extensionName.value?.trim() || extensionName.value.trim() === extension.name"
+                                    (click)="openBottomSheetExtension(extension.id, extensionName.value.trim(), extension.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
+                                  <button class="cpbx-button cpbx-button--danger-outline" type="button"
+                                    (click)="openBottomSheetExtension(extension.id, '', extension.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
+                                </div>
+                              </details>
+                              @if (!extension.conditions && requests.isPending('conditions', extension.id)) {
+                                <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
+                              } @else if (!extension.conditions && requests.status('conditions', extension.id) === 'failed') {
+                                <div class="dialplan-list-state" role="status">
+                                  {{'dialplanUx.loadFailed' | transloco}}
+                                  <button class="cpbx-button cpbx-button--secondary" type="button" (click)="getConditions(extension.id)">{{'workspaceUx.retry' | transloco}}</button>
+                                </div>
+                              } @else if (extension.conditions && !extension.conditions.length) {
+                                <p class="dialplan-list-state">{{'dialplanUx.noConditions' | transloco}}</p>
+                              }
                               <div cdkDropList class="example-list"
                                 (cdkDropListDropped)="dropCondition($event, extension.conditions)">
                                 @for (condition of extension.conditions; track condition.id) {
-                                  <div class="panel-wrapper"
+                                  <div class="dialplan-branch dialplan-branch--draggable"
                                     cdkDrag>
                                     @if (condition) {
-                                      <app-disclosure (opened)="getActions(condition.id)">
+                                      <button class="kv-drag-handle" type="button" cdkDragHandle
+                                        [attr.aria-label]="'common.moveItem' | transloco">::</button>
+                                      <app-disclosure [compact]="true" [id]="'dialplan-condition-' + condition.id" [expanded]="view.isExpanded('condition', condition.id)"
+                                        (expandedChange)="view.setExpanded('condition', condition.id, $event)" (opened)="getActions(condition.id)">
                                         <span disclosureTitle>
-                                            <button class="kv-drag-handle" type="button" cdkDragHandle aria-label="Move extension">::</button>
-                                            {{condition | objectDataToName}}
+                                            {{condition.position}}. {{(condition | objectDataToName) || ('dialplanUx.anyCall' | transloco)}}
                                         </span>
                                         <span disclosureDescription>
-                                            {{'common.clickDetails' | transloco}}
+                                          @if (!condition.enabled) {
+                                            <span class="continue-label">{{'dialplanUx.disabled' | transloco}}</span>
+                                          } @else if (condition.actions && condition.antiactions) {
+                                            {{'dialplanUx.actionCount' | transloco:{count: condition.actions.length + condition.antiactions.length} }}
+                                          }
                                         </span>
+                                        @if (!condition.actions && requests.isPending('details', condition.id)) {
+                                          <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
+                                        } @else if (!condition.actions && requests.status('details', condition.id) === 'failed') {
+                                          <div class="dialplan-list-state" role="status">
+                                            {{'dialplanUx.loadFailed' | transloco}}
+                                            <button class="cpbx-button cpbx-button--secondary" type="button" (click)="getActions(condition.id)">{{'workspaceUx.retry' | transloco}}</button>
+                                          </div>
+                                        }
                                         <app-dialplan-condition-editor
                                           [condition]="condition"
+                                          [editPath]="context.name + ' › ' + extension.name + ' › ' + (condition | objectDataToName)"
                                           [inlineActions]="inlineActions"
                                           (conditionSave)="updateCondition($event)"
                                           (conditionToggle)="switchCondition($event)"
@@ -99,158 +234,160 @@
                                           (antiactionDraftRemove)="delNewAntiaction($event, context.id, extension.id, condition.id)"
                                           (antiactionDropped)="dropAntiaction($event, condition.antiactions)">
                                         </app-dialplan-condition-editor>
-                                                                                                      </app-disclosure>
-                                                                                                    }
-                                                                                                  </div>
-                                                                                                }
-                                                                                              </div>
-                                                                                            </app-disclosure>
-                                                                                          }
-                                                                                        </div>
-                                                                                      }
-                                                                                    </div>
-                                                                                  </app-disclosure>
-                                                                                }
-                                                                              </div>
-                                                                            }
-                                                                          </div>
-                                                                        </section>
-                                                                      }
-                                                                    </div>
-                                                                    <div appCpbxTabPanel [active]="selectedIndex() === 1">
-                                                                      <form class="cpbx-form-panel" (ngSubmit)="onContextSubmit()">
-                                                                        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'dialplan.newContextName' | transloco" required name="name" [(ngModel)]="newContextName" class="cpbx-input">
-</label>
-                                                                        <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-                                                                      </form>
-                                                                      <form class="cpbx-form-panel" (ngSubmit)="onExtensionSubmit()">
-                                                                        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'dialplan.context' | transloco}}</span>
-<select class="cpbx-select" required name="context" [(ngModel)]="newContextId">
-<option [ngValue]="null" disabled hidden>{{'dialplan.context' | transloco}}</option>
-                                                                            @for (context of onlyValues(list()); track trackByFn($index, context)) {
-                                                                              <option [ngValue]="context.id">
-                                                                                @if (context) {
-                                                                                  <span>
-                                                                                    {{context.name}}
-                                                                                  </span>
-                                                                                }
-                                                                              </option>
-                                                                            }
-                                                                          </select>
-</label>
-                                                                        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'dialplan.newExtensionName' | transloco" required name="name" [(ngModel)]="newExtensionName" class="cpbx-input">
-</label>
-                                                                        <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-                                                                      </form>
-                                                                    </div>
-                                                                    <div appCpbxTabPanel [active]="selectedIndex() === 2">
-                                                                      <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">
-                                                                        <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'dialplan.context' | transloco}}</span>
+                                      </app-disclosure>
+                                    }
+                                  </div>
+                                }
+                              </div>
+                            </app-disclosure>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </app-disclosure>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
+  </div>
+  <div appCpbxTabPanel [active]="selectedIndex() === 1" class="cpbx-create-grid">
+    <app-add-name-form nameLabel="dialplan.contextName" [create]="createContext"
+      [disabled]="requests.isPending('context')"
+      (showList)="mainTabChanged(0)" />
+    <app-add-name-form #extensionAdd nameLabel="dialplan.extensionName" [create]="createExtension"
+      [disabled]="newContextId === null || requests.isPending('extension', newContextId)"
+      (showList)="mainTabChanged(0)">
+      <label class="cpbx-field cpbx-field--md">
+        <span class="cpbx-label">{{ 'dialplan.context' | transloco }}</span>
+        <select class="cpbx-select" cpbxSelect [attr.aria-label]="'dialplan.context' | transloco" [ngModelOptions]="{standalone: true}"
+          [(ngModel)]="newContextId" [disabled]="extensionAdd.busy()">
+          <option [ngValue]="null" disabled>{{ 'dialplan.context' | transloco }}</option>
+          @for (context of contexts(); track context.id) {
+            <option [ngValue]="context.id">{{ context.name }}</option>
+          }
+        </select>
+      </label>
+    </app-add-name-form>
+  </div>
+  <div appCpbxTabPanel [active]="selectedIndex() === 2">
+    <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">
+      <label class="cpbx-field cpbx-field--md">
+          <span class="cpbx-label">{{'dialplan.context' | transloco}}</span>
 <select class="cpbx-select" required name="context" [(ngModel)]="contextId" (ngModelChange)="selectContext($event)">
 <option [ngValue]="null" disabled hidden>{{'dialplan.context' | transloco}}</option>
-                                                                            @for (context of onlyValues(list()); track trackByFn($index, context)) {
-                                                                              <option [ngValue]="context.id">
-                                                                                @if (context) {
-                                                                                  <span>
-                                                                                    {{context.name}}
-                                                                                  </span>
-                                                                                }
-                                                                              </option>
-                                                                            }
-                                                                          </select>
+          @for (context of onlyValues(list()); track trackByFn($index, context)) {
+            <option [ngValue]="context.id">
+              @if (context) {
+                <span>
+                  {{context.name}}
+                </span>
+              }
+            </option>
+          }
+        </select>
 </label>
-                                                                        @if (list() && list()[contextId]) {
-                                                                          <div class="cpbx-form-panel cpbx-form-panel--stack">
-                                                                            <h3 class="cpbx-form-title">{{'dialplan.context' | transloco}}</h3>
-                                                                            <div class="cpbx-edit-row">
-                                                                            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'dialplan.contextName' | transloco}}</span>
+      @if (list() && list()[contextId]) {
+        <div class="cpbx-form-panel cpbx-form-panel--stack">
+          <h3 class="cpbx-form-title">{{'dialplan.context' | transloco}}</h3>
+          <div class="cpbx-edit-row">
+          <label class="cpbx-field cpbx-field--md">
+          <span class="cpbx-label">{{'dialplan.contextName' | transloco}}</span>
 <input required [ngModel]="list()[contextId].name" [name]="'context::' + contextId" [placeholder]="'dialplan.contextName' | transloco" class="cpbx-input">
 </label>
-                                                                              <button class="cpbx-button cpbx-button--primary" type="button" [disabled]="checkDirty(deleteForm.controls['context::' + contextId])"
-                                                                                (click)="openBottomSheetContext(contextId, deleteForm.controls['context::' + contextId].value, list()[contextId].name, 'rename')">
-                                                                                {{'common.actions.update' | transloco}}
-                                                                              </button>
-                                                                              <button class="cpbx-button cpbx-button--danger-outline" type="button"
-                                                                                (click)="openBottomSheetContext(contextId, deleteForm.controls['context::' + contextId].value, list()[contextId].name, 'delete')">
-                                                                                {{'common.actions.delete' | transloco}}
-                                                                              </button>
-                                                                              </div>
-                                                                              <h3 class="cpbx-form-title">{{'dialplan.extensions' | transloco}}</h3>
-                                                                              @for (extension of list()[contextId].extensions; track extension.id) {
-                                                                                <div class="cpbx-edit-row">
-                                                                                  <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>
+            <button class="cpbx-button cpbx-button--primary" type="button" [disabled]="checkDirty(deleteForm.controls['context::' + contextId])"
+              (click)="openBottomSheetContext(contextId, deleteForm.controls['context::' + contextId].value, list()[contextId].name, 'rename')">
+              {{'common.actions.update' | transloco}}
+            </button>
+            <button class="cpbx-button cpbx-button--danger-outline" type="button"
+              (click)="openBottomSheetContext(contextId, deleteForm.controls['context::' + contextId].value, list()[contextId].name, 'delete')">
+              {{'common.actions.delete' | transloco}}
+            </button>
+            </div>
+            <h3 class="cpbx-form-title">{{'dialplan.extensions' | transloco}}</h3>
+            @for (extension of list()[contextId].extensions; track extension.id) {
+              <div class="cpbx-edit-row">
+                <label class="cpbx-field cpbx-field--md">
+          <span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>
 <input required [ngModel]="extension.name" [name]="'extension::' + extension.id" [placeholder]="'dialplan.extensionName' | transloco" class="cpbx-input">
 </label>
-                                                                                    <button class="cpbx-button cpbx-button--primary" type="button" [disabled]="checkDirty(deleteForm.controls['extension::' + extension.id])"
-                                                                                      (click)="openBottomSheetExtension(extension.id, deleteForm.controls['extension::' + extension.id].value, extension.name, 'rename')">
-                                                                                      {{'common.actions.update' | transloco}}
-                                                                                    </button>
-                                                                                    <button class="cpbx-button cpbx-button--danger-outline" type="button"
-                                                                                      (click)="openBottomSheetExtension(extension.id, deleteForm.controls['extension::' + extension.id].value, extension.name, 'delete')">
-                                                                                      {{'common.actions.delete' | transloco}}
-                                                                                    </button>
-                                                                                  </div>
-                                                                                }
-                                                                              </div>
-                                                                            }
-                                                                          </form>
-                                                                        </div>
-                                                                        <div appCpbxTabPanel [active]="selectedIndex() === 3">
-                                                                          <div class="cpbx-form-panel cpbx-form-panel--stack">
-                                                                            <h3>{{'configuration.settings' | transloco}}</h3>
-                                                                            @if (!staticDialplan()) {
-                                                                              <button class="cpbx-button cpbx-button--secondary" type="button"
-                                                                                (click)="switchNoProceed()">
-                                                                                {{'dialplan.enableStatic' | transloco}}
-                                                                              </button>
-                                                                            }
-                                                                            @if (staticDialplan()) {
-                                                                              <button class="cpbx-button cpbx-button--primary-outline" type="button"
-                                                                                (click)="switchNoProceed()">
-                                                                                {{'dialplan.disableStatic' | transloco}}
-                                                                              </button>
-                                                                            }
-                                                                          </div>
-                                                                          <div class="cpbx-divider" role="separator"></div>
-                                                                          <div class="cpbx-form-panel cpbx-form-panel--stack">
-                                                                            <h3>{{'dialplan.debug' | transloco}}</h3>
-                                                                            @if (!debug().enabled) {
-                                                                              <button class="cpbx-button cpbx-button--secondary" type="button"
-                                                                                (click)="switchDebug()">
-                                                                                {{'dialplan.enableCollecting' | transloco}}
-                                                                              </button>
-                                                                            }
-                                                                            @if (debug().enabled) {
-                                                                              <button class="cpbx-button cpbx-button--primary-outline" type="button"
-                                                                                (click)="switchDebug()">
-                                                                                {{'dialplan.disableCollecting' | transloco}}
-                                                                              </button>
-                                                                            }
-                                                                            <button class="cpbx-button cpbx-button--secondary" type="button"
-                                                                              (click)="clearDebug()">
-                                                                              {{'settingsPage.clear' | transloco}}
-                                                                            </button>
-                                                                            @for (log of debug().log; track trackByFn(i, log); let i = $index) {
-                                                                              <div>
-                                                                                <h3>{{'dialplan.conditionsLog' | transloco}}</h3>
-                                                                                @for (conditions of log.log; track trackByFn(i, conditions); let i = $index) {
-                                                                                  <p>{{conditions}}</p>
-                                                                                }
-                                                                                <h3>{{'dialplan.gotActions' | transloco}}</h3>
-                                                                                @for (actions of log.actions; track trackByFn(i, actions); let i = $index) {
-                                                                                  <p>application={{actions.application}} data={{actions.data}}</p>
-                                                                                }
-                                                                                <div class="cpbx-divider" role="separator"></div>
-                                                                              </div>
-                                                                            }
-                                                                          </div>
-                                                                        </div>
-                                                                    }
+                  <button class="cpbx-button cpbx-button--primary" type="button" [disabled]="checkDirty(deleteForm.controls['extension::' + extension.id])"
+                    (click)="openBottomSheetExtension(extension.id, deleteForm.controls['extension::' + extension.id].value, extension.name, 'rename')">
+                    {{'common.actions.update' | transloco}}
+                  </button>
+                  <button class="cpbx-button cpbx-button--danger-outline" type="button"
+                    (click)="openBottomSheetExtension(extension.id, deleteForm.controls['extension::' + extension.id].value, extension.name, 'delete')">
+                    {{'common.actions.delete' | transloco}}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </form>
+      </div>
+      <div appCpbxTabPanel [active]="selectedIndex() === 3">
+        <div class="cpbx-form-panel cpbx-form-panel--stack">
+          <h3>{{'configuration.settings' | transloco}}</h3>
+          @if (!staticDialplan()) {
+            <button class="cpbx-button cpbx-button--secondary" type="button"
+              (click)="switchNoProceed()">
+              {{'dialplan.enableStatic' | transloco}}
+            </button>
+          }
+          @if (staticDialplan()) {
+            <button class="cpbx-button cpbx-button--primary-outline" type="button"
+              (click)="switchNoProceed()">
+              {{'dialplan.disableStatic' | transloco}}
+            </button>
+          }
+        </div>
+        <div class="cpbx-divider" role="separator"></div>
+        <div class="cpbx-form-panel cpbx-form-panel--stack">
+          <h3>{{'dialplan.debug' | transloco}}</h3>
+          @if (!debug().enabled) {
+            <button class="cpbx-button cpbx-button--secondary" type="button"
+              (click)="switchDebug()">
+              {{'dialplan.enableCollecting' | transloco}}
+            </button>
+          }
+          @if (debug().enabled) {
+            <button class="cpbx-button cpbx-button--primary-outline" type="button"
+              (click)="switchDebug()">
+              {{'dialplan.disableCollecting' | transloco}}
+            </button>
+          }
+          <button class="cpbx-button cpbx-button--secondary" type="button"
+            (click)="clearDebug()">
+            {{'settingsPage.clear' | transloco}}
+          </button>
+          @for (log of debug().log; track trackByFn(i, log); let i = $index) {
+            <div>
+              <h3>{{'dialplan.conditionsLog' | transloco}}</h3>
+              @for (conditions of log.log; track trackByFn(i, conditions); let i = $index) {
+                <p>{{conditions}}</p>
+              }
+              <h3>{{'dialplan.gotActions' | transloco}}</h3>
+              @for (actions of log.actions; track trackByFn(i, actions); let i = $index) {
+                <p>application={{actions.application}} data={{actions.data}}</p>
+              }
+              <div class="cpbx-divider" role="separator"></div>
+            </div>
+          }
+        </div>
+      </div>
+      <div appCpbxTabPanel [active]="selectedIndex() === xmlImportTab">
+        <app-dialplan-xml-import [contexts]="contexts()" />
+        <div class="cpbx-divider" role="separator"></div>
+        <div class="cpbx-form-panel">
+          <button type="button" class="cpbx-button cpbx-button--secondary" [disabled]="savingChanges()" (click)="importDialplan()">
+            {{'dialplanUx.importFromSwitch' | transloco}}
+          </button>
+        </div>
+      </div>
+      <div appCpbxTabPanel [active]="selectedIndex() === traceTab">
+        @if (selectedIndex() === traceTab) {
+          <app-dialplan-trace />
+        }
+      </div>
+  }

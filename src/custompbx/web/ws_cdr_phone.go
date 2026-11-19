@@ -11,16 +11,12 @@ import (
 )
 
 func getCDR(data *webStruct.MessageData) webStruct.UserResponse {
-	limit := data.DBRequest.Limit
-	if limit == 0 || limit > 250 {
-		limit = 25
-	}
-	offset := data.DBRequest.Offset * limit
-	cdr, err := cdrDb.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order)
+	limit, offset := normalizePaginationWithBounds(data.DBRequest.Limit, data.DBRequest.Offset, 25, 250)
+	cdr, total, err := cdrDb.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order)
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
-	return webStruct.UserResponse{CDR: &cdr, MessageType: data.Event}
+	return webStruct.UserResponse{CDR: &cdr, Total: &total, MessageType: data.Event}
 }
 
 func getPhoneCreds(data *webStruct.MessageData) webStruct.UserResponse {

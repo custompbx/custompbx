@@ -33,12 +33,13 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {resolvePositionedReorder} from '../../../utils/reorder';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 
 @Component({
   standalone: true,
-  imports: [DragDropModule, FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, ResizeInputDirective, CpbxSelectDirective, DisclosureComponent, TranslocoPipe],
+  imports: [DragDropModule, FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, ResizeInputDirective, CpbxSelectDirective, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-acl',
   templateUrl: './acl.component.html',
   styleUrls: ['./acl.component.css'],
@@ -58,7 +59,6 @@ export class AclComponent { // Removed OnDestroy
 
 
   // --- Local Component State as Signals/Properties ---
-  public newItemName: string = ''; // Kept as property for two-way binding
   public selectedIndex: number = 0; // Kept as property for binding
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
   readonly mainTabKeys = ['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename'];
@@ -168,13 +168,7 @@ export class AclComponent { // Removed OnDestroy
     this.store.dispatch(AddAclNode({id: id, index: index, node: node}));
   }
 
-  onAclListSubmit() {
-    const name = this.newItemName.trim();
-    if (name) {
-      this.store.dispatch(AddAclList({name: name, default: this.defaultBehavior}));
-      this.newItemName = ''; // Clear input field
-    }
-  }
+  readonly createAclList = (name: string) => AddAclList({name, default: this.defaultBehavior});
 
   isArray(obj: any): boolean {
     return Array.isArray(obj);

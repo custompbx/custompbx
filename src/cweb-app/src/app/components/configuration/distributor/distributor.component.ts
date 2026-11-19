@@ -22,10 +22,11 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
 standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-distributor',
   templateUrl: './distributor.component.html',
   styleUrls: ['./distributor.component.css']
@@ -38,7 +39,6 @@ export class DistributorComponent implements OnInit, OnDestroy {
   public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('distributor'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
-  private newItemName: string;
   public selectedIndex: number;
   public expandedLists = [];
 
@@ -51,10 +51,7 @@ export class DistributorComponent implements OnInit, OnDestroy {
     this.selectedIndex = 0;
     effect(() => {
       const errorMessage = this.errorMessage();
-      if (!errorMessage) {
-        this.newItemName = '';
-        this.selectedIndex = 0;
-      } else {
+      if (errorMessage) {
         this._snackBar.open('Error: ' + errorMessage + '!', null, {
           duration: 3000,
           panelClass: ['error-snack'],
@@ -153,9 +150,7 @@ export class DistributorComponent implements OnInit, OnDestroy {
     this.store.dispatch(new AddDistributorNode({id: id, index: index, distributor_node: node}));
   }
 
-  onDistributorListSubmit() {
-    this.store.dispatch(new AddDistributorList({name: this.newItemName}));
-  }
+  readonly createDistributorList = (name: string) => new AddDistributorList({name});
 
   isArray(obj: any): boolean {
     return Array.isArray(obj);

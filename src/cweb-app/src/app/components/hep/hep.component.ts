@@ -1,32 +1,31 @@
-import {Component, OnDestroy, OnInit, inject, signal, computed, effect} from '@angular/core';
-
-import {Store} from '@ngrx/store';
-import {AppState} from '../../store/app.states';
+import {Clipboard} from '@angular/cdk/clipboard';
+import {Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {FormsModule} from '@angular/forms';
+import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {finalize, Subscription} from 'rxjs';
 import {ToastService} from '../../services/toast.service';
-import {CpbxPageEvent as PageEvent, PaginatorComponent} from '../paginator/paginator.component';
-import {GetHEP, GetHEPDetails} from '../../store/hep/hep.actions';
-import {FormsModule} from "@angular/forms";
-import {InnerHeaderComponent} from "../inner-header/inner-header.component";
+import {WsDataService} from '../../services/ws-data.service';
+import {IconComponent} from '../icon/icon.component';
+import {InnerHeaderComponent} from '../inner-header/inner-header.component';
+import {PaginatorComponent} from '../paginator/paginator.component';
+import {RecordLinksComponent} from '../record-search/record-links.component';
+import {createRecordQuery, RecordRow, RecordSearchFilter, removeAdvancedRecordFilter} from '../record-search/record-query';
+import {RecordSearchComponent} from '../record-search/record-search.component';
+import {SipPacket, SvgSeqDiagramComponent, sipPacketLabel} from '../svg-seq-diagram/svg-seq-diagram.component';
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
-import {SvgSeqDiagramComponent} from "../svg-seq-diagram/svg-seq-diagram.component";
-import {CpbxSelectDirective} from '../../directives/cpbx-select.directive';
-import {TranslocoPipe} from '@jsverse/transloco';
-import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
-import {
-  selectHepData,
-  selectHepDetails,
-  selectHepError,
-} from '../../store/operational.selectors';
 
-export interface IfilterField {
+type HepRow = RecordRow & {
+  sip_call_id?: string | null;
+  sip_first_method?: string | null;
+  sip_from_user?: string | null;
+  sip_uri_user?: string | null;
+};
+
+interface HepFilter {
   field: string | null;
   operand: string | null;
   field_value: string | null;
-}
-
-export interface IsortField {
-  fields: Array<string>;
-  desc: boolean;
 }
 
 function svgSize(svgElement: SVGSVGElement): { width: number; height: number } {
@@ -100,235 +99,225 @@ function downloadSvgAsPng(svgElement: SVGSVGElement, filename: string, scale = 1
 
 @Component({
   standalone: true,
-  imports: [FormsModule, InnerHeaderComponent, SvgSeqDiagramComponent, CpbxSelectDirective, TabNavComponent, PaginatorComponent, TranslocoPipe],
+  imports: [FormsModule, IconComponent, InnerHeaderComponent, PaginatorComponent, RecordLinksComponent,
+    RecordSearchComponent, SvgSeqDiagramComponent, TabNavComponent, TranslocoPipe],
   selector: 'app-hep',
   templateUrl: './hep.component.html',
-  styleUrls: ['./hep.component.css']
+  styleUrl: './hep.component.css',
 })
-export class HepComponent implements OnInit, OnDestroy {
+export class HepComponent {
+  private readonly ws = inject(WsDataService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
+  private readonly clipboard = inject(Clipboard);
+  private readonly i18n = inject(TranslocoService);
+  private readonly sequenceDiagram = viewChild('sequenceDiagram', {read: ElementRef<HTMLElement>});
+  private readonly diagramWindow = viewChild<ElementRef<HTMLElement>>('diagramWindow');
+  private readonly detailsHeading = viewChild<ElementRef<HTMLElement>>('detailsHeading');
+  private detailsRequest?: Subscription;
+  private linkedCallId?: string;
 
-  // --- Dependency Injection using inject() ---
-  private store = inject(Store<AppState>);
-  private _snackBar = inject(ToastService);
-  private requestTracker = inject(WsRequestTrackerService);
+  readonly paginationScale = [100, 200, 500, 1000];
+  readonly query = createRecordQuery<HepRow>('heps', this.paginationScale[0]);
+  readonly list = this.query.rows;
+  readonly details = signal<SipPacket[]>([]);
+  readonly detailsLoading = signal(false);
+  readonly detailsFailed = signal(false);
+  readonly loadCounter = computed(() => Number(this.query.loading()) + Number(this.detailsLoading()));
+  readonly selectedIndex = signal(0);
 
-  public list = this.store.selectSignal(selectHepData);
-  public details = this.store.selectSignal(selectHepDetails);
-  public loadCounter = this.requestTracker.countSignal('hep');
-  private lastErrorMessage = this.store.selectSignal(selectHepError);
-  // Compute pageTotal dynamically based on the first item in hepData
-  public pageTotal = computed(() => {
-    const data = this.list();
-    // Use optional chaining and nullish coalescing for safe access
-    return data && data.length > 0 && data[0]?.['total'] ? data[0]['total'] : 0;
-  });
+  readonly selectedCallIds = signal<readonly string[]>([]);
+  readonly selectedCalls = computed(() => new Set(this.selectedCallIds()));
+  readonly inspectedCallIds = signal<readonly string[]>([]);
+  readonly packetIndex = signal(0);
+  readonly activePacket = computed(() => this.details()[this.packetIndex()]);
+  readonly packetLabel = sipPacketLabel;
 
-  // --- Effect for Side Effects (Replaces Subscription logic for error handling) ---
-  private snackbarEffect = effect(() => {
-    const errorMessage = this.lastErrorMessage();
+  readonly filters = signal<HepFilter[]>([]);
+  readonly filter = signal<HepFilter>({field: null, operand: null, field_value: null});
+  readonly toEditFilter = signal<number | null>(null);
+  readonly sortObject = signal<{fields: string[]; desc: boolean}>({fields: [], desc: false});
+  readonly hasAdvancedFilters = computed(() => this.filters().length > 0 || this.sortObject().fields.length > 0);
+  readonly operands = ['=', '>', '<', 'LIKE', '>=', '<=', '!=', 'NOT LIKE'];
+  readonly showAllColumns = signal(false);
+  readonly metadataColumns = ['sip_from_host', 'sip_uri_host', 'hep_src_ip', 'hep_src_port',
+    'hep_dst_ip', 'hep_dst_port', 'sip_user_agent', 'hep_node_id'];
+  readonly columns = ['hep_timestamp', 'sip_first_method', 'sip_call_id', 'sip_from_user', 'sip_uri_user', ...this.metadataColumns];
+  sortColumn: string | null = null;
 
-    if (errorMessage) {
-      this._snackBar.open('Error: ' + errorMessage + '!', null, {
-        duration: 3000,
-        panelClass: ['error-snack'],
+  constructor() {
+    effect(() => {
+      const result = this.query.result();
+      if (!result) return;
+      untracked(() => {
+        this.selectedCallIds.set([]);
+        this.inspectedCallIds.set([]);
+        this.clearDetails();
+
+        const callId = this.linkedCallId;
+        if (callId && result.filters.some(filter => filter.field === 'sip_call_id' && filter.operand === '=' && filter.field_value === callId)) {
+          this.linkedCallId = undefined;
+          this.openDiagram([callId]);
+        } else {
+          this.selectedIndex.set(0);
+        }
       });
+    });
+  }
+
+  search(filters: RecordSearchFilter[]): void {
+    this.linkedCallId = undefined;
+    this.query.search([...filters, ...this.filters()], this.sortObject());
+  }
+
+  inspectLinkedCall(callId: string): void {
+    this.linkedCallId = callId;
+  }
+
+  removeAppliedFilters(removed: RecordSearchFilter[]): void {
+    const current = this.filters();
+    const next = removeAdvancedRecordFilter(current, removed);
+    if (current !== next) {
+      const editing = this.toEditFilter();
+      if (editing !== null) {
+        const index = next.indexOf(current[editing]);
+        if (index === -1) this.cancelFilter();
+        else this.toEditFilter.set(index);
+      }
+      this.filters.set(next);
     }
-  });
-
-  // --- Local State as Signals/Properties ---
-  public filters = signal<Array<IfilterField>>([]);
-  protected paginationScale = [100, 200, 500, 1000];
-
-  // PageEvent signal
-  public pageEvent = signal<PageEvent>({
-    length: 0,
-    pageIndex: 0,
-    pageSize: this.paginationScale[0],
-  } as PageEvent);
-
-  public operands: Array<string> = ['=', '>', '<', 'LIKE', '>=', '<=', '!=', 'NOT LIKE'];
-  public sortObject = signal<IsortField>({fields: [], desc: false});
-  // Use signal for filter object being edited/added
-  public filter = signal<IfilterField>({field: null, operand: null, field_value: null});
-
-  public columns: Array<string> = [
-    'hep_timestamp',
-    'sip_first_method',
-    'sip_call_id',
-    'sip_from_user',
-    'sip_from_host',
-    // 'sip_to_user',
-    // 'sip_to_host',
-    'sip_uri_user',
-    'sip_uri_host',
-    'hep_dst_ip',
-    'hep_dst_port',
-    'hep_src_ip',
-    'hep_src_port',
-    'sip_user_agent',
-    'hep_node_id'
-  ];
-  public toEditFilter = signal<number | null>(null);
-  public sortColumns: string | null = null;
-  public selectedIndex: number = 0; // Initialize index
-
-  // Use a signal for the dictionary of call IDs to view
-  public toView = signal<{ [index: string]: boolean }>({});
-  public showMsg = signal<any | null>(null); // Use signal for showMsg
-
-  // Constructor and Subscription logic are removed.
-
-  ngOnInit() {
-    // Initialization logic can remain here if necessary.
+    this.query.removeFilters(removed);
   }
 
-  ngOnDestroy() {
-    // The subscription cleanup is handled automatically by toSignal.
+  resetFilters(): void {
+    this.filters.set([]);
+    this.cancelFilter();
+    this.clearSorting();
+    this.sortColumn = null;
+    this.search([]);
   }
 
-  handlePageEvent(event: PageEvent) {
-    this.pageEvent.set(event);
-    this.getRecords();
+  removeFilter(index: number): void {
+    const editing = this.toEditFilter();
+    if (editing === index) this.cancelFilter();
+    else if (editing !== null && editing > index) this.toEditFilter.set(editing - 1);
+    this.filters.update(filters => filters.filter((_, position) => position !== index));
   }
 
-  getRecords() {
-    this.toView.set({}); // Reset toView signal
-    const currentPageEvent = this.pageEvent();
-
-    this.store.dispatch(new GetHEP({
-      db_request: {
-        limit: currentPageEvent.pageSize,
-        offset: currentPageEvent.pageIndex,
-        filters: this.filters(), // Read signal value
-        order: this.sortObject() // Read signal value
-      }
-    }));
-  }
-
-  removeFilter(filterToRemove: IfilterField): void {
-    this.pageEvent.update(e => ({...e, pageIndex: 0})); // Reset index
-    this.filters.update(currentFilters => {
-      const index = currentFilters.indexOf(filterToRemove);
-      if (index >= 0) {
-        return currentFilters.filter(f => f !== filterToRemove);
-      }
-      return currentFilters;
-    });
-  }
-
-  addSorter() {
-    this.pageEvent.update(e => ({...e, pageIndex: 0})); // Reset index
-    const sortCol = this.sortColumns;
-    if (!sortCol) return;
-
-    this.sortObject.update(currentSort => {
-      if (currentSort.fields.indexOf(sortCol) === -1) {
-        return {
-          ...currentSort,
-          fields: [...currentSort.fields, sortCol]
-        };
-      }
-      return currentSort;
-    });
-  }
-
-  clearSorting() {
-    this.pageEvent.update(e => ({...e, pageIndex: 0})); // Reset index
-    this.sortObject.set({fields: [], desc: false});
-  }
-
-  fileTypeByName(str: string): string {
-    const res = str.split('.');
-    return res[res.length - 1];
-  }
-
-  addFilter() {
+  cancelFilter(): void {
     this.toEditFilter.set(null);
-    this.pageEvent.update(e => ({...e, pageIndex: 0})); // Reset index
-
-    // Read and trim value from signal
-    const currentFilter = this.filter();
-    const trimmedFilterValue = currentFilter.field_value ? currentFilter.field_value.trim() : null;
-
-    if (currentFilter.field && currentFilter.operand && trimmedFilterValue) {
-      // Add a copy of the filter object (using spread to ensure immutability for signal update)
-      this.filters.update(f => [...f, {...currentFilter, field_value: trimmedFilterValue}]);
-    }
-
-    // Reset the filter signal for new input
     this.filter.set({field: null, operand: null, field_value: null});
   }
 
-  editFilter(toEdit: number) {
-    this.toEditFilter.set(toEdit);
-    const filterToEdit = this.filters()[toEdit];
-    // Copy values to the mutable filter signal
-    this.filter.set({...filterToEdit});
+  editFilter(index: number): void {
+    this.toEditFilter.set(index);
+    this.filter.set({...this.filters()[index]});
   }
 
-  saveFilter() {
+  saveFilter(): void {
+    const {field, operand, field_value} = this.filter();
+    const value = field_value?.trim();
+    if (!field || !operand || !value) return;
+    const entry = {field, operand, field_value: value};
     const editIndex = this.toEditFilter();
-    if (editIndex !== null) {
-      const savedFilter = this.filter();
+    this.filters.update(filters => editIndex === null
+      ? [...filters, entry]
+      : filters.map((filter, index) => index === editIndex ? entry : filter));
+    this.cancelFilter();
+  }
 
-      this.filters.update(currentFilters => {
-        // Create an updated array with the new filter data
-        const updatedFilters = [...currentFilters];
-        updatedFilters[editIndex] = {
-          ...savedFilter,
-          field_value: savedFilter.field_value ? savedFilter.field_value.trim() : null
-        };
-        return updatedFilters;
-      });
+  addSorter(): void {
+    const field = this.sortColumn;
+    if (!field || this.sortObject().fields.includes(field)) return;
+    this.sortObject.update(sort => ({...sort, fields: [...sort.fields, field]}));
+    this.sortColumn = null;
+  }
 
-      this.toEditFilter.set(null);
-      this.filter.set({field: null, operand: null, field_value: null});
+  clearSorting(): void {
+    this.sortObject.set({fields: [], desc: false});
+  }
+
+  setSortDirection(desc: boolean): void {
+    this.sortObject.update(sort => ({...sort, desc}));
+  }
+
+  chooseCallId(callId: string): void {
+    if (!callId || this.query.loading()) return;
+    this.selectedCallIds.update(ids => ids.includes(callId) ? ids.filter(id => id !== callId) : [...ids, callId]);
+  }
+
+  mainTabChanged(index: number): void {
+    this.selectedIndex.set(index);
+    if (index === 1 && !this.inspectedCallIds().length) this.openDiagram(this.selectedCallIds(), false);
+  }
+
+  openDiagram(callIds: readonly string[], focusHeading = true): void {
+    if (!callIds.length || this.query.loading()) return;
+    const previous = this.inspectedCallIds();
+    if (previous.length !== callIds.length || !previous.every((id, index) => id === callIds[index])) {
+      this.inspectedCallIds.set(callIds);
+      this.loadDetails();
+    }
+    this.selectedIndex.set(1);
+    if (focusHeading) {
+      afterNextRender(() => {
+        if (this.selectedIndex() === 1) this.detailsHeading()?.nativeElement.focus();
+      }, {injector: this.injector});
     }
   }
 
-  chooseCallId(row: any) {
-    const callId = row['sip_call_id'];
-    this.toView.update(currentView => ({
-      ...currentView,
-      [callId]: !currentView[callId] // Toggle the state
-    }));
+  loadDetails(): void {
+    const values = this.inspectedCallIds();
+    if (!values.length) return;
+    this.clearDetails();
+    this.detailsLoading.set(true);
+    this.detailsRequest = this.ws.universalSender('GetHEPDetails', {values}).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.detailsLoading.set(false)),
+    ).subscribe({
+      next: response => {
+        if (response.error) this.detailsFailed.set(true);
+        else this.details.set(response.hep_details ?? []);
+      },
+      error: () => this.detailsFailed.set(true),
+    });
   }
 
-  mainTabChanged(event: number) {
-    if (event === 1) {
-      const res = this.selectedCallIds();
-      if (res.length === 0) {
-        return;
-      }
-      this.store.dispatch(new GetHEPDetails({values: res}));
-    }
+  private clearDetails(): void {
+    this.detailsRequest?.unsubscribe();
+    this.detailsRequest = undefined;
+    this.details.set([]);
+    this.detailsFailed.set(false);
+    this.packetIndex.set(0);
   }
 
-  selectedCallIds(): Array<string> {
-    const currentView = this.toView();
-    // Return keys where the value is true
-    return Object.keys(currentView).filter(callId => currentView[callId]);
+  selectPacket(index: number): void {
+    if (index < 0 || index >= this.details().length) return;
+    this.packetIndex.set(index);
+    const viewport = this.diagramWindow()?.nativeElement;
+    const row = viewport?.querySelectorAll('.packet')[index]?.getBoundingClientRect();
+    if (!row || !viewport) return;
+    const bounds = viewport.getBoundingClientRect();
+    if (row.top < bounds.top) viewport.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) viewport.scrollTop += row.bottom - bounds.bottom;
   }
 
-  gotMsg(msg: any) {
-    this.showMsg.set(msg);
+  copyMessage(payload: string): void {
+    if (this.clipboard.copy(payload)) this.toast.copied();
+    else this.toast.error(this.i18n.translate('hepUx.copyFailed'));
   }
 
   exportAsText(): void {
-    const data = this.details();
-    const text = Array.isArray(data) ? data.map((message: any) => message.hep_payload).join('\n') : '';
-    const filename = Array.isArray(data) && data.length > 0 ? `${data[0].hep_timestamp}.txt` : 'empty.txt';
+    if (!this.details().length) return;
+    const text = this.details().map(message => message.hep_payload ?? '').join('\n');
     const url = URL.createObjectURL(new Blob([text], {type: 'text/plain'}));
-    triggerDownload(url, filename);
+    triggerDownload(url, 'sip-messages.txt');
     URL.revokeObjectURL(url);
   }
 
   exportAsPng(): void {
-    const svgElement = document.getElementById('idOfMySvgGraphic');
-    if (!(svgElement instanceof SVGSVGElement)) {
-      this._snackBar.error('HEP callflow is not available to export.');
-      return;
-    }
-    downloadSvgAsPng(svgElement, 'callflow.png').catch(() => this._snackBar.error('Unable to export HEP callflow.'));
+    const svg = this.sequenceDiagram()?.nativeElement.querySelector('svg');
+    if (svg) downloadSvgAsPng(svg, 'callflow.png').catch(() => this.toast.error(this.i18n.translate('hepUx.exportFailed')));
   }
 }

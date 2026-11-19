@@ -9,7 +9,6 @@ import (
 	"custompbx/mainStruct"
 	"custompbx/pbxcache"
 	"custompbx/webStruct"
-	"custompbx/xmlStruct"
 	"fmt"
 	"github.com/custompbx/customorm"
 	"log"
@@ -205,6 +204,14 @@ func GetConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	return webStruct.UserResponse{MessageType: data.Event, Modules: result}
 }
 
+func getAvailableModules(data *webStruct.MessageData) webStruct.UserResponse {
+	modules, err := fsesl.GetAvailableModules()
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return dataResponse(data.Event, modules)
+}
+
 func reloadConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
 		return invalidRequestResponse(data.Event, "configuration not found")
@@ -332,16 +339,19 @@ func importConfModules(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 
 	confName := data.Name + ".conf"
+	if !mainStruct.IsConfName(confName) {
+		return invalidRequestResponse(data.Event, "unknown config")
+	}
 	err := fsesl.GetXMLModuleConfiguration(confName)
 	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
+		return addNamedItemErrorResponse(data.Event, err)
 	}
 
 	if confName == mainStruct.ConfConference {
 		_ = fsesl.GetXMLModuleConfiguration(mainStruct.ConfConferenceLayouts)
 	}
 
-	return webStruct.UserResponse{MessageType: data.Event}
+	return GetConfModules(data)
 }
 
 func TruncateModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
@@ -388,28 +398,19 @@ func ImportXMLModuleConfig(data *webStruct.MessageData) webStruct.UserResponse {
 		return invalidRequestResponse(data.Event, "empty data")
 	}
 
-	err := fsesl.ParseConfigXML(data.File)
-	if err != nil {
-		return invalidRequestResponse(data.Event, err.Error())
+	total, err := fsesl.ParseConfigXML(data.File)
+	if err == nil {
+		return moduleImportReply(data, total, webStruct.UserResponse{})
 	}
-
-	res, err := intermediateDB.GetByValue(
-		&altStruct.ConfigurationsList{Parent: &mainStruct.FsInstance{Id: cache.GetCurrentInstanceId()}},
-		map[string]bool{"Parent": true},
-	)
-	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
-	}
-
-	result := pbxcache.GetConfigs(res)
-
-	return webStruct.UserResponse{MessageType: data.Event, Modules: result}
+	return moduleImportReply(data, total, invalidRequestResponse(data.Event, err.Error()))
 }
 
 func importConfAllModules(data *webStruct.MessageData) webStruct.UserResponse {
-	fsesl.GetXMLConfigurations()
-
-	return webStruct.UserResponse{MessageType: data.Event}
+	total, err := fsesl.GetXMLConfigurations()
+	if err == nil {
+		return moduleImportReply(data, total, webStruct.UserResponse{})
+	}
+	return moduleImportReply(data, total, dependencyErrorResponse(data.Event, err))
 }
 
 func fromScratchConfModules(data *webStruct.MessageData) webStruct.UserResponse {
@@ -418,9 +419,31 @@ func fromScratchConfModules(data *webStruct.MessageData) webStruct.UserResponse 
 	}
 
 	confName := data.Name + ".conf"
-	fsesl.InitConfigModule(&xmlStruct.Configuration{Attrname: confName})
+	if !mainStruct.IsConfName(confName) {
+		return invalidRequestResponse(data.Event, "unknown config")
+	}
+	if _, err := altData.CreateEmptyConfiguration(confName); err != nil {
+		return addNamedItemErrorResponse(data.Event, err)
+	}
+	moduleName := mainStruct.GetModuleNameByConfName(confName)
+	if moduleName != "" && confName != mainStruct.ConfPostLoadModules && confName != mainStruct.ConfPostLoadSwitch {
+		fsesl.SetModuleLoadedStatus(moduleName)
+	}
+	return GetConfModules(data)
+}
 
-	return webStruct.UserResponse{MessageType: data.Event}
+func moduleImportReply(data *webStruct.MessageData, total int, failure webStruct.UserResponse) webStruct.UserResponse {
+	failure.Total = &total
+	if total == 0 && failure.Error != "" {
+		return failure
+	}
+	catalog := GetConfModules(data)
+	if failure.Error != "" {
+		failure.Modules = catalog.Modules
+		return failure
+	}
+	catalog.Total = &total
+	return catalog
 }
 
 func runProfileCommand(data *webStruct.MessageData) webStruct.UserResponse {

@@ -55,8 +55,6 @@ import {ConfigEffectsXmlRpc} from "./store/config/xml_rpc/config.effects.xml_rpc
 import {ConfigEffectsZeroconf} from "./store/config/zeroconf/config.effects.zeroconf";
 import {DialplanEffects} from "./store/dialplan/dialplan.effects";
 import {DataFlowEffects} from "./store/dataFlow/dataFlow.effects";
-import {CdrEffects} from "./store/cdr/cdr.effects";
-import {LogsEffects} from "./store/logs/logs.effects";
 import {PhoneEffects} from "./store/phone/phone.effects";
 import {FscliEffects} from "./store/fscli/fscli.effects";
 import {ConfigEffectsLcr} from "./store/config/lcr/config.effects.lcr";
@@ -74,7 +72,6 @@ import {ConfigEffectsFifo} from "./store/config/fifo/config.effects.fifo";
 import {ConfigEffectsOpal} from "./store/config/opal/config.effects.opal";
 import {ConfigEffectsOsp} from "./store/config/osp/config.effects.osp";
 import {ConfigEffectsUnicall} from "./store/config/unicall/config.effects.unicall";
-import {HepEffects} from "./store/hep/hep.effects";
 import {ConfigEffectsConference} from "./store/config/conference/config.effects.conference";
 import {GlobalVariablesEffects} from "./store/global-variables/global-variables.effects";
 import {ConfigEffectsPostLoadModules} from "./store/config/post_load_modules/config.effects.PostLoadModules";
@@ -145,8 +142,6 @@ export const appConfig: ApplicationConfig = {
         ConfigEffectsZeroconf,
         DialplanEffects,
         DataFlowEffects,
-        CdrEffects,
-        LogsEffects,
         PhoneEffects,
         FscliEffects,
         ConfigEffectsLcr,
@@ -163,7 +158,6 @@ export const appConfig: ApplicationConfig = {
         ConfigEffectsOpal,
         ConfigEffectsOsp,
         ConfigEffectsUnicall,
-        HepEffects,
         ConfigEffectsConference,
         EffectsInstances,
         GlobalVariablesEffects,

@@ -1,7 +1,8 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {
   ConfigActionTypes,
@@ -155,11 +156,11 @@ export class ConfigEffectsOdbcCdr {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddOdbcCdrTable),
       map((action: AddOdbcCdrTable) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotOdbcCdrError({error: response.error});
+                return new StoreGotOdbcCdrError({error: creationErrorForStore(response)});
               }
               return new StoreAddOdbcCdrTable({response: response, index: action.payload.index});
             }),

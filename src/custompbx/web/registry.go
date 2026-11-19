@@ -293,6 +293,7 @@ func registerCoreSystemEvents(r *handlerRegistry, overrides map[string]eventHand
 	mustRegister(r, eventGetLogs, registeredHandler(eventGetLogs, GetLogs, overrides), adminOnly)
 	mustRegister(r, eventGetPhoneCreds, registeredHandler(eventGetPhoneCreds, getPhoneCreds, overrides), adminOnly)
 	mustRegister(r, eventSendFSCLICommand, registeredHandler(eventSendFSCLICommand, runCLICommand, overrides), adminOnly)
+	mustRegisterAdmin(r, eventGetFSCLICommands, getFSCLICommands, overrides)
 	mustRegister(r, eventRealFSCLIConnect, registeredHandler(eventRealFSCLIConnect, RealFSCLIConnect, overrides), adminOnly)
 	mustRegister(r, eventRealFSCLICommand, registeredHandler(eventRealFSCLICommand, RealFSCLICommand, overrides), adminOnly)
 }
@@ -340,6 +341,7 @@ func registerCoreDirectoryTemplateEvents(r *handlerRegistry, overrides map[strin
 
 func registerCoreDirectoryDomainEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegisterAdmin(r, eventDirDomainsGet, getDirectoryDomains, overrides)
+	mustRegisterAdmin(r, eventDirVariableNamesGet, getDirectoryVariableNames, overrides)
 	mustRegisterAdmin(r, eventDirImport, importDirectory, overrides)
 	mustRegisterAdmin(r, eventDirDomainImportXML, importDirectoryXMLDomain, overrides)
 	mustRegisterAdmin(r, eventDirDomainAdd, addDirectoryDomain, overrides)
@@ -799,6 +801,7 @@ func updateDirectoryUserGatewayName(data *webStruct.MessageData) webStruct.UserR
 
 func registerCoreModuleEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegisterAdmin(r, webStruct.GetModules, GetConfModules, overrides)
+	mustRegisterAdmin(r, eventConfigAvailableModulesGet, getAvailableModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleReload, reloadConfModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleUnload, unloadConfModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleLoad, loadConfModules, overrides)
@@ -857,7 +860,9 @@ func registerCoreDialplanEvents(r *handlerRegistry, overrides map[string]eventHa
 	mustRegister(r, eventSwitchDialplanNoProceed, registeredHandler(eventSwitchDialplanNoProceed, SwitchDialplanNoProceed, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetSettings, registeredHandler(eventDialplanGetSettings, DialplanGetSettings, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetContexts, registeredHandler(eventDialplanGetContexts, getDialplanContexts, overrides), adminOnly)
+	mustRegister(r, eventDialplanGetApplications, registeredHandler(eventDialplanGetApplications, getDialplanApplications, overrides), adminOnly)
 	mustRegister(r, eventDialplanImport, registeredHandler(eventDialplanImport, importDialplan, overrides), adminOnly)
+	mustRegister(r, eventDialplanImportXML, registeredHandler(eventDialplanImportXML, importDialplanXML, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetExtensions, registeredHandler(eventDialplanGetExtensions, getDialplanExtensions, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetConditions, registeredHandler(eventDialplanGetConditions, getDialplanConditions, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetExtDetails, registeredHandler(eventDialplanGetExtDetails, getDialplanExtenDetails, overrides), adminOnly)
@@ -900,6 +905,9 @@ func registerCoreAuthTokenEvents(r *handlerRegistry, overrides map[string]eventH
 }
 
 func registerCoreDebugEvents(r *handlerRegistry, overrides map[string]eventHandler) {
+	mustRegisterAdmin(r, eventDialplanTraceStart, startDialplanTrace, overrides)
+	mustRegisterAdmin(r, eventDialplanTraceGet, getDialplanTrace, overrides)
+	mustRegisterAdmin(r, eventDialplanTraceStop, stopDialplanTrace, overrides)
 	mustRegister(r, webStruct.DialplanDebug, registeredHandler(webStruct.DialplanDebug, getDialplanDebug, overrides), adminOnly)
 	mustRegister(r, webStruct.SubscribeHepPackages, registeredHandler(webStruct.SubscribeHepPackages, getDialplanDebug, overrides), adminOnly)
 	mustRegister(r, eventSwitchDialplanDebug, registeredHandler(eventSwitchDialplanDebug, switchDialplanDebug, overrides), adminOnly)

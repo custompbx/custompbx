@@ -10,6 +10,14 @@ import (
 	"strings"
 )
 
+func getFSCLICommands(data *webStruct.MessageData) webStruct.UserResponse {
+	commands, err := fsesl.GetAPICommands()
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return dataResponse(data.Event, commands)
+}
+
 func runCLICommand(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Name == "" {
 		return invalidRequestResponse(data.Event, "empty command")
@@ -39,22 +47,22 @@ func RealFSCLICommand(data *webStruct.MessageData) webStruct.UserResponse {
 
 func GetLogs(data *webStruct.MessageData) webStruct.UserResponse {
 	limit, offset := normalizePagination(data.DBRequest.Limit, data.DBRequest.Offset)
-	logs, err := db.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order, cache.GetCurrentInstanceId())
+	logs, total, err := db.GetList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order, cache.GetCurrentInstanceId())
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
 
-	return webStruct.UserResponse{Logs: &logs, MessageType: data.Event}
+	return webStruct.UserResponse{Logs: &logs, Total: &total, MessageType: data.Event}
 }
 
 func getHEP(data *webStruct.MessageData) webStruct.UserResponse {
 	limit, offset := normalizePagination(data.DBRequest.Limit, data.DBRequest.Offset)
-	heps, err := db.GetHEPList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order)
+	heps, total, err := db.GetHEPList(limit, offset, data.DBRequest.Filters, data.DBRequest.Order, cache.GetCurrentInstanceId())
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
 
-	return webStruct.UserResponse{HEPs: &heps, MessageType: data.Event}
+	return webStruct.UserResponse{HEPs: &heps, Total: &total, MessageType: data.Event}
 }
 
 func GetHEPDetails(data *webStruct.MessageData) webStruct.UserResponse {

@@ -24,10 +24,11 @@ import {createConfigurationModuleSelector, injectConfigurationLoadCounter} from 
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
 standalone: true,
-imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
     selector: 'app-odbc-cdr',
     templateUrl: './odbc-cdr.component.html',
     styleUrls: ['./odbc-cdr.component.css']
@@ -37,7 +38,6 @@ export class OdbcCdrComponent implements OnInit, OnDestroy {
   private readonly selectModule = createConfigurationModuleSelector('odbc_cdr');
   public list = this.store.selectSignal(this.selectModule);
   public loadCounter = injectConfigurationLoadCounter();
-  public newTableName: string;
   public selectedIndex: number;
   private lastErrorMessage: string;
   private panelCloser = [];
@@ -118,13 +118,7 @@ export class OdbcCdrComponent implements OnInit, OnDestroy {
     this.store.dispatch(new AddOdbcCdrParameter({index: index, param: param}));
   }
 
-  onTableSubmit() {
-    const table = <Itable>{};
-    table.enabled = true;
-    table.name = this.newTableName;
-
-    this.store.dispatch(new AddOdbcCdrTable({table: table}));
-  }
+  readonly createTable = (name: string) => new AddOdbcCdrTable({table: {enabled: true, name} as Itable});
 
   newField(tableId, index: number, variable: string, column: string) {
     const field = <IodbcField>{};

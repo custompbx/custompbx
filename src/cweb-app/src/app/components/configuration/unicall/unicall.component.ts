@@ -27,10 +27,11 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-unicall',
   templateUrl: './unicall.component.html',
   styleUrls: ['./unicall.component.css']
@@ -45,7 +46,6 @@ export class UnicallComponent {
   public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('unicall'));
 
-  public newSpanId: string = '';
   public selectedIndex: number = 0;
   public spanId: number = 0;
   public panelCloser: any = {};
@@ -62,8 +62,7 @@ export class UnicallComponent {
         panelClass: ['error-snack'],
       });
     } else {
-      // Logic from ngOnInit subscription: Reset newSpanId and ensure spanId is valid
-      this.newSpanId = '';
+      // Logic from ngOnInit subscription: Keep the selected span valid
       const spans = this.list().spans;
       if (spans && spans[this.spanId]) {
         // If spanId is still valid, keep it. Otherwise, default to 0.
@@ -161,9 +160,7 @@ export class UnicallComponent {
     this.store.dispatch(new StoreDropNewUnicallSpanParameter({id: parentId, index: index}));
   }
 
-  onSpanSubmit() {
-    this.store.dispatch(new AddUnicallSpan({name: this.newSpanId}));
-  }
+  readonly createSpan = (name: string) => new AddUnicallSpan({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

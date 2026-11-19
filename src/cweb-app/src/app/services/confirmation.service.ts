@@ -9,6 +9,7 @@ export interface ConfirmationData {
   case2Text?: string | null;
   confirmText?: string;
   cancelText?: string;
+  dismissOnly?: boolean;
   [key: string]: unknown;
 }
 

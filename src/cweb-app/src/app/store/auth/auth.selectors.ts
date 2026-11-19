@@ -5,3 +5,4 @@ export const selectIsAuthenticated = createSelector(selectAuthState, state => st
 export const selectAuthenticatedUser = createSelector(selectAuthState, state => state.user);
 export const selectAuthToken = createSelector(selectAuthState, state => state.token);
 export const selectAuthError = createSelector(selectAuthState, state => state.errorMessage);
+export const selectLoginRetryUntil = createSelector(selectAuthState, state => state.loginRetryUntil);

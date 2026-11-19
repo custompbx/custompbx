@@ -1,4 +1,4 @@
-import {Component, OnDestroy, OnInit, inject, signal, effect} from '@angular/core';
+import {Component, OnDestroy, OnInit, inject, effect} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {AppState} from '../../../store/app.states';
 import {
@@ -37,6 +37,7 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {IconComponent} from '../../icon/icon.component';
 import {KeyValuePad2Component} from '../../key-value-pad-2/key-value-pad-2.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {
   selectDirectoryDomains,
   selectDirectoryError,
@@ -48,7 +49,7 @@ import {WsRequestTrackerService} from '../../../services/ws-request-tracker.serv
 
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, KeyValuePadComponent, KeyValuePad2Component, InnerHeaderComponent, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [FormsModule, RouterLink, KeyValuePadComponent, KeyValuePad2Component, InnerHeaderComponent, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-gateways',
   templateUrl: './gateways.component.html',
   styleUrls: ['./gateways.component.css']
@@ -71,9 +72,8 @@ export class GatewaysComponent implements OnInit, OnDestroy {
   public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
-  public newGatewayName = signal('');
-  public domainId: number;
-  public userId: number;
+  public domainId: number | null = null;
+  public userId: number | null = null;
   public selectedIndex: number = 0; // Initialized directly
   protected toCopy: number;
   public gatewayParamDispatchers: object = { // Initialized directly
@@ -109,11 +109,6 @@ export class GatewaysComponent implements OnInit, OnDestroy {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // If the error message clears, reset state
-      this.newGatewayName.set('');
-      // Reset selectedIndex if it was due to a successful action
-      this.selectedIndex = this.selectedIndex === 1 ? 0 : this.selectedIndex;
     }
   });
 
@@ -180,11 +175,7 @@ export class GatewaysComponent implements OnInit, OnDestroy {
     return nameObject && valueObject && (nameObject.dirty || valueObject.dirty) && nameObject.valid && valueObject.valid;
   }
 
-  onUserSubmit() {
-    // Access signal value with ()
-    console.log({name: this.newGatewayName(), id: this.userId});
-    this.store.dispatch(new AddDirectoryUserGateway({name: this.newGatewayName(), id: this.userId}));
-  }
+  readonly createGateway = (name: string) => new AddDirectoryUserGateway({name, id: this.userId});
 
   checkDirty(condition: AbstractControl): boolean {
     if (condition) {

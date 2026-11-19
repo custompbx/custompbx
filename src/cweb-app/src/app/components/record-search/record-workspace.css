@@ -1,0 +1,106 @@
+:host { display: block; min-inline-size: 0; }
+
+.record-workspace {
+  container-type: inline-size;
+  display: grid;
+  gap: .875rem;
+  margin: .875rem clamp(.75rem, 2vw, 1.5rem) 1.5rem;
+  min-inline-size: 0;
+}
+
+.record-workspace__card { min-inline-size: 0; }
+
+.record-workspace__bar,
+.record-workspace__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+}
+
+.record-workspace__bar {
+  border-block-end: 1px solid var(--cpbx-border);
+  justify-content: space-between;
+  padding: .85rem 1rem;
+}
+
+.record-workspace__empty {
+  color: var(--cpbx-text-muted);
+  padding: 2rem .85rem;
+  text-align: center;
+}
+
+.record-workspace__empty app-icon { margin-inline-end: .5rem; }
+
+.record-small-button {
+  font-size: .8rem;
+  min-block-size: 2.25rem;
+  min-inline-size: 0;
+  padding: .35rem .6rem;
+}
+
+.record-stepper {
+  flex-wrap: nowrap;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-stepper__previous app-icon,
+.record-stepper__next:dir(rtl) app-icon { transform: rotate(180deg); }
+
+.record-stepper__previous:dir(rtl) app-icon { transform: none; }
+
+.record-advanced { border-block-start: 1px solid var(--cpbx-border); }
+
+.record-advanced > summary {
+  color: var(--cpbx-primary);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 650;
+  padding: .7rem 1rem;
+}
+
+.record-advanced__forms {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  padding: 0 .85rem .85rem;
+}
+
+.record-advanced__forms form {
+  align-items: end;
+  background: var(--cpbx-surface-subtle);
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  min-inline-size: 0;
+  padding: .75rem;
+}
+
+.record-advanced__forms .cpbx-field {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  width: auto;
+}
+
+.record-advanced__forms .record-advanced__operator {
+  flex: 0 1 5rem;
+}
+
+.record-advanced__chips { padding: 0 1rem .85rem; }
+
+.record-advanced__chips .cpbx-chip {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container (max-width: 840px) {
+  .record-advanced__forms { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 410px) {
+  .record-advanced__forms .cpbx-field { flex: 1 0 100%; }
+}

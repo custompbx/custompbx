@@ -2689,10 +2689,23 @@ func XMLDistributor(name string) *mainStruct.Configuration {
 	return &currentConfig
 }
 
+var ErrConfigurationExists = errors.New("already exists")
+
+func CreateEmptyConfiguration(name string) (*altStruct.ConfigurationsList, error) {
+	switch name {
+	case mainStruct.ConfSwitch:
+		return SetConfPostSwitch()
+	case mainStruct.ConfAcl, mainStruct.ConfConferenceLayouts, mainStruct.ConfPostLoadModules:
+		return setConf(name, true)
+	default:
+		return setConf(name, false)
+	}
+}
+
 func setConf(name string, unloadable bool) (*altStruct.ConfigurationsList, error) {
 	c, err := GetCurrentConfigByName(name)
 	if c != nil {
-		return nil, errors.New("already exists")
+		return nil, ErrConfigurationExists
 	}
 	_, err = intermediateDB.InsertItem(&altStruct.ConfigurationsList{
 		Enabled:    true,
@@ -4053,18 +4066,12 @@ func GetSofiaProfilesAndGateways() ([]interface{}, []interface{}) {
 		profileIds[pp.Id] = true
 	}
 
-	for i, g := range gateways {
-		gg, ok := g.(altStruct.ConfigSofiaProfileGateway)
-		if !ok {
-			continue
+	filteredGateways := make([]interface{}, 0, len(gateways))
+	for _, value := range gateways {
+		if gateway, ok := value.(altStruct.ConfigSofiaProfileGateway); ok && gateway.Parent != nil && profileIds[gateway.Parent.Id] {
+			filteredGateways = append(filteredGateways, gateway)
 		}
-		if profileIds[gg.Parent.Id] {
-			continue
-		}
-		gateways[i] = gateways[len(gateways)-1]
-		gateways[len(gateways)-1] = nil
-		gateways = gateways[:len(gateways)-1]
 	}
 
-	return profiles, gateways
+	return profiles, filteredGateways
 }

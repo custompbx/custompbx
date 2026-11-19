@@ -2,6 +2,7 @@ import {inject, Injectable} from '@angular/core';
 import {Actions, createEffect} from '@ngrx/effects';
 import {filter, tap} from 'rxjs/operators';
 import {ToastService} from '../services/toast.service';
+import {hasInlineCreationFeedback} from '../services/creation-requests.service';
 import {
   operationKindFromType,
   operationMetadata,
@@ -39,6 +40,8 @@ export class OperationFeedbackEffects {
 
   readonly completed$ = createEffect(() => this.actions$.pipe(
     filter(isConfirmedOperation),
+    filter((action: OperationFeedbackAction & {payload?: {response?: object}}) =>
+      !hasInlineCreationFeedback(action.payload?.response)),
     tap((action: OperationFeedbackAction) => {
       const metadata = operationMetadata(action);
       if (metadata) this.toast.success(this.i18n.translate(operationSuccessKey(metadata.kind)));

@@ -34,10 +34,11 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
 standalone: true,
-imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, KeyValuePadPositionComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+imports:  [FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, KeyValuePadPositionComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
     selector: 'app-http-cache',
     templateUrl: './http-cache.component.html',
     styleUrls: ['./http-cache.component.css']
@@ -55,7 +56,6 @@ export class HttpCacheComponent implements OnInit, OnDestroy {
   public ProfileDomainsDispatchers: object;
   public ProfileDomainsMask: object;
   private panelCloser = [];
-  private newProfileName: string;
 
   constructor(
     private store: Store<AppState>,
@@ -66,9 +66,7 @@ export class HttpCacheComponent implements OnInit, OnDestroy {
     this.selectedIndex = 0;
     effect(() => {
       const errorMessage = this.errorMessage();
-      if (!errorMessage) {
-        this.newProfileName = '';
-      } else {
+      if (errorMessage) {
         this._snackBar.open('Error: ' + errorMessage + '!', null, {
           duration: 3000,
           panelClass: ['error-snack'],
@@ -249,9 +247,7 @@ export class HttpCacheComponent implements OnInit, OnDestroy {
     return res[0];
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddHttpCacheProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddHttpCacheProfile({name});
 
   openBottomSheetProfile(id, newName, oldName, action): void {
     const config = {

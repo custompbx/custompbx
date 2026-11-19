@@ -22,7 +22,7 @@ export class LogInSuccess implements Action {
 
 export class LogInFailure implements Action {
   readonly type = AuthActionTypes.LOGIN_FAILURE;
-  constructor(public payload: any) {}
+  constructor(public payload: {error: unknown; retryUntil?: number}) {}
 }
 
 export class LogOut implements Action {

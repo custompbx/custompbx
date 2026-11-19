@@ -1,4 +1,5 @@
 volumes:
+  postgres-data:
   freeswitch-recordings:
   fsdata:
     driver_opts:
@@ -18,14 +19,14 @@ networks:
 services:
   postgres:
     container_name: postgres-host
-    image: postgres:latest
+    image: postgres:18
     restart: always
     environment:
       POSTGRES_USER: custompbx
       POSTGRES_PASSWORD: custompbx
       POSTGRES_DB: custompbx
     volumes:
-      - /var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
     networks:
       - local_network

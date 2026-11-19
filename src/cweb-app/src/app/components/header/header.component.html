@@ -18,12 +18,12 @@
       [title]="'header.phone' | transloco" [attr.aria-label]="'header.togglePhone' | transloco">
       <app-icon name="phone"></app-icon>
     </button>
-    <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="cloneComponent()" [disabled]="!currentComponent"
+    <button class="header-icon-button header-secondary-action cpbx-button cpbx-button--icon" type="button" (click)="cloneComponent()" [disabled]="!currentComponent" [attr.aria-pressed]="!clone"
       [title]="'header.duplicateView' | transloco" [attr.aria-label]="'header.duplicateView' | transloco">
       <app-icon name="filter_2"></app-icon>
     </button>
     @if (user()?.group_id === 1) {
-      <button class="header-icon-button cpbx-button cpbx-button--icon" [routerLink]="['/settings']"
+      <button class="header-icon-button header-secondary-action cpbx-button cpbx-button--icon" [routerLink]="['/settings']"
         [title]="'header.settings' | transloco" [attr.aria-label]="'header.openSettings' | transloco">
         <app-icon name="settings"></app-icon>
       </button>
@@ -59,6 +59,11 @@
       <span class="user-name">{{user()?.login}}</span>
     </summary>
     <div class="user-menu__panel" role="menu" (keydown)="navigateMenu($event, userMenu)">
+      <button type="button" class="user-menu__item mobile-view-action" role="menuitem" [disabled]="!currentComponent"
+        (click)="closeMenu(userMenu, true); cloneComponent()">
+        <app-icon name="filter_2"></app-icon>
+        <span>{{'header.duplicateView' | transloco}}</span>
+      </button>
       <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/profile']" (click)="closeMenu(userMenu)">
         <app-icon name="account_circle"></app-icon>
         <span>{{'header.profile' | transloco}}</span>

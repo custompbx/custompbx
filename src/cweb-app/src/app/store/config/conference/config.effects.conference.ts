@@ -1,7 +1,8 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {
   ConfigActionTypes,
@@ -352,11 +353,11 @@ export class ConfigEffectsConference {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddConferenceCallerControlGroup),
       map((action: AddConferenceCallerControlGroup) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotConferenceError({error: response.error});
+                return new StoreGotConferenceError({error: creationErrorForStore(response)});
               }
               return new StoreAddConferenceCallerControlGroup({response});
             }),
@@ -520,11 +521,11 @@ export class ConfigEffectsConference {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddConferenceProfile),
       map((action: AddConferenceProfile) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotConferenceError({error: response.error});
+                return new StoreGotConferenceError({error: creationErrorForStore(response)});
               }
               return new StoreAddConferenceProfile({response});
             }),
@@ -688,11 +689,11 @@ export class ConfigEffectsConference {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddConferenceChatPermission),
       map((action: AddConferenceChatPermission) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotConferenceError({error: response.error});
+                return new StoreGotConferenceError({error: creationErrorForStore(response)});
               }
               return new StoreAddConferenceChatPermission({response});
             }),

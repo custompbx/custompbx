@@ -11,7 +11,7 @@ import { UserService } from '../../services/user.service';
 import { WsDataService } from '../../services/ws-data.service';
 import { filter } from 'rxjs';
 import {IconComponent} from '../icon/icon.component';
-import {TranslocoPipe} from '@jsverse/transloco';
+import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
 import {selectIsAuthenticated} from '../../store/auth/auth.selectors';
 import {
   selectDaemonTokenFailed,
@@ -36,6 +36,7 @@ export class ServiceStatusComponent {
   private _snackBar = inject(ToastService);
   public userService = inject(UserService);
   private destroyRef = inject(DestroyRef);
+  private i18n = inject(TranslocoService);
 
   private readonly eslConnection = this.store.selectSignal(selectEslConnection);
   private readonly databaseConnection = this.store.selectSignal(selectDatabaseConnection);
@@ -56,6 +57,7 @@ export class ServiceStatusComponent {
   public detailsOpen = signal(false);
   public daemonStatusReceived = signal(false);
   private hasConnectedOnce = false;
+  private connectionInterrupted = false;
   private lastServiceWarning = '';
 
   public connectionState = computed<'connecting' | 'checking' | 'online' | 'degraded' | 'offline'>(() => {
@@ -93,6 +95,11 @@ export class ServiceStatusComponent {
       const connected = this.isConnected();
 
       if (connected) {
+        if (this.connectionInterrupted) {
+          this.connectionInterrupted = false;
+          this.detailsOpen.set(false);
+          this._snackBar.open(this.i18n.translate('workspaceUx.connectionRestored'), null, {duration: 4000, tone: 'success'});
+        }
         this.hasConnectedOnce = true;
         this.trackDaemonState();
         if (this.cookie.getToken() && !this.isAuthenticated()) {
@@ -104,7 +111,8 @@ export class ServiceStatusComponent {
       } else {
         this.daemonStatusReceived.set(false);
         this.lastServiceWarning = '';
-        if (this.hasConnectedOnce && connected === false) {
+        if (this.hasConnectedOnce && connected === false && !this.connectionInterrupted) {
+          this.connectionInterrupted = true;
           this._snackBar.open('WebSocket connection lost. Reconnecting...', null, {
             duration: 7000,
             tone: 'error',

@@ -7,17 +7,45 @@ export interface State {
 }
 
 export interface Idashboard {
-  timestamp: string;
-  hostname: string;
-  os: string;
-  platform: string;
-  cpu_model: string;
-  cpu_frequency: number;
-  dynamic_metrics: IdynamicMetrics;
-  domain_sip_regs: { [domain: string]: number };
-  domain_verto_regs: { [domain: string]: number };
-  sofia_profiles: Array<Iprofile>;
-  sofia_gateways: Array<Igateway>;
+  timestamp?: string;
+  hostname?: string;
+  os?: string;
+  platform?: string;
+  cpu_model?: string;
+  cpu_frequency?: number;
+  dynamic_metrics?: IdynamicMetrics;
+  custompbx?: CustomPBXMetrics;
+  freeswitch?: FreeSWITCHMetrics;
+  services?: {postgresql: boolean; esl: boolean};
+  calls_counter?: {answered: number; total: number};
+  domain_sip_regs?: Record<string, number>;
+  domain_verto_regs?: Record<string, number>;
+  sofia_profiles?: Iprofile[];
+  sofia_gateways?: Igateway[];
+  sofia_snapshot?: boolean;
+}
+
+export interface CustomPBXMetrics {
+  version: string;
+  uptime_seconds: number;
+  cpu_percent?: number;
+  rss_bytes?: number;
+  goroutines: number;
+}
+
+export interface FreeSWITCHMetrics {
+  heartbeat_at?: string;
+  hostname?: string;
+  version?: string;
+  uptime_seconds?: number;
+  sessions?: number;
+  session_limit?: number;
+  sessions_peak_five_min?: number;
+  sessions_since_start?: number;
+  sessions_per_second?: number;
+  sessions_per_sec_limit?: number;
+  sessions_per_sec_peak_five_min?: number;
+  idle_cpu?: number;
 }
 
 export interface Iprofiles {
@@ -46,17 +74,17 @@ export interface Igateway {
 }
 
 export interface IdynamicMetrics {
-  total_memory: number;
-  free_memory: number;
-  percentage_used_memory: number;
-  total_disc_space: number;
-  free_disk_space: number;
-  percentage_disk_usage: number;
-  core_utilization: Array<number>;
+  total_memory?: number;
+  free_memory?: number;
+  percentage_used_memory?: number;
+  total_disc_space?: number;
+  free_disk_space?: number;
+  percentage_disk_usage?: number;
+  core_utilization?: number[];
 }
 
 export const initialState: State = {
-  dashboardData: <Idashboard>{},
+  dashboardData: {},
   errorMessage: '',
 };
 
@@ -80,13 +108,16 @@ export function reducer(state = initialState, action: All): State {
       const data = responseData ? {
         ...state.dashboardData,
         ...responseData,
-        ...(Array.isArray(responseData.sofia_profiles) ? {
+        ...(responseData.sofia_snapshot ? {
+          sofia_profiles: responseData.sofia_profiles ?? [],
+          sofia_gateways: responseData.sofia_gateways ?? [],
+        } : Array.isArray(responseData.sofia_profiles) ? {
           sofia_profiles: mergeEntityList(state.dashboardData.sofia_profiles, responseData.sofia_profiles),
         } : {}),
-        ...(Array.isArray(responseData.sofia_gateways) ? {
+        ...(!responseData.sofia_snapshot && Array.isArray(responseData.sofia_gateways) ? {
           sofia_gateways: mergeEntityList(state.dashboardData.sofia_gateways, responseData.sofia_gateways),
         } : {}),
-        ...(responseData.domain_sip_regs ? {
+        ...(!responseData.services && responseData.domain_sip_regs ? {
           domain_sip_regs: {...state.dashboardData.domain_sip_regs, ...responseData.domain_sip_regs},
         } : {}),
         ...(responseData.domain_verto_regs ? {

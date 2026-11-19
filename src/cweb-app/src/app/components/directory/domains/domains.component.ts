@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, effect } from '@angular/core';
+import { Component, OnInit, inject, effect } from '@angular/core';
 
 import { Store } from '@ngrx/store';
 import { AppState } from '../../../store/app.states';
@@ -32,17 +32,20 @@ import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {KeyValuePadComponent} from "../../key-value-pad/key-value-pad.component";
 import {CodeEditorComponent} from "../../code-editor/code-editor.component";
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {
   selectDirectoryDomainDetails,
   selectDirectoryDomains,
   selectDirectoryError,
 } from '../../../store/directory/directory.selectors';
 import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
+import {FreeswitchVariableNames} from '../../../services/freeswitch-variable-names.service';
 
 @Component({
   standalone: true,
-  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-domains',
+  providers: [FreeswitchVariableNames],
   templateUrl: './domains.component.html',
   styleUrls: ['./domains.component.css']
 })
@@ -58,10 +61,10 @@ export class DomainsComponent implements OnInit {
   private directoryError = this.store.selectSignal(selectDirectoryError);
   public domainsList = this.store.selectSignal(selectDirectoryDomains);
   public listDetails = this.store.selectSignal(selectDirectoryDomainDetails);
+  readonly variableNames = inject(FreeswitchVariableNames);
   public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
-  public newDomainName = signal(''); // Local input state now a signal
   public selectedIndex: number = 0;
   public toCopy: number;
   public domainParamDispatchers: object;
@@ -79,9 +82,6 @@ export class DomainsComponent implements OnInit {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // If the error message clears, reset the new domain name input
-      this.newDomainName.set('');
     }
   });
 
@@ -126,10 +126,7 @@ export class DomainsComponent implements OnInit {
     return nameObject && valueObject && (nameObject.dirty || valueObject.dirty) && nameObject.valid && valueObject.valid;
   }
 
-  onDomainSubmit() {
-    // Read the signal value using newDomainName()
-    this.store.dispatch(new AddDirectoryDomain({ name: this.newDomainName() }));
-  }
+  readonly createDomain = (name: string) => new AddDirectoryDomain({name});
 
   ImportXMLDomain() {
     this.store.dispatch(new ImportXMLDomain({ file: this.XMLBody }));

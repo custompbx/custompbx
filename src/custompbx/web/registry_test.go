@@ -52,6 +52,7 @@ func TestHandlerRegistryClassifiesAuthorizationPolicies(t *testing.T) {
 func TestCriticalOperationsRemainAdminOnly(t *testing.T) {
 	events := []string{
 		eventSendFSCLICommand,
+		eventGetFSCLICommands,
 		eventGetSettings,
 		eventSetSettings,
 		eventGetCDR,
@@ -277,6 +278,7 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventGetWebDirUserTplForm,
 		eventCreateWebDirUserByTpl,
 		eventDirDomainsGet,
+		eventDirVariableNamesGet,
 		eventDirImport,
 		eventDirDomainImportXML,
 		eventDirDomainAdd,
@@ -331,6 +333,7 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventDirUserGatewayDelete,
 		eventDirUserGatewayUpdateName,
 		webStruct.GetModules,
+		eventConfigAvailableModulesGet,
 		eventConfigModuleReload,
 		eventConfigModuleUnload,
 		eventConfigModuleLoad,
@@ -350,7 +353,9 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventSwitchDialplanNoProceed,
 		eventDialplanGetSettings,
 		eventDialplanGetContexts,
+		eventDialplanGetApplications,
 		eventDialplanImport,
+		eventDialplanImportXML,
 		eventDialplanGetExtensions,
 		eventDialplanGetConditions,
 		eventDialplanGetExtDetails,
@@ -389,6 +394,9 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		webStruct.DialplanDebug,
 		webStruct.SubscribeHepPackages,
 		eventSwitchDialplanDebug,
+		eventDialplanTraceStart,
+		eventDialplanTraceGet,
+		eventDialplanTraceStop,
 	}
 	for _, event := range events {
 		if !coreEvents.Has(event) {
@@ -563,6 +571,7 @@ func TestCoreRegistryManagerDirectoryTemplateEventsRejectUsers(t *testing.T) {
 func TestCoreRegistryIncludesDirectoryDomainConfigFamily(t *testing.T) {
 	events := []string{
 		eventDirDomainsGet,
+		eventDirVariableNamesGet,
 		eventDirImport,
 		eventDirDomainImportXML,
 		eventDirDomainAdd,
@@ -641,6 +650,7 @@ func TestCoreRegistryIncludesDirectoryUserGatewayFamily(t *testing.T) {
 func TestCoreRegistryIncludesModuleFamily(t *testing.T) {
 	events := []string{
 		webStruct.GetModules,
+		eventConfigAvailableModulesGet,
 		eventConfigModuleReload,
 		eventConfigModuleUnload,
 		eventConfigModuleLoad,
@@ -833,6 +843,7 @@ func dialplanRegistryEvents() []string {
 		eventDialplanGetSettings,
 		eventDialplanGetContexts,
 		eventDialplanImport,
+		eventDialplanImportXML,
 		eventDialplanGetExtensions,
 		eventDialplanGetConditions,
 		eventDialplanGetExtDetails,

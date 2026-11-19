@@ -75,3 +75,8 @@
     width: 100%;
   }
 }
+.dialplan-edit-path {
+  color: var(--cpbx-text-muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}

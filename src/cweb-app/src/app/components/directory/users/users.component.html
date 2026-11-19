@@ -18,8 +18,12 @@
     [tabKeys]="['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename']"
     [(selectedIndex)]="selectedIndex"></app-tab-nav>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
+      <div class="cpbx-form-panel directory-search">
+        <label class="cpbx-field cpbx-field--md">
+          <span class="cpbx-label">{{'ui.searchUsers' | transloco}}</span>
+          <input #userSearchInput type="search" class="cpbx-input" [ngModel]="userSearch()" (ngModelChange)="userSearch.set($event)">
+        </label>
       @if (list() && objectLenght(list()) > 1) {
-        <div class="filter-container">
           <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'common.fields.domain' | transloco}}</span>
 <select class="cpbx-select" required [ngModel]="domainIds()" (ngModelChange)="domainIds.set($event)" multiple>
@@ -28,20 +32,51 @@
               }
             </select>
 </label>
-        </div>
       }
-      @for (domain of onlyValues(domainFilter()); track trackByFnId($index, domain)) {
-        <div class="directory-domain-section">
+        <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="!hasUserFilters()"
+          (click)="resetUserFilters(); userSearchInput.focus()">{{'workspaceUx.resetFilters' | transloco}}</button>
+        <span class="directory-search__count" role="status" aria-live="polite" aria-atomic="true">
+          {{'common.itemsShown' | transloco: userCounts()}}
+        </span>
+      </div>
+      @if (loadCounter() === 0 && userCounts().visible === 0) {
+        <section class="cpbx-card directory-search-empty"><div class="cpbx-card__content">
+          <p>{{(hasUserFilters() ? 'common.noMatchingItems' : 'ui.noRecords') | transloco}}</p>
+          @if (!hasUserFilters()) {
+            <button class="cpbx-button cpbx-button--primary" type="button" (click)="selectedIndex = 1">
+              {{'common.tabs.add' | transloco}}
+            </button>
+          }
+        </div></section>
+      }
+      @for (group of userGroups(); track group.domain.id) {
+        @let domain = group.domain;
+        <div class="directory-domain-section" [hidden]="!groupVisible(group)">
           <section class="cpbx-card">
             <header class="cpbx-card__header"><p class="cpbx-card__subtitle">{{'directory.domainLabel' | transloco: {name: domain.name} }}</p></header>
             <div class="cpbx-card__content">
-              @for (user of onlyValuesByParent(userList(), domain.id); track trackByFnId($index, user)) {
+              @for (user of group.users; track user.id) {
+                <div [hidden]="!matchingUserIds().has(user.id)">
                 <app-disclosure (opened)="getDetails(user.id)" (closed)="clearDetails(user.id)">
                   <span disclosureTitle class="vert-centered">
                     <app-icon class="icon-spacer" name="face"></app-icon>
                     <span>{{user.name}}</span>
                   </span>
                   <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
+                  <details class="directory-user-actions">
+                    <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
+                    <div class="directory-user-actions__controls">
+                      <label class="cpbx-field cpbx-field--md">
+                        <span class="cpbx-label">{{'common.fields.userName' | transloco}}</span>
+                        <input class="cpbx-input" [ngModel]="user.name" #userName="ngModel">
+                      </label>
+                      <button class="cpbx-button cpbx-button--secondary" type="button"
+                        [disabled]="!userName.value?.trim() || userName.value.trim() === user.name"
+                        (click)="openBottomSheet(user.id, userName.value.trim(), user.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
+                      <button class="cpbx-button cpbx-button--danger-outline" type="button"
+                        (click)="openBottomSheet(user.id, '', user.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
+                    </div>
+                  </details>
                   <form #details="ngForm" class="directory-user-details">
                     @if (user.parameters || user.variables) {
                       <div class="directory-user-actions">
@@ -110,11 +145,13 @@
                               [toCopy]="toCopy"
                               [store]="store"
                               [dispatchers]="userVarDispatchers"
+                              [nameSuggestions]="variableNames.directory()" (nameSuggestionsOpened)="variableNames.load()"
                               >
                             </app-key-value-pad>
                           </div>
                         }
                       </app-disclosure>
+                </div>
                     }
                   </div>
                 </section>
@@ -122,30 +159,33 @@
             }
           </div>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-            <form class="cpbx-form-panel" (ngSubmit)="onUserSubmit()">
+            <app-add-name-form #userAdd nameLabel="directory.newUserName" [create]="createUser" [units]="bulkUsers"
+              [disabled]="!list()?.[newUserDomainId] || addingUser() > 0 || (!userAdd.listMode() && !validBulk())"
+              (showList)="selectedIndex = 0">
               <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.domain' | transloco}}</span>
-<select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
-<option [ngValue]="null" disabled hidden>{{'directory.chooseDomain' | transloco}}</option>
-                  <option>--</option>
+                <span class="cpbx-label">{{ 'common.fields.domain' | transloco }}</span>
+                <select class="cpbx-select" [attr.aria-label]="'common.fields.domain' | transloco" [ngModelOptions]="{standalone: true}"
+                  [(ngModel)]="newUserDomainId" [disabled]="userAdd.busy()">
+                  <option [ngValue]="null" disabled>{{ 'directory.chooseDomain' | transloco }}</option>
                   @for (domain of onlyValues(list()); track domain.id) {
-                    <option [ngValue]="domain.id">{{domain.name}}</option>
+                    <option [ngValue]="domain.id">{{ domain.name }}</option>
                   }
-              </select>
-</label>
-            <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'directory.newUserName' | transloco" required name="name" [(ngModel)]="newUserName" class="cpbx-input">
-</label>
-            <label class="cpbx-field cpbx-field--sm">
-<span class="cpbx-label">{{'common.fields.bulk' | transloco}}</span>
-<input type="number" max="100" [placeholder]="'common.fields.bulk' | transloco" required name="bulk" [(ngModel)]="bulkUsers" class="cpbx-input">
-</label>
-            <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-          </form>
+                </select>
+              </label>
+              @if (!userAdd.listMode()) {
+                <label class="cpbx-field cpbx-field--sm">
+                  <span class="cpbx-label">{{ 'createUx.numberedUsers' | transloco }}</span>
+                  <input type="number" min="1" max="100" step="1" name="bulk" [(ngModel)]="bulkUsers"
+                    [ngModelOptions]="{standalone: true}" [disabled]="userAdd.busy()" class="cpbx-input" #bulkInput="ngModel">
+                  @if (bulkInput.dirty && !validBulk()) {
+                    <span class="form-field-error" role="alert">{{ 'ui.invalidBulk' | transloco }}</span>
+                  }
+                </label>
+              }
+            </app-add-name-form>
           <section class="cpbx-card"><div class="cpbx-card__content">
               <button class="switch-button spacer-bottom cpbx-button cpbx-button--secondary"
-                [disabled]="!XMLBody || !domainId"
+                [disabled]="!XMLBody || !newUserDomainId"
                 (click)="ImportXMLUser()"
                 >
                 {{'common.actions.import' | transloco}}
@@ -167,37 +207,31 @@
                       (opened)="GetWebDirectoryUsersTemplateForm(template.id)">
                       <span disclosureTitle>{{template.name}}</span>
                       <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
-                      <form class="cpbx-form-panel cpbx-form-panel--stack">
-                        @if (templatesItems()[template.id]) {
-                          <div>
+                      @if (templatesItems()[template.id]; as preset) {
+                        <app-add-name-form #presetAdd nameLabel="common.fields.userName" [create]="createFromTemplate(template.id)"
+                          (showList)="selectedIndex = 0">
+                          @for (parameter of preset.parameters; track trackById($index, parameter)) {
                             <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.userName' | transloco}}</span>
-<input [placeholder]="'directory.numberOrUserName' | transloco" [(ngModel)]="templatesItems()[template.id].name" name="userName" class="cpbx-input">
-</label>
-                              @for (parameter of templatesItems()[template.id].parameters; track trackById($index, parameter)) {
-                                <div>
-                                  <label class="cpbx-field cpbx-field--md">
-<input [placeholder]="parameter.name" [(ngModel)]="parameter.value" [name]="parameter.name" [disabled]="parameter.disabled || !parameter.editable" class="cpbx-input">
-</label>
-                                    <div class="description">{{parameter.description}}</div>
-                                  </div>
-                                }
-                                @for (variable of templatesItems()[template.id].variables; track trackById($index, variable)) {
-                                  <div>
-                                    <label class="cpbx-field cpbx-field--md">
-<input [placeholder]="variable.name" [(ngModel)]="variable.value" [name]="variable.name" [disabled]="variable.disabled || !variable.editable" class="cpbx-input">
-</label>
-                                      @if (variable.description) {
-                                      <div class="description">{{variable.description}}</div>
-                                      }
-                                    </div>
-                                  }
-                                </div>
+                              <span class="cpbx-label">{{ parameter.name }}</span>
+                              <input [(ngModel)]="parameter.value" [ngModelOptions]="{standalone: true}"
+                                [disabled]="presetAdd.busy() || parameter.disabled || !parameter.editable" class="cpbx-input">
+                              @if (parameter.description) {
+                                <span class="description">{{ parameter.description }}</span>
                               }
-                              <button class="cpbx-button cpbx-button--primary" type="submit"
-                                (click)="onTemplateUserSubmit(templatesItems()[template.id])">{{'common.actions.submit' | transloco}}
-                              </button>
-                            </form>
+                            </label>
+                          }
+                          @for (variable of preset.variables; track trackById($index, variable)) {
+                            <label class="cpbx-field cpbx-field--md">
+                              <span class="cpbx-label">{{ variable.name }}</span>
+                              <input [(ngModel)]="variable.value" [ngModelOptions]="{standalone: true}"
+                                [disabled]="presetAdd.busy() || variable.disabled || !variable.editable" class="cpbx-input">
+                              @if (variable.description) {
+                                <span class="description">{{ variable.description }}</span>
+                              }
+                            </label>
+                          }
+                        </app-add-name-form>
+                      }
                           </app-disclosure>
                         }
                       </div>

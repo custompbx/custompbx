@@ -10,9 +10,10 @@
   [class.app-shell--collapsed]="!compact() && !menuOpen">
   @if (userService.isAuthenticated && !login) {
     @if (compact() && menuOpen) {
-      <button class="nav-backdrop" type="button" [attr.aria-label]="'common.closeNavigation' | transloco" (click)="menuOpen = false"></button>
+      <button class="nav-backdrop" type="button" [attr.aria-label]="'common.closeNavigation' | transloco" (click)="closeCompactNavigation()"></button>
     }
     <aside id="primary-navigation" class="app-sidebar" [class.app-sidebar--open]="!compact() || menuOpen"
+      [inert]="compact() && !menuOpen"
       [attr.aria-label]="'common.mainNavigation' | transloco">
       <nav class="menu-sidenav">
         <app-sidenav [collapsed]="!compact() && !menuOpen"></app-sidenav>

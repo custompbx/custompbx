@@ -2,7 +2,7 @@ import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
 import {WsDataService} from '../../services/ws-data.service';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, filter, map, switchMap} from 'rxjs/operators';
 import {
   DataFlowActionTypes,
   GetDashboard,
@@ -38,6 +38,11 @@ export class DataFlowEffects {
         }
       ));
   });
+
+  DashboardUpdates = createEffect(() => this.ws.observePush(DataFlowActionTypes.GET_DASHBOARD).pipe(
+    filter(message => !message.request_id && !!message['dashboard_data']),
+    map(response => new StoreGetDashboard({response})),
+  ));
 
   UnSubscribe: Observable<any> = createEffect(() => {
     return this.actions.pipe(

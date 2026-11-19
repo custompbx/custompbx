@@ -61,9 +61,9 @@
     {"name": "callcenterQueues", "event": "GetCallcenterQueues", "response": {"MessageType": "GetCallcenterQueues", "exists": true, "data": {}}},
     {"name": "sofiaProfiles", "event": "[Config] Get_sofia_profiles", "response": {"MessageType": "[Config] Get_sofia_profiles", "exists": true, "data": {"1": {"id": 1, "name": "internal", "enabled": true, "started": true}}}},
     {"name": "sofiaProfileGateways", "event": "[Config] Get_sofia_profile_gateways", "response": {"MessageType": "[Config] Get_sofia_profile_gateways", "exists": true, "data": {}}},
-    {"name": "cdr", "event": "[CDR] Get", "response": {"MessageType": "[CDR] Get", "exists": true, "cdr": [{"total": 1, "uuid": "contract-cdr", "caller_id_number": "1004", "destination_number": "1000"}]}},
-    {"name": "logs", "event": "GetLogs", "response": {"MessageType": "GetLogs", "exists": true, "logs": [{"total": 1, "log_level": 6, "body": "Contract log record", "user_data": ""}]}},
-    {"name": "hep", "event": "GetHEP", "response": {"MessageType": "GetHEP", "exists": true, "heps": [{"total": 1, "id": 1, "protocol_header": "SIP", "correlation_id": "contract-call-id"}]}}
+    {"name": "cdr", "event": "[CDR] Get", "response": {"MessageType": "[CDR] Get", "exists": true, "total": 1, "cdr": [{"total": 1, "uuid": "contract-cdr", "caller_id_number": "1004", "destination_number": "1000"}]}},
+    {"name": "logs", "event": "GetLogs", "response": {"MessageType": "GetLogs", "exists": true, "total": 1, "logs": [{"total": 1, "log_level": 6, "body": "Contract log record", "user_data": ""}]}},
+    {"name": "hep", "event": "GetHEP", "response": {"MessageType": "GetHEP", "exists": true, "total": 1, "heps": [{"total": 1, "id": 1, "protocol_header": "SIP", "correlation_id": "contract-call-id"}]}}
   ],
   "mutations": [
     {"domain":"directory","operation":"create","event":"AddDirectoryDomain","request":{"event":"AddDirectoryDomain","data":{"token":"contract-token","name":"contract.example"}}},

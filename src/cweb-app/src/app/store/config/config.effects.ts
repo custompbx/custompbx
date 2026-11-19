@@ -12,24 +12,22 @@ import {
   UnloadModule,
   SwitchModule,
   StoreSwitchModule,
-  ImportConfModule,
   StoreImportConfModule,
   AutoloadModule,
   StoreAutoloadModule,
-  ImportAllModules,
   StoreImportAllModules,
-  FromScratchConfModule,
   StoreFromScratchConfModule,
   LoadModule,
   StoreLoadModule,
   TruncateModuleConfig,
   StoreTruncateModuleConfig,
-  ImportXMLModuleConfig,
   StoreImportXMLModuleConfig,
   StoreGotModuleError,
 } from './config.actions';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../services/ws-data.service';
+import {CreationAction, creationErrorForStore} from '../../services/creation-requests.service';
+import {Action} from '@ngrx/store';
 
 @Injectable({
   providedIn: 'root'
@@ -84,26 +82,8 @@ export class ConfigEffects {
       ));
   });
 
-  ImportAllModules: Observable<any> = createEffect(() => {
-    return this.actions.pipe(
-      ofType(ConfigActionTypes.IMPORT_ALL_MODULES),
-      map((action: ImportAllModules) => action),
-      switchMap(action => {
-        return this.ws.universalSender(action.type, action.payload).pipe(
-            map((response) => {
-              if (response.error) {
-                return new StoreGotModuleError({error: response.error});
-              }
-              return new StoreImportAllModules({response}) && new GetModules(null);
-            }),
-            catchError((error) => {
-              console.log(error);
-              return of(new Failure({error: error}));
-            }),
-          );
-        }
-      ));
-  });
+  ImportAllModules = this.updateCatalog(ConfigActionTypes.IMPORT_ALL_MODULES, response =>
+    new StoreImportAllModules({response}));
 
   UnloadModule: Observable<any> = createEffect(() => {
     return this.actions.pipe(
@@ -168,44 +148,11 @@ export class ConfigEffects {
       ));
   });
 
-  ImportConfModule: Observable<any> = createEffect(() => {
-    return this.actions.pipe(
-      ofType(ConfigActionTypes.IMPORT_MODULE),
-      map((action: ImportConfModule) => action),
-      switchMap(action => {
-        return this.ws.universalSender(action.type, action.payload).pipe(
-            map((response) => {
-              if (response.error) {
-                return new StoreGotModuleError({error: response.error});
-              }
-              return new StoreImportConfModule({response}) && new GetModules(null);
-            }),
-            catchError((error) => {
-              console.log(error);
-              return of(new Failure({error: error}));
-            }),
-          );
-        }
-      ));
-  });
+  ImportConfModule = this.updateCatalog(ConfigActionTypes.IMPORT_MODULE, response =>
+    new StoreImportConfModule({response}));
 
-  FromScratchConfModule: Observable<any> = createEffect(() => {
-    return this.actions.pipe(
-      ofType(ConfigActionTypes.FROM_SCRATCH_MODULE),
-      map((action: FromScratchConfModule) => action),
-      switchMap(action => {
-        return this.ws.universalSender(action.type, action.payload).pipe(
-            map((response) => {
-              return new StoreFromScratchConfModule({response}) && new GetModules(null);
-            }),
-            catchError((error) => {
-              console.log(error);
-              return of(new Failure({error: error}));
-            }),
-          );
-        }
-      ));
-  });
+  FromScratchConfModule = this.updateCatalog(ConfigActionTypes.FROM_SCRATCH_MODULE, response =>
+    new StoreFromScratchConfModule({response}));
 
   AutoloadModule: Observable<any> = createEffect(() => {
     return this.actions.pipe(
@@ -246,25 +193,18 @@ export class ConfigEffects {
       ));
   });
 
-  ImportXMLModuleConfig: Observable<any> = createEffect(() => {
-    return this.actions.pipe(
-      ofType(ConfigActionTypes.ImportXMLModuleConfig),
-      map((action: ImportXMLModuleConfig) => action),
-      switchMap(action => {
-          return this.ws.universalSender(action.type, action.payload).pipe(
-            map((response) => {
-              if (response.error) {
-                return new StoreGotModuleError({error: response.error});
-              }
-              return new StoreImportXMLModuleConfig({response});
-            }),
-            catchError((error) => {
-              console.log(error);
-              return of(new Failure({error: error}));
-            }),
-          );
-        }
-      ));
-  });
+  ImportXMLModuleConfig = this.updateCatalog(ConfigActionTypes.ImportXMLModuleConfig, response =>
+    new StoreImportXMLModuleConfig({response}));
 
+  private updateCatalog(event: ConfigActionTypes, completed: (response: any) => Action) {
+    return createEffect(() => this.actions.pipe(
+      ofType<CreationAction>(event),
+      mergeMap(action => this.ws.universalSender(action.type, action.payload).pipe(
+        map(response => response.error && !response.modules
+          ? new StoreGotModuleError({error: creationErrorForStore(response)})
+          : completed(response)),
+        catchError(error => of(new Failure({error}))),
+      )),
+    ));
+  }
 }

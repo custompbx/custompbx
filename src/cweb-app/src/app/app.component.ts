@@ -1,4 +1,4 @@
-import {Component, DestroyRef, HostListener, inject} from '@angular/core';
+import {Component, DestroyRef, ElementRef, HostListener, inject} from '@angular/core';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {filter} from 'rxjs/operators';
@@ -38,6 +38,7 @@ export class AppComponent {
   public readonly compact = this.viewport.compactNavigation;
 
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor(
     private router: Router,
@@ -89,6 +90,7 @@ export class AppComponent {
   closeCompactNavigation(): void {
     if (this.compact() && this.menuOpen) {
       this.menuOpen = false;
+      this.host.nativeElement.querySelector<HTMLElement>('[aria-controls="primary-navigation"]')?.focus();
     }
   }
 

@@ -34,6 +34,11 @@
                         <option [value]="option">{{ optionLabel(option) }}</option>
                       }
                     </select>
+                  } @else if (field.slot === 'name' && nameSuggestions !== null) {
+                    <app-name-autocomplete labelKey="common.fields.name" [options]="nameSuggestions"
+                      [ngModel]="itemFieldValue(item, field)" [required]="field.required"
+                      [disabled]="isFieldDisabled(item, field)" [name]="controlName('item', field, item.id)"
+                      (opened)="nameSuggestionsOpened.emit()" />
                   } @else {
                     <input class="kv-input"
                       [class.kv-input--disabled]="isFieldDisabled(item, field)"
@@ -115,6 +120,11 @@
                           <option [value]="option">{{ optionLabel(option) }}</option>
                         }
                       </select>
+                    } @else if (field.slot === 'name' && nameSuggestions !== null) {
+                      <app-name-autocomplete labelKey="common.fields.name" [options]="nameSuggestions"
+                        [ngModel]="newItemFieldValue(item, field)" (ngModelChange)="setNewItemField(item, field, $event)"
+                        [required]="field.required" [disabled]="isNewFieldDisabled(item, field)"
+                        [name]="controlName('newItem', field, i)" (opened)="nameSuggestionsOpened.emit()" />
                     } @else {
                       <input class="kv-input"
                         [placeholder]="fieldLabel(field)"
@@ -156,9 +166,11 @@
     }
 
     <div class="kv-footer-actions" [class.kv-footer-actions--with-handle]="sortable">
-      <button class="kv-button kv-button--accent" type="button" [disabled]="pending" (click)="addNewItemField()">
-        {{'common.actions.addItem' | transloco}}
-      </button>
+      @if (dispatchersCallbacks?.['addNewItemField']) {
+        <button class="kv-button kv-button--accent" type="button" [disabled]="pending" (click)="addNewItemField()">
+          {{'common.actions.addItem' | transloco}}
+        </button>
+      }
       @if (toCopy && toCopy !== id) {
         <button class="kv-button kv-button--primary" type="button" [disabled]="pending" (click)="pasteItems()">
           {{'common.actions.paste' | transloco}}

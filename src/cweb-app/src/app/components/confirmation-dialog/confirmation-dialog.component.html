@@ -16,9 +16,11 @@
         <button class="cpbx-button cpbx-button--secondary" type="button" data-initial-focus (click)="close(false)">
           {{ request.data.cancelText || 'Cancel' }}
         </button>
-        <button class="cpbx-button cpbx-button--danger" type="button" (click)="close(true)">
-          {{ request.data.confirmText || 'Confirm' }}
-        </button>
+        @if (!request.data.dismissOnly) {
+          <button class="cpbx-button cpbx-button--danger" type="button" (click)="close(true)">
+            {{ request.data.confirmText || 'Confirm' }}
+          </button>
+        }
       </div>
     </section>
   </div>

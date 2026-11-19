@@ -10,7 +10,6 @@ import (
 )
 
 var users *mainStruct.WebUsers
-var dashboard *mainStruct.Dashboard
 var webMetaData *mainStruct.WebMetaData
 var webSettings *mainStruct.WebSettings
 
@@ -23,7 +22,6 @@ const (
 
 func InitCacheObjects() {
 	users = mainStruct.NewUsersCache()
-	dashboard = mainStruct.NewDashboard()
 	webMetaData = mainStruct.NewWebMetaData()
 	webSettings = mainStruct.NewWebSettings()
 }
@@ -330,42 +328,6 @@ func CheckUser() {
 
 func ClearUser() {
 
-}
-
-func DashBoardSetStaticData(data mainStruct.DashboardData) {
-	dashboard.Timestamp = data.Timestamp
-	dashboard.Hostname = data.Hostname
-	dashboard.OS = data.OS
-	dashboard.Platform = data.Platform
-	dashboard.CPUModel = data.CPUModel
-	dashboard.CPUFrequency = data.CPUFrequency
-	dashboard.DynamicMetrics.PercentageUsedMemory = data.DynamicMetrics.PercentageUsedMemory
-	dashboard.DynamicMetrics.TotalMemory = data.DynamicMetrics.TotalMemory
-	dashboard.DynamicMetrics.FreeMemory = data.DynamicMetrics.FreeMemory
-	dashboard.DynamicMetrics.TotalDiscSpace = data.DynamicMetrics.TotalDiscSpace
-	dashboard.DynamicMetrics.FreeDiskSpace = data.DynamicMetrics.FreeDiskSpace
-	dashboard.DynamicMetrics.PercentageDiskUsage = data.DynamicMetrics.PercentageDiskUsage
-	dashboard.DynamicMetrics.CoreUtilization = data.DynamicMetrics.CoreUtilization
-}
-
-func DashBoardSetSipRegs(regs map[string]int) {
-	dashboard.DomainSipRegs = regs
-}
-
-func DashBoardSetSofiaData(profiles []interface{}, gateways []interface{}) {
-	dashboard.SofiaProfiles = profiles
-	dashboard.SofiaGateways = gateways
-}
-
-func DashBoardSetCallsCounter(total int, answered int) {
-	dashboard.CallsCounter = map[string]int{"total": total, "answered": answered}
-}
-
-func GetDashboardData() *mainStruct.DashboardData {
-	return dashboard.DashboardData
-}
-func GetDashboardFSMetrics() *mainStruct.FSMetrics {
-	return dashboard.FSMetrics
 }
 
 func GetWebMetaData() *mainStruct.WebMetaData {

@@ -1,4 +1,4 @@
-import {Component, OnDestroy, inject, signal, computed, effect} from '@angular/core';
+import {Component, OnDestroy, inject, computed, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {Store} from '@ngrx/store';
 import {AppState} from '../../../store/app.states';
@@ -29,10 +29,11 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, RouterLink, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, RouterLink, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-groups',
   templateUrl: './groups.component.html',
   styleUrls: ['./groups.component.css']
@@ -55,8 +56,7 @@ export class GroupsComponent implements OnDestroy {
   public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
-  public newGroupName = signal('');
-  public domainId: number;
+  public domainId: number | null = null;
   public selectedIndex: number = 0;
   public opened: boolean = false; // Initialize boolean properties
 
@@ -97,11 +97,6 @@ export class GroupsComponent implements OnDestroy {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // If the error message clears, reset the new group name input and selected index
-      this.newGroupName.set('');
-      // This is simplified, as complex index/domain resets are often better handled by routing/user input
-      this.selectedIndex = this.selectedIndex === 1 ? 0 : this.selectedIndex;
     }
   });
 
@@ -132,9 +127,7 @@ export class GroupsComponent implements OnDestroy {
     this.store.dispatch(new DeleteDirectoryGroupUser({id: Number(id)}));
   }
 
-  onGroupSubmit() {
-    this.store.dispatch(new AddNewDirectoryGroup({userName: this.newGroupName(), domainId: Number(this.domainId)}));
-  }
+  readonly createGroup = (name: string) => new AddNewDirectoryGroup({name, id: Number(this.domainId)});
 
   checkDirty(condition: AbstractControl<any, any>): boolean {
     if (condition) {

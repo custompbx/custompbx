@@ -42,22 +42,78 @@
 
 :host,
 .cpbx-tab-panel,
-.panel-wrapper,
+.dialplan-branch,
 app-disclosure,
 .cpbx-disclosure-host {
   box-sizing: border-box;
-  display: block;
   max-width: 100%;
   width: 100%;
 }
 
-.panel-wrapper {
+.dialplan-branch {
+  display: block;
   flex: 1 0 100%;
   min-width: 0;
 }
 
+.dialplan-tree > .cpbx-card__header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-3);
+  margin-block-end: var(--cpbx-space-3);
+}
+
+.dialplan-tree > .cpbx-card__content,
+.dialplan-tree .example-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cpbx-space-2);
+}
+
+:host .dialplan-branch[hidden] { display: none; }
+
+.dialplan-list-state {
+  color: var(--cpbx-text-muted);
+  margin: var(--cpbx-space-3) 0;
+  overflow-wrap: anywhere;
+}
+
+.dialplan-branch.dialplan-branch--draggable {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--cpbx-space-2);
+}
+
+.dialplan-branch--draggable > .kv-drag-handle {
+  flex: 0 0 auto;
+  margin-top: var(--cpbx-space-2);
+}
+
+.dialplan-branch--draggable > app-disclosure {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dialplan-item-actions {
+  margin-block: 0 var(--cpbx-space-4);
+}
+
+.dialplan-item-actions > summary {
+  color: var(--cpbx-primary);
+  cursor: pointer;
+}
+
+.dialplan-item-actions__controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-3);
+  padding-block-start: var(--cpbx-space-3);
+}
+
 .cpbx-tab-panel app-disclosure,
-.cpbx-tab-panel .panel-wrapper,
+.cpbx-tab-panel .dialplan-branch,
 .cpbx-tab-panel .grid-inner,
 .cpbx-tab-panel .grid-inner-title {
   box-sizing: border-box;
@@ -76,7 +132,13 @@ app-disclosure,
   display: flex;
   flex-wrap: wrap;
   gap: var(--cpbx-space-3);
-  padding: var(--cpbx-space-4) var(--cpbx-space-5) var(--cpbx-space-3);
+  padding: var(--cpbx-space-2) 0 var(--cpbx-space-3);
+}
+
+@media (max-width: 767px) {
+  .dialplan-branch--draggable { gap: var(--cpbx-space-1); }
+  .dialplan-tree > .cpbx-card__header,
+  .dialplan-tree > .cpbx-card__content { padding-inline: var(--cpbx-space-3); }
 }
 
 /* Keep the deeply nested dialplan editor on the same shared visual rhythm as
@@ -181,7 +243,7 @@ app-disclosure form h3 + .example-list + .cpbx-button {
   margin-top: var(--cpbx-space-2);
 }
 
-.panel-wrapper > app-disclosure > .cpbx-checkbox + .cpbx-button {
+.dialplan-branch > app-disclosure > .cpbx-checkbox + .cpbx-button {
   margin-inline-start: var(--cpbx-space-2);
 }
 

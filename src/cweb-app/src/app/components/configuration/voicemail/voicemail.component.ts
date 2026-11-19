@@ -34,12 +34,13 @@ import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-voicemail',
   templateUrl: './voicemail.component.html',
   styleUrls: ['./voicemail.component.css']
@@ -54,7 +55,6 @@ export class VoicemailComponent {
   public loadCounter = injectConfigurationLoadCounter();
   private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('voicemail'));
 
-  public newProfileName: string = '';
   public selectedIndex: number = 0;
   public toCopyProfile: number = 0;
   public globalSettingsDispatchers: object;
@@ -68,9 +68,6 @@ export class VoicemailComponent {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // Logic from ngOnInit subscription: Reset profile name
-      this.newProfileName = '';
     }
   });
 
@@ -166,9 +163,7 @@ export class VoicemailComponent {
     this.store.dispatch(new StoreDropNewVoicemailProfileParameter({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddVoicemailProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddVoicemailProfile({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

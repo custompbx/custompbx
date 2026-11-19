@@ -4,6 +4,7 @@ import {catchError, map, mergeMap} from 'rxjs/operators';
 import {Action} from '@ngrx/store';
 import {WsDataService} from '../ws-data.service';
 import {withOperationFeedback} from '../operation-feedback';
+import {creationErrorForStore} from '../creation-requests.service';
 
 export function createEffectForActions(
   actions,
@@ -21,9 +22,10 @@ export function createEffectForActions(
         return ws.universalSender(action.type, action.payload).pipe(
           map((response: any) => {
             if (response.error) {
+              const error = creationErrorForStore(response);
               return operationFeedback
-                ? {...withOperationFeedback(action3({error: response.error}), action.type), operationFailed: true, operationError: response.error}
-                : {...action3({error: response.error}), operationFeedback: false};
+                ? {...withOperationFeedback(action3({error}), action.type), operationFailed: true, operationError: response.error}
+                : {...action3({error}), operationFeedback: false};
             }
             let completedAction: Action;
             switch (payloadType) {

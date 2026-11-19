@@ -68,6 +68,7 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 import {profilesNeedingGatewaySubscription} from './sofia.helpers';
@@ -76,7 +77,7 @@ import {WsRequestTrackerService} from '../../../services/ws-request-tracker.serv
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-sofia',
   templateUrl: './sofia.component.html',
   styleUrls: ['./sofia.component.css'],
@@ -93,8 +94,6 @@ export class SofiaComponent {
   public loadCounter = this.requestTracker.countSignal('sofia');
   private lastErrorMessage = this.store.selectSignal(selectSofiaError);
 
-  public newProfileName: string = '';
-  public newGatewayName: string = '';
   public selectedIndex: number = 0;
   public detailTabIndex: number = 0;
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
@@ -124,9 +123,7 @@ export class SofiaComponent {
         panelClass: ['error-snack'],
       });
     } else {
-      // Logic from ngOnInit subscription: Reset names and ensure profileId is valid
-      this.newProfileName = '';
-      this.newGatewayName = '';
+      // Logic from ngOnInit subscription: Keep the selected profile valid
       const profiles = this.list().profiles;
       if (profiles && profiles[this.profileId]) {
         // If profileId is still valid, keep it. Otherwise, default to 0.
@@ -428,13 +425,9 @@ export class SofiaComponent {
     this.store.dispatch(new StoreDropNewSofiaProfileAlias({profileId: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddSofiaProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddSofiaProfile({name});
 
-  onGatewaySubmit() {
-    this.store.dispatch(new AddSofiaProfileGateway({name: this.newGatewayName, id: this.profileId}));
-  }
+  readonly createGateway = (name: string) => new AddSofiaProfileGateway({name, id: this.profileId});
 
   profileComand(id: number, subId: number, command: string) {
     this.store.dispatch(new SofiaProfileCommand({name: command, id: id, id_int: Number(subId)}));

@@ -1,98 +1,183 @@
-<app-inner-header name="Dashboard" translationKey="navigation.dashboard" subtitleKey="dashboard.subtitle" [loadCounter]="loadCounter()"
-  [status]="loadCounter() > 0 ? 'Refreshing' : 'Live'" [statusTone]="loadCounter() > 0 ? 'warning' : 'success'"></app-inner-header>
-<div class="grid-container page-content">
-  <div class="section-heading">
-    <div>
-      <h2>{{ 'dashboard.systemOverview' | transloco }}</h2>
-      <p>{{ 'dashboard.currentMetrics' | transloco }}</p>
+<app-inner-header name="Dashboard" translationKey="navigation.dashboard" [loadCounter]="loadCounter()" />
+
+<div class="page-content dash-layout">
+  <div class="dash-toolbar">
+    <div class="dash-services">
+      @let services = connection();
+      <span class="dash-service" [attr.data-state]="services?.esl === true ? 'online' : services?.esl === false ? 'offline' : 'waiting'">
+        <app-icon name="phone" /><strong>{{ 'liveDashboard.esl' | transloco }}</strong>
+        <span>{{ ('liveDashboard.' + (services?.esl === true ? 'connected' : services?.esl === false ? 'disconnected' : 'waiting')) | transloco }}</span>
+      </span>
+      <span class="dash-service" [attr.data-state]="services?.postgresql === true ? 'online' : services?.postgresql === false ? 'offline' : 'waiting'">
+        <app-icon name="storage" /><strong>PostgreSQL</strong>
+        <span>{{ ('liveDashboard.' + (services?.postgresql === true ? 'connected' : services?.postgresql === false ? 'disconnected' : 'waiting')) | transloco }}</span>
+      </span>
+    </div>
+    <div class="dash-actions">
+      <span class="status-badge" [class.success]="status().tone === 'success'" [class.warning]="status().tone === 'warning'"
+        [class.danger]="status().tone === 'danger'">{{ status().label | transloco }}</span>
+      @if (lastSample(); as updated) {
+        <span class="dash-updated">{{ 'ui.lastUpdated' | transloco }} {{ updated | localizedDate: {timeStyle: 'medium'} }}</span>
+      }
+      <button class="cpbx-button cpbx-button--secondary dash-refresh" type="button" [disabled]="loadCounter() > 0" (click)="refresh()">
+        <app-icon name="autorenew" /> {{ 'liveDashboard.refresh' | transloco }}
+      </button>
     </div>
   </div>
-  <div class="main-panel">
-    @for (card of cards; track trackByFn(i, card); let i = $index) {
-      @if (showCard(card?.moduleName)) {
-        <div [class]="card?.class">
-          <section class="dashboard-card page-section cpbx-card">
-            <header class="cpbx-card__header">
-              <h3 class="cpbx-card__title">{{card.title}}</h3>
-            </header>
-          <div class="dashboard-card-content cpbx-card__content">
-            @if (list() && list().dynamic_metrics && (list().dynamic_metrics[card.field] || list()[card.field] || list()[card.field] == 0 || card.type == 'table')) {
-              @switch (card.type) {
-                @case ('pie') {
-                  <div class="chart">
-                    <canvas baseChart
-                      height="300%"
-                      [datasets]="pieData()[card.field]"
-                      [labels]="card.chartLabels"
-                      [type]="card.type"
-                      [legend]="pieChartLegend"
-                      [options]="card.chartOption">
-                    </canvas>
-                  </div>
+
+  <div class="dash-kpis">
+    @for (kpi of kpis(); track kpi.key; let first = $first) {
+      <section class="dash-kpi" [class.dash-kpi--primary]="first">
+        <header><h2>{{ 'liveDashboard.' + kpi.key | transloco }}</h2><span class="dash-icon"><app-icon [name]="kpi.icon" /></span></header>
+        <strong class="dash-kpi-value" [class.dash-muted]="kpi.value === undefined">
+          {{ kpi.value === undefined ? '—' : kpi.percentage ? percent(kpi.value) : (kpi.value | localizedNumber) }}
+        </strong>
+        @if (kpi.detail !== undefined) {
+          <small>{{ 'liveDashboard.' + kpi.detailKey | transloco: {value: kpi.detail} }}</small>
+        }
+      </section>
+    }
+  </div>
+
+  <div class="dash-grid">
+    <section class="dash-card dash-activity">
+      <header class="dash-card-header">
+        <div><h2>{{ 'liveDashboard.activity' | transloco }}</h2><p>{{ 'liveDashboard.activityWindow' | transloco }}</p></div>
+        <div class="dash-legend">
+          <span><i></i>{{ 'dashboard.total' | transloco }}</span>
+          <span><i class="dash-legend--answered"></i>{{ 'dashboard.answered' | transloco }}</span>
+        </div>
+      </header>
+      <div class="dash-chart" [class.dash-chart--empty]="!hasActivity()">
+        @if (hasActivity()) {
+          <canvas baseChart type="line" [options]="chartOptions"
+            [data]="chartData()"
+            role="img" [attr.aria-label]="'liveDashboard.activity' | transloco"></canvas>
+        } @else {
+          <p>{{ 'liveDashboard.activityWaiting' | transloco }}</p>
+        }
+      </div>
+    </section>
+
+    <section class="dash-card dash-switch">
+      <header class="dash-card-header">
+        <div>
+          <h2>FreeSWITCH</h2>
+          @if (data().freeswitch?.hostname; as hostname) { <p class="dash-source" dir="auto">{{ hostname }}</p> }
+        </div>
+        <span class="status-badge" [class.success]="heartbeatState() === 'live'" [class.warning]="heartbeatState() === 'stale'"
+          [class.danger]="heartbeatState() === 'offline'">{{ 'liveDashboard.heartbeat_' + heartbeatState() | transloco }}</span>
+      </header>
+      <dl class="dash-facts">
+        @for (fact of switchFacts(); track fact.key) {
+          <div>
+            <dt [attr.title]="fact.hint ? ('liveDashboard.' + fact.hint | transloco) : null">{{ 'liveDashboard.' + fact.key | transloco }}</dt>
+            <dd [class.dash-muted]="fact.value === undefined">{{ fact.value ?? '—' }}</dd>
+          </div>
+        }
+      </dl>
+      @if (freeSwitch()?.version; as version) { <p class="dash-version" dir="auto">{{ version }}</p> }
+      @if (lastHeartbeat(); as updated) {
+        <p class="dash-source-line">{{ 'liveDashboard.lastHeartbeat' | transloco }} {{ updated | localizedDate: {timeStyle: 'medium'} }}</p>
+      }
+    </section>
+
+    <section class="dash-card dash-sip">
+      <header class="dash-card-header">
+        <h2>{{ 'liveDashboard.sip' | transloco }}</h2>
+        <a class="cpbx-button cpbx-button--secondary" routerLink="/configuration/sofia">{{ 'navigation.sofia' | transloco }}</a>
+      </header>
+      <app-tab-nav [tabs]="sipTabs" [tabKeys]="sipTabKeys" ariaLabelKey="liveDashboard.sip" [(selectedIndex)]="sipTab" />
+      <div class="dash-sip-panel" role="tabpanel" [attr.aria-label]="sipTabKeys[sipTab()] | transloco">
+        @if (sipTab() === 2) {
+          @if (esl() === false || !registrations().length) {
+            <p class="dash-empty">{{ (esl() === false ? 'liveDashboard.heartbeat_offline' : 'liveDashboard.noRegistrations') | transloco }}</p>
+          } @else {
+            <div class="responsive-table dash-table"><table class="cpbx-data-table">
+              <thead><tr><th scope="col">{{ 'liveDashboard.domain' | transloco }}</th>
+                <th scope="col">{{ 'liveDashboard.sipRegistrations' | transloco }}</th></tr></thead>
+              <tbody>
+                @for (registration of registrations(); track registration[0]) {
+                  <tr><th scope="row" dir="auto">{{ registration[0] }}</th><td>{{ registration[1] | localizedNumber }}</td></tr>
                 }
-                @case ('bar') {
-                  <div class="chart">
-                    <canvas baseChart
-                      height="300%"
-                      [datasets]="barData()[card.field]"
-                      [options]="card.chartOption"
-                      [plugins]="barChartPlugins"
-                      [legend]="barChartLegend"
-                      [labels]="card.chartLabels"
-                      [colors]="barChartColors"
-                      [chartType]="card.type">
-                    </canvas>
-                  </div>
-                }
-                @case ('number') {
-                  <div class="metric-grid" aria-label="Channel counters">
-                    <div class="metric-card metric-card-success">
-                      <span class="metric-label">{{ 'dashboard.answered' | transloco }}</span>
-                      <strong>{{list()[card.field].answered | localizedNumber}}</strong>
-                    </div>
-                    <div class="metric-card">
-                      <span class="metric-label">{{ 'dashboard.total' | transloco }}</span>
-                      <strong>{{list()[card.field].total | localizedNumber}}</strong>
-                    </div>
-                  </div>
-                }
-                @case ('items') {
-                  <div class="host-details">
-                    <div><span>{{ 'dashboard.host' | transloco }}</span><strong>{{list().hostname}}</strong></div>
-                    <div><span>{{ 'dashboard.os' | transloco }}</span><strong>{{list().os}}</strong></div>
-                    <div><span>{{ 'dashboard.platform' | transloco }}</span><strong>{{list().platform}}</strong></div>
-                    <div><span>{{ 'dashboard.cpu' | transloco }}</span><strong>{{list().cpu_model}}</strong></div>
-                    <div><span>{{ 'dashboard.cpuFrequency' | transloco }}</span><strong>{{list().cpu_frequency}}</strong></div>
-                  </div>
-                }
-                @case ('table') {
-                  <div class="responsive-table dashboard-table">
-                    <table class="cpbx-data-table">
-                      <thead><tr>@for (field of card.tableFields; track field) { <th scope="col">{{field}}</th> }</tr></thead>
-                      <tbody>
-                        @for (element of list()[card.field]; track element.id || $index) {
-                          <tr>
-                            @for (field of card.tableFields; track field) {
-                              <td>
-                                @if (field === 'enabled') {
-                                  <span class="status-badge" [class.success]="element[field]" [class.danger]="!element[field]">{{element[field]}}</span>
-                                } @else {
-                                  {{element[field]}}
-                                }
-                              </td>
-                            }
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                }
+              </tbody>
+            </table></div>
+          }
+        } @else if (!sipRows().length) {
+          <p class="dash-empty">{{ (loadCounter() ? 'common.loading' : 'liveDashboard.noSipItems') | transloco }}</p>
+        } @else {
+          <div class="responsive-table dash-table"><table class="cpbx-data-table">
+            <thead><tr>
+              <th scope="col">{{ 'common.fields.name' | transloco }}</th>
+              <th scope="col">{{ 'liveDashboard.state' | transloco }}</th>
+            </tr></thead>
+            <tbody>
+              @for (row of sipRows(); track row.id) {
+                <tr>
+                  <th scope="row" dir="auto">{{ row.name }} @if (row.uri) { <small>{{ row.uri }}</small> }</th>
+                  <td>
+                    @if (!row.enabled) {
+                      <span class="status-badge">{{ 'dialplanUx.disabled' | transloco }}</span>
+                    } @else if (esl() === false) {
+                      <span class="dash-muted">—</span>
+                    } @else {
+                      <span class="status-badge" [class.success]="row.started" [class.warning]="!row.started">
+                        {{ row.state || ((row.started ? 'liveDashboard.started' : 'liveDashboard.stopped') | transloco) }}
+                      </span>
+                    }
+                  </td>
+                </tr>
               }
+            </tbody>
+          </table></div>
+        }
+      </div>
+    </section>
+
+    <section class="dash-card dash-process">
+      <header class="dash-card-header">
+        <div><h2>CustomPBX</h2>@if (data().hostname; as hostname) { <p class="dash-source" dir="auto">{{ hostname }}</p> }</div>
+        @if (data().custompbx?.version; as version) { <span class="dash-version dash-version--badge">{{ version }}</span> }
+      </header>
+      <p class="dash-section-label">{{ 'liveDashboard.process' | transloco }}</p>
+      <dl class="dash-facts dash-facts--process">
+        @for (fact of processFacts(); track fact.key) {
+          <div>
+            <dt [attr.title]="fact.hint ? ('liveDashboard.' + fact.hint | transloco) : null">{{ 'liveDashboard.' + fact.key | transloco }}</dt>
+            <dd [class.dash-muted]="fact.value === undefined">{{ fact.value ?? '—' }}</dd>
+          </div>
+        }
+      </dl>
+      <details class="dash-environment">
+        <summary>{{ 'liveDashboard.environment' | transloco }}</summary>
+        <p>{{ 'liveDashboard.environmentHint' | transloco }}</p>
+        @if (data().os || data().cpu_model) {
+          <dl class="dash-host-info">
+            @if (data().os; as os) {
+              <div><dt>{{ 'dashboard.os' | transloco }}</dt><dd dir="auto">{{ data().platform || os }}</dd></div>
+            }
+            @if (data().cpu_model; as model) {
+              <div><dt>{{ 'dashboard.cpu' | transloco }}</dt><dd dir="auto">{{ model }}</dd></div>
+            }
+            @if (data().cpu_frequency; as frequency) {
+              <div><dt>{{ 'dashboard.cpuFrequency' | transloco }}</dt><dd>{{ frequency | localizedNumber: {maximumFractionDigits: 0} }} MHz</dd></div>
+            }
+          </dl>
+        }
+        @for (metric of environment(); track metric.key) {
+          <div class="dash-meter-row">
+            <div class="dash-meter-label">
+              <span>{{ 'liveDashboard.' + metric.key | transloco }}</span><strong>{{ percent(metric.value) ?? '—' }}</strong>
+            </div>
+            @if (metric.value !== undefined) {
+              <meter min="0" max="100" [value]="metric.value" [attr.aria-label]="'liveDashboard.' + metric.key | transloco"></meter>
+            }
+            @if (metric.detail) {
+              <small>{{ (metric.key === 'environmentDisk' ? 'liveDashboard.freeSpace' : 'liveDashboard.totalMemory') | transloco: {value: metric.detail} }}</small>
             }
           </div>
-        </section>
-      </div>
-    }
-  }
-</div>
+        }
+      </details>
+    </section>
+  </div>
 </div>

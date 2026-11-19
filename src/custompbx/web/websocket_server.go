@@ -7,7 +7,6 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
-	"custompbx/webcache"
 	"encoding/json"
 	"fmt"
 	"github.com/custompbx/hepparser"
@@ -21,6 +20,7 @@ import (
 var eventChannel chan interface{}
 var messageUserLookup = findUser
 var messageDispatcher = dispatchMessage
+var passwordLoginAttempts = newLoginAttempts(time.Now)
 
 func onlyAdminGroup() []int {
 	return []int{mainStruct.GetAdminId()}
@@ -88,7 +88,7 @@ func TimeEvents() {
 			}
 
 		case <-twoSecondsTick:
-			b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: &mainStruct.Dashboard{DashboardData: webcache.GetDashboardData()}})
+			b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: dashboardSnapshot()})
 		}
 	}
 }
@@ -182,7 +182,7 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 
 	// first check if it login request
 	if msg.Event == eventLogin {
-		resp := checkLogin(msg.Data)
+		resp := passwordLoginAttempts.authenticate(msg.Data, checkLogin)
 		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}

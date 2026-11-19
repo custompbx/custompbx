@@ -3,6 +3,8 @@ package web
 import (
 	"custompbx/altData"
 	"custompbx/altStruct"
+	"custompbx/cache"
+	"custompbx/db"
 	"custompbx/fsesl"
 	"custompbx/intermediateDB"
 	"custompbx/webStruct"
@@ -11,6 +13,14 @@ import (
 	"strconv"
 	"strings"
 )
+
+func getDirectoryVariableNames(data *webStruct.MessageData) webStruct.UserResponse {
+	names, err := db.GetDirectoryVariableNames(cache.GetCurrentInstanceId())
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return dataResponse(data.Event, names)
+}
 
 func getDirectoryByParent(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	if data.Id == 0 {
@@ -145,7 +155,7 @@ func addNewUser(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := altData.SetDirectoryDomainUser(domain.Id, data.Name, "", "", "")
 	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
+		return addNamedItemErrorResponse(data.Event, err)
 	}
 
 	userI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomainUser{Id: res})

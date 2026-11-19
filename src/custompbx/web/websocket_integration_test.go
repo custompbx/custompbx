@@ -5,6 +5,7 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
+	"custompbx/webcache"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -174,6 +175,45 @@ func TestWebsocketIntegrationAuthenticationAuthorizationAndContracts(t *testing.
 			t.Fatalf("unexpected response: %+v, invocations=%d", response, env.invoked.Load())
 		}
 	})
+}
+
+func TestWebsocketIntegrationLoginCooldownSurvivesReconnect(t *testing.T) {
+	previous := passwordLoginAttempts
+	now := time.Now()
+	passwordLoginAttempts = newLoginAttempts(func() time.Time { return now })
+	t.Cleanup(func() { passwordLoginAttempts = previous })
+	webcache.InitCacheObjects()
+	env := newWebsocketIntegrationEnv(t)
+	conn := env.dial(t)
+	for attempt := 1; attempt <= loginFailureLimit; attempt++ {
+		writeWebsocketJSON(t, conn, &webStruct.Message{
+			Event: eventLogin,
+			Data:  &webStruct.MessageData{Login: "test-user", Password: "test-only"},
+		})
+		response := readWebsocketResponse(t, conn)
+		want := errorCodeAuthenticationFailed
+		if attempt == loginFailureLimit {
+			want = errorCodeLoginRateLimited
+		}
+		if response.ErrorCode != want {
+			t.Fatalf("attempt %d has code %q, want %q", attempt, response.ErrorCode, want)
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitForHubActive(t, env.hub, 0)
+
+	conn = env.dial(t)
+	writeWebsocketJSON(t, conn, &webStruct.Message{
+		Event: eventLogin,
+		Data:  &webStruct.MessageData{Login: "test-user", Password: "test-only", RequestID: "reconnected"},
+	})
+	response := readWebsocketResponse(t, conn)
+	if response.MessageType != eventLogin || response.ErrorCode != errorCodeLoginRateLimited ||
+		!response.Retryable || response.RetryAfterSeconds != 60 || response.RequestID != "reconnected" {
+		t.Fatalf("response after reconnect = %+v", response)
+	}
 }
 
 func TestWebsocketIntegrationDisconnectAndShutdown(t *testing.T) {

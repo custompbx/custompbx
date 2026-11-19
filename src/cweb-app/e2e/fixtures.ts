@@ -90,42 +90,70 @@ function responseFor(message: SentMessage): Record<string, unknown> {
 }
 
 export interface MockSocketController {
+  pushDashboard(data: JsonObject): void;
   pushDirectoryUser(patch: Record<string, unknown>): void;
   failNext(event: string, error?: string): void;
+  replyNext(event: string, response: JsonObject): void;
+  holdNext(event: string): () => void;
   received: SentMessage[];
 }
 
-export async function installMockWebSocket(page: Page): Promise<MockSocketController> {
+export async function installMockWebSocket(page: Page, replies: Record<string, JsonObject> = {}): Promise<MockSocketController> {
   let socket: WebSocketRoute | undefined;
   const received: SentMessage[] = [];
   const failures = new Map<string, string>();
+  const nextReplies = new Map<string, JsonObject>();
+  const heldReplies = new Map<string, Promise<void>>();
 
   await page.routeWebSocket(/\/ws(?:\?.*)?$/, ws => {
     socket = ws;
     ws.onMessage(raw => {
       const message = JSON.parse(String(raw)) as SentMessage;
       received.push(message);
+      const held = heldReplies.get(message.event);
+      heldReplies.delete(message.event);
+      const send = (response: JsonObject) => {
+        const serialized = JSON.stringify(response);
+        if (held) void held.then(() => ws.send(serialized));
+        else ws.send(serialized);
+      };
       const failure = failures.get(message.event);
       const requestId = message.data?.['request_id'];
       if (failure) {
         failures.delete(message.event);
-        ws.send(JSON.stringify({
+        send({
           ...fixture.correlatedError,
           MessageType: message.event,
           error: failure,
           ...(requestId ? {request_id: requestId} : {}),
-        }));
+        });
         return;
       }
-      ws.send(JSON.stringify({
+      const reply = nextReplies.get(message.event);
+      nextReplies.delete(message.event);
+      send({
         ...responseFor(message),
+        ...replies[message.event],
+        ...reply,
         ...(requestId ? {request_id: requestId} : {}),
-      }));
+      });
     });
   });
 
   return {
     received,
+    pushDashboard(data) {
+      if (!socket) throw new Error('WebSocket has not connected');
+      socket.send(JSON.stringify({MessageType: '[Dashboard]', dashboard_data: data}));
+    },
+    replyNext(event, response) {
+      nextReplies.set(event, response);
+    },
+    holdNext(event) {
+      let release!: () => void;
+      heldReplies.set(event, new Promise<void>(resolve => { release = resolve; }));
+      return release;
+    },
     failNext(event, error = 'contract failure') {
       failures.set(event, error);
     },

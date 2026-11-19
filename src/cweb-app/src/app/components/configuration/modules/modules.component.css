@@ -120,8 +120,7 @@
   padding: .375rem;
 }
 
-.module-action,
-.module-bulk-action {
+.module-action {
   min-height: 2.25rem !important;
   min-width: 5.75rem !important;
   padding-inline: .875rem !important;
@@ -136,27 +135,96 @@
   background: #fff !important;
 }
 
-.total {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: .75rem;
+.module-workflow {
+  display: grid;
+  gap: .875rem;
+  margin-block: .75rem 1rem;
+  padding: clamp(.875rem, 3vw, 1.25rem);
   min-width: 0;
+  max-width: 56rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius);
+  background: var(--cpbx-surface);
 }
 
-.module-bulk-action {
-  min-width: 16rem !important;
+.module-workflow__toolbar, .module-workflow__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem .75rem;
 }
 
-.modules-import-button {
-  display: inline-flex !important;
-  max-width: max-content !important;
-  width: auto !important;
-  margin-bottom: 1rem;
+.module-workflow__toolbar .cpbx-field {
+  flex: 1 1 13rem;
 }
 
-.xml-area {
+.module-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-content: start;
+  gap: .4rem;
+  max-block-size: 22rem;
+  min-block-size: 4.5rem;
+  padding: .15rem;
+  overflow: auto;
+}
+
+.module-choice {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: .5rem;
+  overflow-wrap: anywhere;
+}
+
+.module-choice:has(input:checked) {
+  border-color: var(--cpbx-primary);
+  background: var(--cpbx-primary-soft);
+}
+
+.module-choice input {
+  accent-color: var(--cpbx-primary);
+}
+
+.module-available-list {
+  margin: 0;
+  list-style: none;
+}
+
+.module-selection {
+  align-self: center;
+  color: var(--cpbx-text-muted);
+  font-size: .875rem;
+}
+
+.module-feedback {
+  padding: .65rem .8rem;
+  border-radius: var(--cpbx-radius);
+  background: var(--cpbx-success-soft);
+  color: var(--cpbx-success);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.module-feedback--pending {
+  background: var(--cpbx-surface-muted);
+  color: var(--cpbx-text);
+}
+
+.module-feedback--error {
+  background: var(--cpbx-danger-soft);
+  color: var(--cpbx-danger);
+}
+
+.module-workflow--xml textarea {
   width: 100%;
-  overflow: hidden;
+  min-width: 0;
+  resize: vertical;
+  font-family: ui-monospace, monospace;
 }
 
 @media (max-width: 1200px) {
