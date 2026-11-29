@@ -230,13 +230,15 @@ func registerSimpleParamConfigForSample(r *handlerRegistry, overrides map[string
 
 func registerSimpleParamConfigMutationsForSample(r *handlerRegistry, overrides map[string]eventHandler, events simpleParamConfigEvents, sample interface{}) {
 	validateSimpleParamSample(sample)
-	mustRegisterAdmin(r, events.Update, configUpdate(func(data *webStruct.MessageData) interface{} {
-		return simpleParamConfigValue(sample, func(v reflect.Value) {
-			setSimpleParamField(v, "Id", data.Param.Id)
-			setSimpleParamField(v, "Name", data.Param.Name)
-			setSimpleParamField(v, "Value", data.Param.Value)
-		})
-	}, "Name", "Value"), overrides)
+	if events.Update != "" {
+		mustRegisterAdmin(r, events.Update, configUpdate(func(data *webStruct.MessageData) interface{} {
+			return simpleParamConfigValue(sample, func(v reflect.Value) {
+				setSimpleParamField(v, "Id", data.Param.Id)
+				setSimpleParamField(v, "Name", data.Param.Name)
+				setSimpleParamField(v, "Value", data.Param.Value)
+			})
+		}, "Name", "Value"), overrides)
+	}
 	mustRegisterAdmin(r, events.Switch, configUpdate(func(data *webStruct.MessageData) interface{} {
 		return simpleParamConfigValue(sample, func(v reflect.Value) {
 			setSimpleParamField(v, "Id", data.Param.Id)

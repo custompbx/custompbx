@@ -2,32 +2,41 @@ package web
 
 import (
 	"custompbx/altStruct"
+	"custompbx/intermediateDB"
 	"custompbx/webStruct"
+	"database/sql"
+	"errors"
+	"log"
+
+	"github.com/lib/pq"
 )
 
 func registerCoreSofiaEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegisterAdmin(r, eventSofiaGlobalSettingsGet, getSofiaGlobalSettings, overrides)
 	registerSimpleParamConfigMutationsForSample(r, overrides,
-		simpleParamConfigEvents{Update: eventSofiaGlobalSettingUpdate, Switch: eventSofiaGlobalSettingSwitch, Add: eventSofiaGlobalSettingAdd, Delete: eventSofiaGlobalSettingDelete},
+		simpleParamConfigEvents{Switch: eventSofiaGlobalSettingSwitch, Add: eventSofiaGlobalSettingAdd, Delete: eventSofiaGlobalSettingDelete},
 		&altStruct.ConfigSofiaGlobalSetting{},
 	)
+	mustRegisterAdmin(r, eventSofiaGlobalSettingUpdate, updateSofiaParam(&altStruct.ConfigSofiaGlobalSetting{}), overrides)
 	mustRegisterAdmin(r, webStruct.GetSofiaProfiles, getSofiaProfiles, overrides)
 	mustRegisterAdmin(r, eventSofiaProfileParamsGet, getSofiaProfileParams, overrides)
 	registerParentedParamConfigMutationsForSample(r, overrides,
-		parentedParamConfigEvents{Add: eventSofiaProfileParamAdd, Delete: eventSofiaProfileParamDelete, Switch: eventSofiaProfileParamSwitch, Update: eventSofiaProfileParamUpdate},
+		parentedParamConfigEvents{Add: eventSofiaProfileParamAdd, Delete: eventSofiaProfileParamDelete, Switch: eventSofiaProfileParamSwitch},
 		&altStruct.ConfigSofiaProfileParameter{},
 		func(data *webStruct.MessageData) interface{} { return &altStruct.ConfigSofiaProfile{Id: data.Id} },
 	)
+	mustRegisterAdmin(r, eventSofiaProfileParamUpdate, updateSofiaParam(&altStruct.ConfigSofiaProfileParameter{}), overrides)
 	mustRegisterAdmin(r, eventSofiaProfileGatewaysGet, getSofiaProfileGateways, overrides)
 	mustRegisterAdmin(r, eventSofiaGatewayVarsGet, getSofiaGatewayVariables, overrides)
 	mustRegisterAdmin(r, eventSofiaGatewayParamsGet, getSofiaGatewayParameters, overrides)
 	registerParentedParamConfigMutationsForSample(r, overrides,
-		parentedParamConfigEvents{Add: eventSofiaGatewayParamAdd, Delete: eventSofiaGatewayParamDelete, Switch: eventSofiaGatewayParamSwitch, Update: eventSofiaGatewayParamUpdate},
+		parentedParamConfigEvents{Add: eventSofiaGatewayParamAdd, Delete: eventSofiaGatewayParamDelete, Switch: eventSofiaGatewayParamSwitch},
 		&altStruct.ConfigSofiaProfileGatewayParameter{},
 		func(data *webStruct.MessageData) interface{} {
 			return &altStruct.ConfigSofiaProfileGateway{Id: data.Id}
 		},
 	)
+	mustRegisterAdmin(r, eventSofiaGatewayParamUpdate, updateSofiaParam(&altStruct.ConfigSofiaProfileGatewayParameter{}), overrides)
 	mustRegisterAdmin(r, eventSofiaGatewayVarAdd, addSofiaGatewayVar, overrides)
 	mustRegisterAdmin(r, eventSofiaGatewayVarUpdate, updateSofiaGatewayVar, overrides)
 	mustRegisterAdmin(r, eventSofiaGatewayVarSwitch, switchSofiaGatewayVar, overrides)
@@ -77,6 +86,31 @@ func getSofiaGatewayVariables(data *webStruct.MessageData) webStruct.UserRespons
 
 func getSofiaGatewayParameters(data *webStruct.MessageData) webStruct.UserResponse {
 	return getUserForConfig(data, getConfig, &altStruct.ConfigSofiaProfileGatewayParameter{}, adminOnly())
+}
+
+func updateSofiaParam(sample interface{}) eventHandler {
+	return func(data *webStruct.MessageData) webStruct.UserResponse {
+		if data.Param.Id == 0 {
+			return invalidRequestResponse(data.Event, "no id")
+		}
+		item := configWithFields(sample, configUpdateParamNameValue(data))
+		result, err := intermediateDB.UpdateFieldsReturning(item, "Name", "Value")
+		if err == nil {
+			return dataResponse(data.Event, &result)
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return notFoundResponse(data.Event, "parameter not found")
+		}
+		var constraint *pq.Error
+		if errors.As(err, &constraint) && constraint.Code.Class() == "23" {
+			if constraint.Code == "23505" {
+				return addNamedItemErrorResponse(data.Event, err)
+			}
+			return invalidRequestResponse(data.Event, "invalid parameter")
+		}
+		log.Printf("component=sofia operation=%q result=update_failed error_type=%T", data.Event, err)
+		return dependencyErrorResponse(data.Event, nil)
+	}
 }
 
 func addSofiaGatewayVar(data *webStruct.MessageData) webStruct.UserResponse {

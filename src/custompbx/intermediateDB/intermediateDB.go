@@ -145,6 +145,11 @@ func UpdateByIdByValuesMap(item interface{}, fields map[string]bool) error {
 	return corm.UpdateRow(item, true, fields)
 }
 
+// UpdateFieldsReturning updates selected fields and returns the saved row.
+func UpdateFieldsReturning(item interface{}, fields ...string) (interface{}, error) {
+	return GetCORM().UpdateRowReturning(item, true, createFieldMap(fields))
+}
+
 // InsertItem inserts a new record into the database and returns its ID.
 func InsertItem(item interface{}) (int64, error) {
 	corm := GetCORM()
