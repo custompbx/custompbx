@@ -63,6 +63,37 @@ func TestBuildFilteredConfigRequestCopiesBaseAndOrder(t *testing.T) {
 	}
 }
 
+func TestBuildFilteredConfigRequestPreservesRequiredParent(t *testing.T) {
+	request := mainStruct.DBRequest{
+		Filters: []mainStruct.Filter{
+			{Field: "Parent", Operand: customorm.OperandEqual, FieldValue: "17"},
+			{Field: "parent_id", Operand: customorm.OperandEqual, FieldValue: "18"},
+			{Field: "name", Operand: customorm.OperandEqual, FieldValue: "office"},
+		},
+	}
+	tests := []struct {
+		name   string
+		parent customorm.FilterFields
+	}{
+		{name: "from model", parent: customorm.FilterFields{Flag: true}},
+		{name: "from selected ID", parent: customorm.FilterFields{Flag: true, UseValue: true, Value: int64(42)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fields := buildFilteredConfigRequest(map[string]customorm.FilterFields{"Parent": tt.parent}, request).Fields
+			if got := fields["Parent"]; got != tt.parent {
+				t.Fatalf("required parent = %+v, want %+v", got, tt.parent)
+			}
+			if _, exists := fields["parent_id"]; exists {
+				t.Fatal("request parent_id survived")
+			}
+			if got := fields["name"]; !got.Flag || !got.UseValue || got.Value != "office" {
+				t.Fatalf("name filter = %+v", got)
+			}
+		})
+	}
+}
+
 func TestResponseHelpersKeepMessageType(t *testing.T) {
 	errResp := errorResponse("event", "bad")
 	if errResp.MessageType != "event" || errResp.Error != "bad" {

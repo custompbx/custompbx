@@ -161,7 +161,7 @@ func hasPagedRequest(request mainStruct.DBRequest) bool {
 
 func buildFilteredConfigRequest(base map[string]customorm.FilterFields, request mainStruct.DBRequest) customorm.Filters {
 	limit, offset := normalizeConfigPagination(request.Limit, request.Offset)
-	fields := cloneFilterFields(base)
+	fields := make(map[string]customorm.FilterFields, len(base)+len(request.Filters))
 	for _, filter := range request.Filters {
 		fields[filter.Field] = customorm.FilterFields{
 			Flag:     true,
@@ -170,6 +170,14 @@ func buildFilteredConfigRequest(base map[string]customorm.FilterFields, request 
 			Operand:  filter.Operand,
 		}
 	}
+	// Parent is fixed by the configuration being read. Apply required filters
+	// after request filters and discard the SQL alias for the same parent field.
+	if base["Parent"].Flag {
+		delete(fields, "parent_id")
+	}
+	for field, filter := range base {
+		fields[field] = filter
+	}
 	orderFields := append([]string(nil), request.Order.Fields...)
 	return customorm.Filters{
 		Fields: fields,
@@ -177,12 +185,4 @@ func buildFilteredConfigRequest(base map[string]customorm.FilterFields, request 
 		Offset: offset,
 		Order:  customorm.Order{Desc: request.Order.Desc, Fields: orderFields},
 	}
-}
-
-func cloneFilterFields(fields map[string]customorm.FilterFields) map[string]customorm.FilterFields {
-	cloned := make(map[string]customorm.FilterFields, len(fields))
-	for key, value := range fields {
-		cloned[key] = value
-	}
-	return cloned
 }
