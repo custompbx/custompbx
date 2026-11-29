@@ -147,7 +147,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_GLOBAL_SETTING),
       map((action: UpdateSofiaGlobalSettings) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -231,7 +231,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_PARAM),
       map((action: UpdateSofiaProfileParam) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -336,7 +336,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_GATEWAY_PARAM),
       map((action: UpdateSofiaProfileGatewayParam) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -421,7 +421,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_GATEWAY_VAR),
       map((action: UpdateSofiaProfileGatewayVar) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -526,7 +526,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_DOMAIN),
       map((action: UpdateSofiaProfileDomain) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -631,7 +631,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_ALIAS),
       map((action: UpdateSofiaProfileAlias) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {

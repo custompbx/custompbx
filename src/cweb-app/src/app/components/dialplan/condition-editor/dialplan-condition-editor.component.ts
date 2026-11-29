@@ -39,7 +39,7 @@ export class DialplanConditionEditorComponent {
   private readonly regexRows = viewChildren(DialplanRegexRowComponent);
   readonly conditionEdits = signal<Partial<Record<ConditionTextField, string>>>({});
   private readonly conditionStatus = computed(() => this.draftRequests.status('condition', this.condition().id));
-  readonly conditionLocked = computed(() => !this.condition().enabled || this.conditionStatus() === 'pending');
+  readonly conditionPending = computed(() => this.conditionStatus() === 'pending');
   readonly conditionChanged = computed(() => Object.entries(this.conditionEdits())
     .some(([field, value]) => value !== undefined && value !== (this.condition()[field] ?? '')));
   readonly hasEdits = computed(() => this.conditionChanged() ||
@@ -99,7 +99,7 @@ export class DialplanConditionEditorComponent {
   }
 
   saveCondition(): void {
-    if (this.conditionLocked() || !this.conditionChanged()) return;
+    if (this.conditionPending() || !this.conditionChanged()) return;
     const fields = Object.fromEntries(Object.entries(this.conditionEdits()).filter(([, value]) => value !== undefined));
     const {break: breakValue, ...values} = fields;
     this.conditionSave.emit({

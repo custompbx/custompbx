@@ -1,5 +1,5 @@
 import {Component, Input} from '@angular/core';
-import {KeyValuePad2Component} from '../key-value-pad-2/key-value-pad-2.component';
+import {DuplicateNameField, KeyValuePad2Component} from '../key-value-pad-2/key-value-pad-2.component';
 
 @Component({
   standalone: true,
@@ -23,4 +23,5 @@ export class KeyValuePadPositionComponent {
   };
   @Input() grandParentId: number;
   @Input() pending = false;
+  @Input() duplicateNameField?: DuplicateNameField;
 }

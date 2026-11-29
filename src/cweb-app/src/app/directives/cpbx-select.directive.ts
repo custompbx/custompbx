@@ -109,7 +109,7 @@ export class CpbxSelectDirective implements AfterViewInit, DoCheck, OnDestroy {
         // their selected state. Refresh after the current render turn.
         queueMicrotask(() => this.refresh());
       });
-      this.observer.observe(select, { childList: true, subtree: true, attributes: true });
+      this.observer.observe(select, { childList: true, subtree: true, attributes: true, characterData: true });
     });
 
     this.refresh();

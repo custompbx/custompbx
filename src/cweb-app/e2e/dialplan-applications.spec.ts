@@ -4,9 +4,9 @@ import {collectBrowserErrors, expectHealthyPage, installMockWebSocket, login} fr
 const catalogEvent = '[Dialplan][Get] Applications';
 const updateEvent = '[Dialplan][Update] Action';
 const action = {id: 4, position: 1, application: 'answer', data: 'keep-this-data', inline: false, enabled: true};
-const details = (application: string) => ({
+const details = (application: string, changes: Partial<typeof action> = {}) => ({
   id: 1, affected_id: 2, dialplan_details: {3: {
-    actions: [{...action, application}], antiactions: [], regexes: [],
+    actions: [{...action, application, ...changes}], antiactions: [], regexes: [],
   }},
 });
 const replies = {
@@ -25,6 +25,46 @@ async function openCondition(page: Page): Promise<void> {
   await page.getByRole('button', {name: /^Incoming/}).click();
   await page.getByRole('button', {name: /field=destination_number/}).click();
 }
+
+test('keeps a disabled Dialplan action compact and editable', async ({page}) => {
+  const actionDetails = (enabled: boolean, data = action.data) => details(action.application, {inline: true, enabled, data});
+  const switchEvent = '[Dialplan][Switch] Action';
+  const ws = await installMockWebSocket(page, {...replies, '[Dialplan][Get] Extension details': actionDetails(true)});
+  await openCondition(page);
+
+  const row = page.locator('.dialplan-application-row').first();
+  const application = row.getByRole('combobox', {name: 'Application'});
+  const data = row.getByRole('textbox', {name: 'Data'});
+  const inline = row.getByRole('combobox', {name: /^Inline\b/});
+  const disable = row.getByRole('button', {name: 'Disable', exact: true});
+  const enable = row.getByRole('button', {name: 'Enable', exact: true});
+  const background = await row.evaluate(element => getComputedStyle(element).backgroundColor);
+  const toggleColor = await disable.evaluate(element => getComputedStyle(element).backgroundColor);
+
+  ws.replyNext(switchEvent, actionDetails(false));
+  await disable.click();
+  await expect(enable).toHaveClass(/cpbx-button--success/);
+  await expect(enable).not.toHaveCSS('background-color', toggleColor);
+  await expect(row).not.toHaveCSS('background-color', background);
+  await expect(row.getByRole('status')).toHaveCount(0);
+  await expect(application).toBeEditable();
+  await expect(inline).toBeEnabled();
+
+  const updated = 'updated while disabled';
+  await data.fill(updated);
+  ws.replyNext(updateEvent, actionDetails(false, updated));
+  await row.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(row.getByRole('status')).toHaveText('Changes saved successfully.');
+  expect(ws.received.find(message => message.event === updateEvent)?.data?.['action'])
+    .toMatchObject({enabled: false, data: updated});
+  await expect(enable).toBeEnabled();
+
+  ws.replyNext(switchEvent, actionDetails(true, updated));
+  await enable.click();
+  await expect(disable).toHaveClass(/cpbx-button--secondary/);
+  await expect(row).toHaveCSS('background-color', background);
+  await expect(data).toHaveValue(updated);
+});
 
 test('chooses an installed application with the keyboard or by tapping a suggestion', async ({page}) => {
   const errors = collectBrowserErrors(page);
@@ -100,7 +140,7 @@ test('allows a manually entered application when the catalog is unavailable', as
 
 test('inserts caller fields, Directory variables, and regex modes in Dialplan conditions', async ({page}) => {
   const errors = collectBrowserErrors(page);
-  const condition = {id: 3, enabled: true, position: 1, field: 'destination_number', expression: '^1000$'};
+  const condition = {id: 3, enabled: false, position: 1, field: 'destination_number', expression: '^1000$'};
   const regexCondition = {id: 4, enabled: true, position: 2, regex: 'all'};
   const catalog = '[Directory][Get] Variable names';
   const ws = await installMockWebSocket(page, {
@@ -123,7 +163,7 @@ test('inserts caller fields, Directory variables, and regex modes in Dialplan co
   ws.replyNext(update, {id: 1, dialplan_conditions: {2: [{...condition, field: '${tenant_route}'}]}});
   await regular.locator('form.dialplan-editor-section').getByRole('button', {name: 'Save', exact: true}).click();
   await expect.poll(() => ws.received.find(message => message.event === update)?.data?.['condition'])
-    .toMatchObject({field: '${tenant_route}', expression: '^1000$'});
+    .toMatchObject({enabled: false, field: '${tenant_route}', expression: '^1000$'});
 
   await page.getByRole('button', {name: /regex=all/}).click();
   const regexEditor = page.locator('app-dialplan-condition-editor').last();
@@ -141,12 +181,25 @@ test('inserts caller fields, Directory variables, and regex modes in Dialplan co
   const expression = regexRow.getByRole('textbox', {name: 'Expression'});
   await expression.fill('^1000$');
   const add = '[Dialplan][Add] Regex';
-  ws.replyNext(add, {id: 1, affected_id: 2, dialplan_details: {4: {
-    regexes: [{id: 8, field: '${sip_from_user}', expression: '^1000$', enabled: true}],
-  }}});
+  const regexDetails = (enabled: boolean, expression: string) => ({
+    id: 1, affected_id: 2, dialplan_details: {4: {
+      regexes: [{id: 8, field: '${sip_from_user}', expression, enabled}],
+    }},
+  });
+  ws.replyNext(add, regexDetails(true, '^1000$'));
   await regexRow.getByRole('button', {name: 'Save', exact: true}).click();
   await expect.poll(() => ws.received.find(message => message.event === add)?.data?.['regex'])
     .toMatchObject({field: '${sip_from_user}', expression: '^1000$'});
+  ws.replyNext('[Dialplan][Switch] Regex', regexDetails(false, '^1000$'));
+  await regexRow.getByRole('button', {name: 'Disable', exact: true}).click();
+  await expect(regexRow.getByRole('button', {name: 'Enable', exact: true})).toHaveClass(/cpbx-button--success/);
+  await expect(regexRow.getByText('Disabled', {exact: true})).toHaveCount(0);
+  await expression.fill('^2000$');
+  const updateRegex = '[Dialplan][Update] Regex';
+  ws.replyNext(updateRegex, regexDetails(false, '^2000$'));
+  await regexRow.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect.poll(() => ws.received.find(message => message.event === updateRegex)?.data?.['regex'])
+    .toMatchObject({expression: '^2000$', enabled: false});
   expect(ws.received.filter(message => message.event === catalog)).toHaveLength(1);
   await expectHealthyPage(page, errors);
 });

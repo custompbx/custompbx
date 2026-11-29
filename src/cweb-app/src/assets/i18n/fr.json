@@ -27,6 +27,7 @@
                    "noItemsYet":  "Aucun élément. Ajoutez le premier ci-dessous.",
                    "nameRequired":  "Le nom est obligatoire.",
                    "duplicateName":  "Un autre élément utilise déjà ce nom.",
+                   "duplicateNameAndField":  "Un autre élément utilise déjà ce nom et cette valeur de {{field}}.",
                    "deleteItemConfirm":  "Supprimer l’élément \"{{name}}\" ?",
                    "deleteItemDescription":  "L’élément sera supprimé de la configuration après confirmation du serveur.",
                    "copied":"Copié !","clickDetails":"Cliquer pour afficher les détails","parameters":"Paramètres","variables":"Variables","xmlEditor":"Éditeur XML",

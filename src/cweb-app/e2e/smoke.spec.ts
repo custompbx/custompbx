@@ -151,6 +151,86 @@ test('keeps Callcenter and Sofia internal tabs exclusive', async ({page}) => {
   await expectHealthyPage(page, errors);
 });
 
+test('confirms Sofia saves only after the reply and keeps a rejected edit available', async ({page}) => {
+  const errors = collectBrowserErrors(page);
+  const get = '[Config] Get_sofia_global_settings';
+  const update = '[Config] Update_sofia_global_setting';
+  const param = {id: 11, name: 'log-level', value: '0', enabled: true};
+  const ws = await installMockWebSocket(page, {[get]: {data: {11: param}}});
+  await login(page);
+  await page.goto('configuration/sofia');
+  await page.getByRole('button', {name: /^Global Settings\b/i}).click();
+
+  const row = page.getByRole('region', {name: /^Global Settings\b/i}).locator('.kv-row');
+  const value = row.getByRole('textbox', {name: 'Value', exact: true});
+  const save = row.getByRole('button', {name: 'Save', exact: true});
+  const toasts = page.locator('app-toast-container');
+  const confirmation = toasts.locator('.toast--success').filter({hasText: 'Changes saved successfully.'});
+  await expect(value).toHaveValue('0');
+  await expect(confirmation).toHaveCount(0);
+
+  const release = ws.holdNext(update);
+  ws.replyNext(update, {data: {...param, value: '1'}});
+  await value.fill('1');
+  await save.click();
+  await expect.poll(() => ws.received.find(message => message.event === update)?.data?.['param'])
+    .toMatchObject({id: 11, value: '1'});
+  await expect(confirmation).toHaveCount(0);
+  await expect(save).toBeVisible();
+  release();
+  await expect(confirmation).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await confirmation.getByRole('button', {name: 'Dismiss notification'}).click();
+
+  ws.failNext(update, 'Sofia update rejected');
+  await value.fill('2');
+  await save.click();
+  await expect(toasts.getByText(/Sofia update rejected/).first()).toBeVisible();
+  await expect(confirmation).toHaveCount(0);
+  await expect(value).toHaveValue('2');
+  await expect(save).toBeEnabled();
+
+  ws.replyNext(update, {data: {...param, value: '2'}});
+  await save.click();
+  await expect(confirmation).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await expectHealthyPage(page, errors);
+});
+
+test('confirms connection settings saves and keeps the form dirty on failure', async ({page}) => {
+  const errors = collectBrowserErrors(page);
+  const settings = {freeswitch: {esl: {host: 'old.local', port: 8021, pass: 'test-only', timeout: 5, collect_logs: 0}}};
+  const ws = await installMockWebSocket(page, {get_settings: {settings}});
+  await login(page);
+  await page.goto('settings');
+  await page.getByRole('button', {name: /^Connection settings/}).click();
+  const form = page.locator('app-settings .full-form');
+  const host = form.getByRole('textbox', {name: 'Host', exact: true});
+  const save = form.getByRole('button', {name: 'Save', exact: true});
+  const toasts = page.locator('app-toast-container');
+  const confirmation = toasts.locator('.toast--success').filter({hasText: 'Changes saved successfully.'});
+  await expect(host).toHaveValue('old.local');
+  await expect(confirmation).toHaveCount(0);
+
+  await host.fill('new.local');
+  const reject = ws.holdNext('set_settings');
+  ws.failNext('set_settings', 'Settings rejected');
+  await save.click();
+  await expect(form.getByRole('button', {name: 'Saving…'})).toBeDisabled();
+  await expect(confirmation).toHaveCount(0);
+  reject();
+  await expect(toasts.getByText(/Settings rejected/).first()).toBeVisible();
+  await expect(confirmation).toHaveCount(0);
+  await expect(host).toHaveValue('new.local');
+  await expect(save).toBeEnabled();
+
+  ws.replyNext('set_settings', {settings: {freeswitch: {esl: {...settings.freeswitch.esl, host: 'new.local'}}}});
+  await save.click();
+  await expect(confirmation).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expectHealthyPage(page, errors);
+});
+
 test('renders data pages without stuck loading or hidden pagination', async ({page}) => {
   const errors = collectBrowserErrors(page);
   await installMockWebSocket(page);
@@ -481,7 +561,16 @@ test('finds an extension inside a collapsed context and retains an action after 
   await expect(page.getByRole('button', {name: /^default/})).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', {name: /^Outbound route/})).toBeHidden();
   await page.getByRole('button', {name: /^Inbound route/}).click();
-  await page.getByRole('button', {name: /field=destination_number/}).click();
+  const condition = page.getByRole('button', {name: /field=destination_number/});
+  await condition.click();
+  const editor = page.locator('app-dialplan-condition-editor');
+  const path = editor.getByText('default › Inbound route', {exact: true});
+  await expect(path).toBeVisible();
+  const headerBox = (await condition.boundingBox())!;
+  const pathBox = (await path.boundingBox())!;
+  const fieldsBox = (await editor.getByRole('heading', {name: 'Condition fields'}).boundingBox())!;
+  expect(pathBox.y - headerBox.y - headerBox.height).toBeLessThanOrEqual(20);
+  expect(fieldsBox.y - pathBox.y - pathBox.height).toBeLessThanOrEqual(16);
 
   const row = page.locator('app-dialplan-application-row').first();
   const data = row.getByRole('textbox', {name: 'Data'});
@@ -537,6 +626,47 @@ test('finds an extension inside a collapsed context and retains an action after 
   await expect(data).toBeVisible();
   await expect(page.getByRole('navigation', {name: 'Pagination'})).toHaveCount(0);
   await expectHealthyPage(page, errors);
+});
+
+test('manages Dialplan contexts and extensions from the Delete/Rename tab', async ({page}) => {
+  const ws = await installMockWebSocket(page, {
+    '[Dialplan][Get] Contexts': {dialplan_contexts: {3: {id: 3, name: 'public', enabled: true}}},
+    '[Dialplan][Get] Extensions': {id: 3, dialplan_extensions: [{id: 88, name: 'Inbound', enabled: true, position: 1}]},
+    '[Dialplan][Get] Conditions': {id: 3, dialplan_conditions: {88: []}},
+  });
+  await login(page);
+  await page.goto('dialplan/contexts');
+  await page.getByRole('button', {name: /^public/}).click();
+  await page.getByRole('button', {name: /^Inbound/}).click();
+  const tree = page.locator('.dialplan-tree');
+  await expect(tree.getByText('Delete/Rename', {exact: true})).toHaveCount(0);
+  await expect(tree.getByRole('textbox', {name: /^(Context|Extension) name$/})).toHaveCount(0);
+
+  await page.getByRole('tab', {name: 'Delete/Rename'}).click();
+  const contextPicker = page.getByRole('combobox', {name: /^Context\b/});
+  await contextPicker.click();
+  await page.getByRole('option', {name: 'public', exact: true}).click();
+  const dialog = page.getByRole('alertdialog');
+  const extensionName = page.getByRole('textbox', {name: 'Extension name', exact: true});
+  await expect(extensionName).toHaveValue('Inbound');
+  await page.locator('.cpbx-edit-row').filter({has: extensionName}).getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(dialog.getByRole('heading', {name: 'Confirm deletion'})).toBeVisible();
+  ws.replyNext('[Dialplan][Delete] Extension', {id: 3, affected_id: 88});
+  await dialog.getByRole('button', {name: 'Confirm', exact: true}).click();
+  await expect(extensionName).toHaveCount(0);
+  expect(ws.received.find(message => message.event === '[Dialplan][Delete] Extension')?.data).toMatchObject({id: 88});
+
+  const contextName = page.getByRole('textbox', {name: 'Context name', exact: true});
+  await contextName.fill('public-renamed');
+  await page.locator('.cpbx-edit-row').filter({has: contextName}).getByRole('button', {name: 'Update', exact: true}).click();
+  await expect(dialog.getByRole('heading', {name: 'Confirm rename'})).toBeVisible();
+  ws.replyNext('[Dialplan][Rename] Context', {dialplan_contexts: {3: {id: 3, name: 'public-renamed', enabled: true, extensions: []}}});
+  await dialog.getByRole('button', {name: 'Confirm', exact: true}).click();
+  await expect.poll(() => ws.received.find(message => message.event === '[Dialplan][Rename] Context')?.data)
+    .toMatchObject({id: 3, name: 'public-renamed'});
+  await expect(contextPicker).toContainText('public-renamed');
+  await page.getByRole('tab', {name: 'List', exact: true}).click();
+  await expect(tree.getByRole('button', {name: /^public-renamed/})).toBeVisible();
 });
 
 test('imports a named dialplan XML file and asks for a context for pasted extensions', async ({page}) => {

@@ -45,6 +45,7 @@ const operationAliases: Readonly<Record<string, OperationKind>> = {
   truncate: 'truncate',
   rename: 'rename',
   save: 'save',
+  set: 'save',
   move: 'move',
   load: 'load',
   unload: 'unload',
@@ -58,26 +59,20 @@ const operationAliases: Readonly<Record<string, OperationKind>> = {
 const localOnlyTokens = new Set(['new', 'reset']);
 
 /**
- * Reads the operation opcode from the action naming convention. Only complete
- * bracket tokens or the verb immediately following the optional Store prefix
- * are considered, so entity names such as PostSwitch cannot become writes.
+ * Reads the operation from bracket tags or the first word of a legacy action
+ * name, including namespaced actions such as [Config] Store_update_sofia_profile_param.
  */
 export function operationKindFromType(type: string): OperationKind | null {
   const tokens = Array.from(type.matchAll(/[\[{]([^\]}]+)[\]}]/g), match => match[1].trim().toLowerCase());
-  if (tokens.length) {
-    if (tokens.some(token => token === 'get' || localOnlyTokens.has(token))) return null;
-    for (const token of tokens) {
-      const operation = operationAliases[token];
-      if (operation) return operation;
-    }
-    return null;
-  }
+  const words = type.replace(/^(?:\s*[\[{][^\]}]+[\]}])+/, '').trim()
+    .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_]+/);
+  const [verb, next] = words[0] === 'store' ? words.slice(1) : words;
+  if (tokens.some(token => token === 'get' || localOnlyTokens.has(token)) ||
+      verb === 'get' || localOnlyTokens.has(verb) || localOnlyTokens.has(next)) return null;
 
-  const legacy = type.match(/^(?:Store)?(FromScratch|Updated|Update|Create|Add|Delete|Remove|Del|Drop|Switch|Paste|Import|Truncate|Rename|Save|Move|Unload|Reload|Load|Autoload|Clear|Send)/);
-  if (!legacy) return null;
-
-  const token = legacy[1].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return operationAliases[token] ?? null;
+  const opcode = tokens.find(token => Object.hasOwn(operationAliases, token)) ??
+    (verb === 'from' && next === 'scratch' ? 'from scratch' : verb);
+  return Object.hasOwn(operationAliases, opcode) ? operationAliases[opcode] : null;
 }
 
 export function operationMetadata(action: OperationFeedbackAction): OperationFeedbackMetadata | null {

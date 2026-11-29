@@ -1,8 +1,58 @@
-.grid-inner,
-.grid-inner-title {
+:host,
+.dialplan-branch {
   display: block;
-  margin-top: var(--cpbx-space-3);
-  width: 100%;
+  min-width: 0;
+}
+
+.dialplan-tree > .cpbx-card__header,
+.dialplan-tree > .cpbx-card__content {
+  padding: var(--cpbx-space-3) var(--cpbx-space-4);
+}
+
+.dialplan-tree > .cpbx-card__header {
+  align-items: center;
+  display: grid;
+  gap: var(--cpbx-space-2) var(--cpbx-space-3);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.condition-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-2) var(--cpbx-space-3);
+}
+
+.dialplan-tree > .cpbx-card__header > h2,
+.condition-toolbar > .cpbx-field,
+.continue-box {
+  margin: 0;
+}
+
+.dialplan-tree > .cpbx-card__content,
+.dialplan-tree .example-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cpbx-space-2);
+}
+
+.context-search-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-2);
+  min-width: 0;
+}
+
+.condition-toolbar + .condition-toolbar,
+.condition-toolbar + .dialplan-list-state,
+.condition-toolbar + .example-list:not(:empty),
+.dialplan-list-state + app-dialplan-condition-editor {
+  margin-block-start: var(--cpbx-space-3);
+}
+
+.condition-toolbar > .form-field-error {
+  flex-basis: 100%;
 }
 
 .continue-label {
@@ -18,243 +68,51 @@
   padding: 0 .5rem;
 }
 
-.continue-box {
+.dialplan-list-state {
+  color: var(--cpbx-text-muted);
   margin: 0;
-}
-
-.inline-action {
-  flex-basis: 7rem !important;
-  max-width: 7rem;
-  min-width: 7rem !important;
-  width: 7rem !important;
-}
-
-.expanded {
-  width: 100%;
-}
-
-.condition-break-field {
-  flex-basis: 11rem !important;
-  max-width: 11rem;
-  min-width: 9rem !important;
-  width: 11rem !important;
-}
-
-:host,
-.cpbx-tab-panel,
-.dialplan-branch,
-app-disclosure,
-.cpbx-disclosure-host {
-  box-sizing: border-box;
-  max-width: 100%;
-  width: 100%;
-}
-
-.dialplan-branch {
-  display: block;
-  flex: 1 0 100%;
-  min-width: 0;
-}
-
-.dialplan-tree > .cpbx-card__header {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-3);
-  margin-block-end: var(--cpbx-space-3);
-}
-
-.dialplan-tree > .cpbx-card__content,
-.dialplan-tree .example-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cpbx-space-2);
+  overflow-wrap: anywhere;
 }
 
 :host .dialplan-branch[hidden] { display: none; }
 
-.dialplan-list-state {
-  color: var(--cpbx-text-muted);
-  margin: var(--cpbx-space-3) 0;
-  overflow-wrap: anywhere;
-}
-
 .dialplan-branch.dialplan-branch--draggable {
   align-items: flex-start;
   display: flex;
-  gap: var(--cpbx-space-2);
+  gap: var(--cpbx-space-1);
 }
 
 .dialplan-branch--draggable > .kv-drag-handle {
-  flex: 0 0 auto;
-  margin-top: var(--cpbx-space-2);
+  margin-block-start: 1px;
 }
 
 .dialplan-branch--draggable > app-disclosure {
   flex: 1 1 0;
-  min-width: 0;
 }
 
-.dialplan-item-actions {
-  margin-block: 0 var(--cpbx-space-4);
-}
-
-.dialplan-item-actions > summary {
-  color: var(--cpbx-primary);
-  cursor: pointer;
-}
-
-.dialplan-item-actions__controls {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
+.dialplan-delete-items {
+  display: grid;
   gap: var(--cpbx-space-3);
-  padding-block-start: var(--cpbx-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
 }
 
-.cpbx-tab-panel app-disclosure,
-.cpbx-tab-panel .dialplan-branch,
-.cpbx-tab-panel .grid-inner,
-.cpbx-tab-panel .grid-inner-title {
-  box-sizing: border-box;
-  max-width: none !important;
-  width: 100% !important;
-}
-
-.continue-box {
+.dialplan-delete-items .cpbx-edit-row {
   align-items: center;
-  display: inline-flex;
-  gap: .5rem;
-}
-
-.condition-toolbar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-3);
-  padding: var(--cpbx-space-2) 0 var(--cpbx-space-3);
+  gap: var(--cpbx-space-2) var(--cpbx-space-3);
 }
 
 @media (max-width: 767px) {
-  .dialplan-branch--draggable { gap: var(--cpbx-space-1); }
   .dialplan-tree > .cpbx-card__header,
   .dialplan-tree > .cpbx-card__content { padding-inline: var(--cpbx-space-3); }
-}
 
-/* Keep the deeply nested dialplan editor on the same shared visual rhythm as
-   the reusable key/value and configuration editors. */
-app-disclosure form {
-  box-sizing: border-box;
-  padding: var(--cpbx-space-5);
-  width: 100%;
-}
-
-app-disclosure form h3 {
-  color: var(--cpbx-text);
-  font-size: .875rem;
-  font-weight: 650;
-  margin: var(--cpbx-space-5) 0 var(--cpbx-space-3);
-}
-
-app-disclosure form h3:first-child {
-  margin-top: 0;
-}
-
-app-disclosure form .spacer,
-app-disclosure form .spacer > div,
-app-disclosure form .example-list > div > div {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-3);
-  min-width: 0;
-}
-
-app-disclosure form .spacer {
-  flex-direction: row;
-}
-
-app-disclosure form > h3 + .spacer {
-  align-items: stretch;
-  flex-direction: column;
-}
-
-app-disclosure form .spacer > div,
-app-disclosure form .example-list > div > div {
-  margin: 0 0 var(--cpbx-space-3);
-  width: 100%;
-}
-
-app-disclosure form .example-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cpbx-space-2);
-  width: 100%;
-}
-
-app-disclosure form .example-list > div {
-  min-width: 0;
-  width: 100%;
-}
-
-app-disclosure form .cpbx-field {
-  flex: 0 1 var(--cpbx-control-width);
-  margin: 0;
-  min-width: min(100%, 14rem);
-}
-
-app-disclosure form .cpbx-field--md {
-  width: var(--cpbx-control-width);
-}
-
-app-disclosure form .cpbx-button {
-  flex: 0 0 auto;
-  margin: 0;
-  max-width: max-content;
-  width: auto !important;
-}
-
-app-disclosure form .switch-button.cpbx-button {
-  background: var(--cpbx-surface-muted);
-  border: 1px solid var(--cpbx-border);
-  box-shadow: none;
-  color: var(--cpbx-text);
-}
-
-app-disclosure form .switch-button.cpbx-button:hover:not(:disabled) {
-  background: var(--cpbx-primary-soft);
-  border-color: var(--cpbx-border-strong);
-  color: var(--cpbx-primary-strong);
-}
-
-app-disclosure form .cpbx-button--danger {
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--cpbx-danger) 25%, transparent);
-  box-shadow: none;
-  color: var(--cpbx-danger);
-}
-
-app-disclosure form .cpbx-button--danger:hover:not(:disabled) {
-  background: var(--cpbx-danger-soft);
-}
-
-app-disclosure form > .example-list + .cpbx-button,
-app-disclosure form h3 + .example-list + .cpbx-button {
-  margin-top: var(--cpbx-space-2);
-}
-
-.dialplan-branch > app-disclosure > .cpbx-checkbox + .cpbx-button {
-  margin-inline-start: var(--cpbx-space-2);
-}
-
-@media (max-width: 767px) {
-  app-disclosure form {
-    padding: var(--cpbx-space-4);
-  }
-
-  app-disclosure form .cpbx-field,
-  app-disclosure form .cpbx-field--md {
+  .condition-toolbar > .cpbx-field,
+  .context-search-tools > .cpbx-field,
+  .dialplan-delete-items .cpbx-edit-row > .cpbx-field {
     flex-basis: 100%;
-    width: 100%;
   }
+}
+
+@media (max-width: 560px) {
+  .dialplan-tree > .cpbx-card__header { grid-template-columns: minmax(0, 1fr); }
 }

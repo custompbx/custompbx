@@ -38,14 +38,14 @@ export class DialplanApplicationRowComponent {
   readonly supportsInline = computed(() => this.isAction(this.item()) &&
     (Object.hasOwn(this.inlineActions(), this.application().trim()) || this.inline()));
   readonly pending = computed(() => this.status() === 'pending');
-  readonly disabled = computed(() => !this.draft() && !this.item().enabled);
+  readonly inactive = computed(() => !this.draft() && !this.item().enabled);
   readonly syntax = computed(() => {
     const name = this.application().trim().toLowerCase();
     return this.catalog?.applications().find(app => app.name.toLowerCase() === name)?.syntax;
   });
   readonly changed = computed(() => this.application() !== (this.item().application ?? '') ||
     this.data() !== (this.item().data ?? '') || this.inline() !== !!(this.item() as Iaction).inline);
-  readonly canSave = computed(() => !this.pending() && !this.disabled() &&
+  readonly canSave = computed(() => !this.pending() &&
     !!this.application().trim() && (this.draft() || this.changed()));
   private attemptedSave = signal(false);
   readonly showSaved = computed(() => this.attemptedSave() && this.status() === 'saved' && !this.changed());

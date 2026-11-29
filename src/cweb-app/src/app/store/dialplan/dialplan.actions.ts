@@ -505,6 +505,7 @@ export class SwitchDialplanStatic implements Action {
 
 export class StoreSwitchDialplanStatic implements Action {
   readonly type = DialplanActionTypes.STORE_SWITCH_DIALPLAN_STATIC;
+  readonly operationFeedback = {kind: 'switch' as const, sourceType: DialplanActionTypes.SWITCH_DIALPLAN_STATIC};
   constructor(public payload: any) {}
 }
 

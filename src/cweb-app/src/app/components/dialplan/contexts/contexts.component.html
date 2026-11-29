@@ -27,13 +27,15 @@
         <section class="cpbx-card dialplan-tree">
           <header class="cpbx-card__header">
             <h2 class="cpbx-card__title">{{'dialplan.contexts' | transloco}}</h2>
-            <label class="cpbx-field cpbx-field--md">
-              <span class="cpbx-label">{{'dialplanUx.searchTree' | transloco}}</span>
-              <input type="search" class="cpbx-input" [ngModel]="contextSearch()" (ngModelChange)="contextSearch.set($event)">
-            </label>
-            @if (contextSearch()) {
-              <button class="cpbx-button cpbx-button--secondary" type="button" (click)="contextSearch.set('')">{{'settingsPage.clear' | transloco}}</button>
-            }
+            <div class="context-search-tools">
+              <label class="cpbx-field cpbx-field--md">
+                <span class="cpbx-label">{{'dialplanUx.searchTree' | transloco}}</span>
+                <input type="search" class="cpbx-input" [ngModel]="contextSearch()" (ngModelChange)="contextSearch.set($event)">
+              </label>
+              @if (contextSearch()) {
+                <button class="cpbx-button cpbx-button--secondary" type="button" (click)="contextSearch.set('')">{{'settingsPage.clear' | transloco}}</button>
+              }
+            </div>
           </header>
           <div class="cpbx-card__content">
             @if (searchLoading()) {
@@ -95,20 +97,6 @@
                         }
                       </form>
                     }
-                    <details class="dialplan-item-actions">
-                      <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
-                      <div class="dialplan-item-actions__controls">
-                        <label class="cpbx-field cpbx-field--md">
-                          <span class="cpbx-label">{{'dialplan.contextName' | transloco}}</span>
-                          <input class="cpbx-input" [ngModel]="context.name" #contextName="ngModel">
-                        </label>
-                        <button class="cpbx-button cpbx-button--secondary" type="button"
-                          [disabled]="!contextName.value?.trim() || contextName.value.trim() === context.name"
-                          (click)="openBottomSheetContext(context.id, contextName.value.trim(), context.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
-                        <button class="cpbx-button cpbx-button--danger-outline" type="button"
-                          (click)="openBottomSheetContext(context.id, '', context.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
-                      </div>
-                    </details>
                     @if (requests.isPending('extensions', context.id) && !context.extensions) {
                       <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
                     } @else if (requests.status('extensions', context.id) === 'failed' && !context.extensions) {
@@ -154,20 +142,6 @@
                                   {{(requests.isPending('addCondition', extension.id) ? 'dialplanUx.saving' : 'dialplan.addCondition') | transloco}}
                                 </button>
                               </div>
-                              <details class="dialplan-item-actions">
-                                <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
-                                <div class="dialplan-item-actions__controls">
-                                  <label class="cpbx-field cpbx-field--md">
-                                    <span class="cpbx-label">{{'dialplan.extensionName' | transloco}}</span>
-                                    <input class="cpbx-input" [ngModel]="extension.name" #extensionName="ngModel">
-                                  </label>
-                                  <button class="cpbx-button cpbx-button--secondary" type="button"
-                                    [disabled]="!extensionName.value?.trim() || extensionName.value.trim() === extension.name"
-                                    (click)="openBottomSheetExtension(extension.id, extensionName.value.trim(), extension.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
-                                  <button class="cpbx-button cpbx-button--danger-outline" type="button"
-                                    (click)="openBottomSheetExtension(extension.id, '', extension.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
-                                </div>
-                              </details>
                               @if (!extension.conditions && requests.isPending('conditions', extension.id)) {
                                 <p class="dialplan-list-state" role="status">{{'common.loading' | transloco}}</p>
                               } @else if (!extension.conditions && requests.status('conditions', extension.id) === 'failed') {
@@ -208,7 +182,7 @@
                                         }
                                         <app-dialplan-condition-editor
                                           [condition]="condition"
-                                          [editPath]="context.name + ' › ' + extension.name + ' › ' + (condition | objectDataToName)"
+                                          [editPath]="context.name + ' › ' + extension.name"
                                           [inlineActions]="inlineActions"
                                           (conditionSave)="updateCondition($event)"
                                           (conditionToggle)="switchCondition($event)"
@@ -289,7 +263,7 @@
         </select>
 </label>
       @if (list() && list()[contextId]) {
-        <div class="cpbx-form-panel cpbx-form-panel--stack">
+        <div class="dialplan-delete-items">
           <h3 class="cpbx-form-title">{{'dialplan.context' | transloco}}</h3>
           <div class="cpbx-edit-row">
           <label class="cpbx-field cpbx-field--md">

@@ -1,6 +1,6 @@
 import {inject, Injectable} from '@angular/core';
 import {Actions, createEffect} from '@ngrx/effects';
-import {filter, tap} from 'rxjs/operators';
+import {filter, mergeMap, take, tap} from 'rxjs/operators';
 import {ToastService} from '../services/toast.service';
 import {hasInlineCreationFeedback} from '../services/creation-requests.service';
 import {
@@ -16,11 +16,11 @@ export function hasOperationError(response: any): boolean {
 }
 
 export function isConfirmedOperation(action: OperationFeedbackAction & {payload?: any}): boolean {
-  const hasResponse = Object.prototype.hasOwnProperty.call(action?.payload ?? {}, 'response');
-
-  return hasResponse
+  const response = action.payload?.response;
+  return response != null && typeof response === 'object'
+    && !action.operationFailed
     && Boolean(operationMetadata(action))
-    && !hasOperationError(action.payload.response);
+    && !hasOperationError(response);
 }
 
 export function isFailedOperation(action: OperationFeedbackAction): boolean {
@@ -42,10 +42,9 @@ export class OperationFeedbackEffects {
     filter(isConfirmedOperation),
     filter((action: OperationFeedbackAction & {payload?: {response?: object}}) =>
       !hasInlineCreationFeedback(action.payload?.response)),
-    tap((action: OperationFeedbackAction) => {
-      const metadata = operationMetadata(action);
-      if (metadata) this.toast.success(this.i18n.translate(operationSuccessKey(metadata.kind)));
-    })
+    mergeMap((action: OperationFeedbackAction) =>
+      this.i18n.selectTranslate(operationSuccessKey(operationMetadata(action)!.kind)).pipe(take(1))),
+    tap(message => this.toast.success(message)),
   ), {dispatch: false});
 
 }

@@ -1,6 +1,9 @@
-import { Component, inject, effect } from '@angular/core';
+import { Component, inject, effect, viewChild } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Store } from '@ngrx/store';
+import {Actions, ofType} from '@ngrx/effects';
+import {filter} from 'rxjs/operators';
 import { AppState } from '../../store/app.states';
 import {
   AddWebUser,
@@ -10,6 +13,8 @@ import {
   GetWebUsers,
   RenameWebUser,
   SetSettings,
+  SettingsActionTypes,
+  UpdateSettings,
   SwitchWebUser,
   UpdateWebUserAvatar,
   UpdateWebUserLocale,
@@ -40,7 +45,7 @@ import {
 } from '../../store/settings/settings.actions';
 import {ConfirmationService} from '../../services/confirmation.service';
 import {ToastService} from '../../services/toast.service';
-import { AbstractControl, FormsModule } from '@angular/forms';
+import { AbstractControl, FormsModule, NgForm } from '@angular/forms';
 import { GetDirectoryDomains, GetDirectoryUsers } from '../../store/directory/directory.actions';
 import { InnerHeaderComponent } from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
@@ -66,6 +71,7 @@ import {
   selectWssUris,
 } from '../../store/settings/settings.selectors';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {operationMetadata} from '../../services/operation-feedback';
 import {
   selectDirectoryDomains,
   selectDirectoryError,
@@ -91,6 +97,7 @@ export class SettingsComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private localeService = inject(LocaleService);
+  private readonly connectionsForm = viewChild<NgForm>('sets');
 
   formatDate(value: Date | number | string): string {
     return this.localeService.formatDate(value, {
@@ -103,6 +110,7 @@ export class SettingsComponent {
   }
 
   public readonly loadCounter = this.requestTracker.countSignal('settings');
+  readonly savingConnections = this.requestTracker.countSignal('settings', 'set_settings');
   public readonly settings = this.store.selectSignal(selectSettingsData);
   public readonly users = this.store.selectSignal(selectWebUsers);
   public readonly usersTemplates = this.store.selectSignal(selectWebUsersTemplates);
@@ -148,8 +156,13 @@ export class SettingsComponent {
     }
   });
 
-  // Constructor is now clean as dependencies are injected using inject()
-  constructor() { }
+  constructor() {
+    inject(Actions).pipe(
+      ofType<UpdateSettings>(SettingsActionTypes.STORE_SETTINGS),
+      filter(action => operationMetadata(action)?.sourceType === SettingsActionTypes.SET_SETTINGS),
+      takeUntilDestroyed(),
+    ).subscribe(() => this.connectionsForm()?.form.markAsPristine());
+  }
 
   getConnectionsSettings() {
     this.store.dispatch(new GetSettings(null));
@@ -163,9 +176,9 @@ export class SettingsComponent {
     this.store.dispatch(new GetWebUsers(null));
   }
 
-  onSubmit(f: any) {
-    f.form.markAsPristine();
-    this.store.dispatch(new SetSettings(this.settings())); // Accessing signal value with parentheses
+  onSubmit(form: NgForm): void {
+    if (form.invalid || !form.dirty || this.savingConnections()) return;
+    this.store.dispatch(new SetSettings(this.settings()));
   }
 
   readonly createWebUser = (name: string) => new AddWebUser({login: name, password: this.password, group_id: this.groupId});

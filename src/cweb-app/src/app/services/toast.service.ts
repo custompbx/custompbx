@@ -25,11 +25,14 @@ export class ToastService {
   open(message: string, _action?: string | null, options: ToastOptions = {}): void {
     const tone = options.tone ?? this.inferTone(message, options.panelClass);
     const duplicateKey = this.duplicateKey(message);
-    if (this.messages().some(current => this.duplicateKey(current.message) === duplicateKey && current.tone === tone)) return;
+    const duplicate = this.messages().find(current => this.duplicateKey(current.message) === duplicateKey && current.tone === tone);
+    if (duplicate && tone !== 'success') return;
 
     const id = ++this.nextId;
-
-    this.messages.update(messages => [...messages, {id, message, tone}]);
+    const toast = {id, message, tone};
+    this.messages.update(messages => duplicate
+      ? messages.map(current => current.id === duplicate.id ? toast : current)
+      : [...messages, toast]);
     window.setTimeout(() => this.dismiss(id), options.duration ?? 7500);
   }
 

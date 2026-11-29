@@ -4,7 +4,9 @@
     <span disclosureTitle>{{ 'settingsPage.connectionsSettings' | transloco }}</span>
     <span disclosureDescription>{{ 'common.clickDetails' | transloco }}</span>
 
-    <form #sets="ngForm" (ngSubmit)="onSubmit(sets)" ngNativeValidate class="full-form">
+    <form #sets="ngForm" (ngSubmit)="onSubmit(sets)" ngNativeValidate class="full-form"
+          [attr.aria-busy]="savingConnections() > 0">
+      <fieldset class="connection-fields" [disabled]="savingConnections() > 0">
       <div class="setting">
         <div class="setting-title">
           <h3>ESL</h3>
@@ -142,9 +144,12 @@
                               }
                             </div>
                             <div class="content-center">
-                              <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="sets.invalid || !sets.dirty">{{ 'common.actions.save' | transloco }}</button>
+                              <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="sets.invalid || !sets.dirty">
+                                {{ (savingConnections() ? 'dialplanUx.saving' : 'common.actions.save') | transloco }}
+                              </button>
                               <button class="cpbx-button cpbx-button--primary" type="reset" (click)="getConnectionsSettings()" [disabled]="sets.invalid || !sets.dirty">{{ 'common.actions.reset' | transloco }}</button>
                             </div>
+                          </fieldset>
                           </form>
                         </app-disclosure>
                         <app-disclosure (opened)="getWebUsers()">

@@ -27,6 +27,7 @@
                    "noItemsYet":  "هنوز موردی وجود ندارد. اولین مورد را در پایین افزوده کنید.",
                    "nameRequired":  "نام الزامی است.",
                    "duplicateName":  "مورد دیگری قبلاً از این نام استفاده می‌کند.",
+                   "duplicateNameAndField":  "مورد دیگری با همین نام و همین مقدار {{field}} وجود دارد.",
                    "deleteItemConfirm":  "مورد \"{{name}}\" حذف شود؟",
                    "deleteItemDescription":  "پس از تأیید تغییر توسط سرور، مورد از پیکربندی حذف می‌شود.",
   "copied":"کپی شد!","clickDetails":"برای مشاهده جزئیات کلیک کنید","parameters":"پارامترها","variables":"متغیرها","xmlEditor":"ویرایشگر XML","tabs":{"list":"فهرست","add":"افزودن","deleteRename":"حذف/تغییر نام"},"fields":{"name":"نام","value":"مقدار","domain":"دامنه","user":"کاربر","cache":"حافظه پنهان","numberAlias":"نام مستعار شماره","cidr":"CIDR","bulk":"تعداد","userName":"نام کاربری","domainName":"نام دامنه","groupName":"نام گروه","gatewayName":"نام دروازه"},

@@ -27,6 +27,7 @@
                    "noItemsYet":  "Noch keine Einträge. Fügen Sie unten den ersten hinzu.",
                    "nameRequired":  "Name ist erforderlich.",
                    "duplicateName":  "Ein anderer Eintrag verwendet bereits diesen Namen.",
+                   "duplicateNameAndField":  "Ein anderer Eintrag hat denselben Namen und denselben Wert für {{field}}.",
                    "deleteItemConfirm":  "Eintrag \"{{name}}\" löschen?",
                    "deleteItemDescription":  "Der Eintrag wird aus der Konfiguration entfernt, nachdem der Server die Änderung bestätigt hat.",
                    "copied":"Kopiert!","clickDetails":"Klicken, um Details anzuzeigen","parameters":"Parameter","variables":"Variablen","xmlEditor":"XML-Editor",

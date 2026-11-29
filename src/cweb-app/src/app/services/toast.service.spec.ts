@@ -70,4 +70,18 @@ describe('ToastService', () => {
 
     expect(service.messages().length).toBe(1);
   });
+
+  it('refreshes a visible confirmation after another successful save', fakeAsync(() => {
+    service.success('Saved', 100);
+    const firstId = service.messages()[0].id;
+    tick(70);
+    service.success('Saved', 100);
+
+    expect(service.messages().length).toBe(1);
+    expect(service.messages()[0].id).not.toBe(firstId);
+    tick(30);
+    expect(service.messages().length).toBe(1);
+    tick(70);
+    expect(service.messages()).toEqual([]);
+  }));
 });

@@ -5,21 +5,42 @@
 }
 
 .dialplan-application-row {
-  align-items: flex-start;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-3);
+  align-items: start;
+  display: grid;
+  gap: var(--cpbx-space-2);
+  grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
-  padding-block: var(--cpbx-space-2);
+  padding-block: var(--cpbx-space-1);
   width: 100%;
 }
 
-.dialplan-application-row.is-disabled { background: var(--cpbx-surface-muted); }
+.dialplan-application-row.is-inactive {
+  background: var(--dialplan-inactive-bg);
+  border-radius: var(--cpbx-radius-sm);
+}
 
 .dialplan-application-row.is-draft {
   background: var(--cpbx-surface-muted);
   border-radius: var(--cpbx-radius-md);
-  padding: var(--cpbx-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dialplan-application-body,
+.dialplan-application-fields,
+.dialplan-application-controls {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-2);
+  min-width: 0;
+}
+
+.dialplan-application-fields {
+  flex: 1 1 22rem;
+}
+
+.dialplan-application-fields:has(.inline-action) {
+  flex-basis: 29.5rem;
 }
 
 .dialplan-application-row .cpbx-field {
@@ -27,19 +48,23 @@
   min-width: 0;
 }
 
-.dialplan-row-order,
-.dialplan-application-controls {
+.dialplan-row-order {
   align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-2);
+  gap: var(--cpbx-space-1);
+  min-height: var(--cpbx-control-height);
+}
+
+.dialplan-application-controls {
+  margin-inline-start: auto;
+  max-width: 100%;
 }
 
 .dialplan-row-position, .dialplan-row-status { color: var(--cpbx-text-muted); font-size: .8rem; }
 .dialplan-row-position { font-variant-numeric: tabular-nums; }
 .dialplan-row-status { flex-basis: 100%; }
-.dialplan-application-name { flex: 1 1 9rem; }
-.dialplan-application-data { flex: 2 1 15rem; }
+.dialplan-application-name { flex: 0 1 11rem; }
+.dialplan-application-data { flex: 1 1 10.5rem; }
 
 .dialplan-application-syntax {
   color: var(--cpbx-text-muted);
@@ -62,15 +87,28 @@
 }
 
 .inline-action {
-  flex-basis: 7rem;
-  max-width: 7rem;
-  min-width: 7rem;
-  width: 7rem;
+  flex: 0 1 7rem;
 }
 
 @media (max-width: 767px) {
+  .dialplan-application-body {
+    display: contents;
+  }
+
+  .dialplan-application-fields,
+  .dialplan-application-fields:has(.inline-action),
   .dialplan-application-row .cpbx-field {
     flex-basis: 100%;
-    width: 100%;
+  }
+
+  .dialplan-application-controls,
+  .dialplan-row-status {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+  }
+
+  .dialplan-application-controls > .cpbx-button {
+    min-width: 0;
+    padding-inline: .625rem;
   }
 }

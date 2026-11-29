@@ -27,6 +27,7 @@
                    "noItemsYet":  "No items yet. Add the first one below.",
                    "nameRequired":  "Name is required.",
                    "duplicateName":  "Another item already uses this name.",
+                   "duplicateNameAndField":  "Another item already uses this name and {{field}} value.",
                    "deleteItemConfirm":  "Delete item \"{{name}}\"?",
                    "deleteItemDescription":  "This removes the item from the configuration after the server confirms the change.",
                    "copied":  "Copied!",

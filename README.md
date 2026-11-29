@@ -21,13 +21,27 @@ For a fresh local trial, install Docker with the Compose plugin. Run this comman
 docker compose -f compose.quickstart.yml up --build --wait --wait-timeout 120
 ```
 
-Docker builds CustomPBX and starts it with PostgreSQL and FreeSWITCH. The first startup creates the runtime configuration automatically. Run this command to retrieve the generated admin password.
+Docker builds CustomPBX and starts it with PostgreSQL and FreeSWITCH. The first startup creates the runtime configuration automatically.
+
+### Get the initial admin password
+
+From the repository root, use the command that matches how you started CustomPBX.
+
+**Quick Start (`compose.quickstart.yml`)**
 
 ```bash
 docker compose -f compose.quickstart.yml exec -T custompbx cat /var/lib/custompbx/initial_admin_password
 ```
 
-Open [https://127.0.0.1:8080/cweb/](https://127.0.0.1:8080/cweb/), accept the local self-signed certificate, sign in as `admin`, and change the password in **Profile**. The quick-start stack publishes only the web UI on localhost.
+**Standard Docker Compose (`docker-compose.yml`)**
+
+```bash
+docker compose exec -T custompbx cat /app/initial_admin_password
+```
+
+Open [https://127.0.0.1:8080/cweb/](https://127.0.0.1:8080/cweb/), accept the local self-signed certificate, sign in as `admin`, and change the password in **Profile**. CustomPBX removes the initial password file after the password change.
+
+The quick-start stack publishes only the web UI on localhost.
 
 The [installation and first-steps guide](docs/getting-started.md) covers startup diagnostics, data retention, existing installations, and the main configuration workflows.
 

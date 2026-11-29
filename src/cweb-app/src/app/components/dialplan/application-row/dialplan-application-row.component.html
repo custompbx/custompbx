@@ -1,4 +1,4 @@
-<div class="dialplan-application-row" [class.is-draft]="draft()" [class.is-disabled]="disabled()"
+<div class="dialplan-application-row" [class.is-draft]="draft()" [class.is-inactive]="inactive()"
   [attr.aria-busy]="pending()">
   @if (!draft()) {
     <div class="dialplan-row-order">
@@ -8,79 +8,81 @@
     </div>
   }
 
-  <label class="cpbx-field dialplan-application-name">
-    <span class="cpbx-label">{{ 'dialplanUx.application' | transloco }}</span>
-    <app-name-autocomplete #applicationInput labelKey="dialplanUx.application"
-      unavailableKey="dialplanUx.applicationsUnavailable" [required]="true"
-      [value]="application()" (valueChange)="setApplication($event)"
-      [disabled]="disabled()" [readOnly]="pending()"
-      [options]="catalog?.applications() ?? null" [status]="catalog?.status() ?? 'loaded'"
-      (opened)="catalog?.load()" (enter)="saveIfReady($event)" />
-    @if (applicationInput.touched() && !application().trim() && !disabled()) {
-      <span class="form-field-error">{{ 'dialplanUx.applicationRequired' | transloco }}</span>
-    }
-  </label>
+  <div class="dialplan-application-body">
+    <div class="dialplan-application-fields">
+      <label class="cpbx-field dialplan-application-name">
+        <span class="cpbx-label">{{ 'dialplanUx.application' | transloco }}</span>
+        <app-name-autocomplete #applicationInput labelKey="dialplanUx.application"
+          unavailableKey="dialplanUx.applicationsUnavailable" [required]="true"
+          [value]="application()" (valueChange)="setApplication($event)"
+          [readOnly]="pending()"
+          [options]="catalog?.applications() ?? null" [status]="catalog?.status() ?? 'loaded'"
+          (opened)="catalog?.load()" (enter)="saveIfReady($event)" />
+        @if (applicationInput.touched() && !application().trim()) {
+          <span class="form-field-error">{{ 'dialplanUx.applicationRequired' | transloco }}</span>
+        }
+      </label>
 
-  @let syntaxId = applicationInput.listboxId + '-syntax';
-  <label class="cpbx-field dialplan-application-data">
-    <span class="cpbx-label" [id]="syntaxId + '-label'">{{ 'dialplan.data' | transloco }}</span>
-    <textarea rows="1" class="cpbx-input" [ngModel]="data()" (ngModelChange)="setData($event)"
-      [disabled]="disabled()" [readOnly]="pending()" [name]="rowKey() + 'Data'"
-      [attr.aria-labelledby]="syntaxId + '-label'" [attr.aria-describedby]="syntax() ? syntaxId : null"
-      (keydown.control.enter)="saveIfReady($event)" (keydown.meta.enter)="saveIfReady($event)"></textarea>
-    @if (syntax(); as syntax) {
-      <span class="dialplan-application-syntax" [id]="syntaxId">
-        <span>{{ 'dialplanUx.applicationSyntax' | transloco }}</span> <code>{{ syntax }}</code>
-      </span>
-    }
-  </label>
+      @let syntaxId = applicationInput.listboxId + '-syntax';
+      <label class="cpbx-field dialplan-application-data">
+        <span class="cpbx-label" [id]="syntaxId + '-label'">{{ 'dialplan.data' | transloco }}</span>
+        <textarea rows="1" class="cpbx-input" [ngModel]="data()" (ngModelChange)="setData($event)"
+          [readOnly]="pending()" [name]="rowKey() + 'Data'"
+          [attr.aria-labelledby]="syntaxId + '-label'" [attr.aria-describedby]="syntax() ? syntaxId : null"
+          (keydown.control.enter)="saveIfReady($event)" (keydown.meta.enter)="saveIfReady($event)"></textarea>
+        @if (syntax(); as syntax) {
+          <span class="dialplan-application-syntax" [id]="syntaxId">
+            <span>{{ 'dialplanUx.applicationSyntax' | transloco }}</span> <code>{{ syntax }}</code>
+          </span>
+        }
+      </label>
 
-  @if (supportsInline()) {
-    <label class="cpbx-field inline-action">
-      <span class="cpbx-label">{{ 'dialplan.inline' | transloco }}</span>
-      <select cpbxSelect [ngModel]="inline()" (ngModelChange)="setInline($event)"
-        [disabled]="pending() || disabled()" [name]="rowKey() + 'Inline'" class="cpbx-select">
-        <option [ngValue]="false">{{'dialplan.false' | transloco}}</option>
-        <option [ngValue]="true">{{'dialplan.true' | transloco}}</option>
-      </select>
-    </label>
-  }
-
-  <div class="dialplan-application-controls">
-    <button class="cpbx-button cpbx-button--primary" type="button"
-      [attr.aria-disabled]="!canSave()" (click)="saveIfReady($event)">
-      {{(pending() ? 'dialplanUx.saving' : 'common.actions.save') | transloco}}
-    </button>
-
-    @if (!draft()) {
-      <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="pending() || changed()"
-        (click)="toggle.emit(item())">
-        {{(disabled() ? 'common.actions.enable' : 'common.actions.disable') | transloco}}
-      </button>
-      @if (changed()) {
-        <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="pending()" (click)="edit.set({})">
-          {{'common.actions.cancel' | transloco}}
-        </button>
-      }
-    }
-    <button class="cpbx-button cpbx-button--danger-outline" type="button" [disabled]="pending()" (click)="remove.emit()">
-      {{(draft() ? 'common.actions.cancel' : 'common.actions.delete') | transloco}}
-    </button>
-  </div>
-
-  @if (disabled() || changed() || showSaved()) {
-    <div class="dialplan-row-status" role="status">
-      @if (pending()) {
-        {{'dialplanUx.saving' | transloco}}
-      } @else if (status() === 'failed' && changed()) {
-        <span class="form-field-error">{{'dialplanUx.saveFailed' | transloco}}</span>
-      } @else if (disabled()) {
-        {{'dialplanUx.disabled' | transloco}}
-      } @else if (!draft() && changed()) {
-        {{'dialplanUx.unsaved' | transloco}}
-      } @else if (showSaved()) {
-        {{'feedback.changesSaved' | transloco}}
+      @if (supportsInline()) {
+        <label class="cpbx-field inline-action">
+          <span class="cpbx-label">{{ 'dialplan.inline' | transloco }}</span>
+          <select cpbxSelect [ngModel]="inline()" (ngModelChange)="setInline($event)"
+            [disabled]="pending()" [name]="rowKey() + 'Inline'" class="cpbx-select">
+            <option [ngValue]="false">{{'dialplan.false' | transloco}}</option>
+            <option [ngValue]="true">{{'dialplan.true' | transloco}}</option>
+          </select>
+        </label>
       }
     </div>
-  }
+
+    <div class="dialplan-application-controls">
+      <button class="cpbx-button cpbx-button--primary" type="button"
+        [attr.aria-disabled]="!canSave()" (click)="saveIfReady($event)">
+        {{(pending() ? 'dialplanUx.saving' : 'common.actions.save') | transloco}}
+      </button>
+
+      @if (!draft()) {
+        <button class="cpbx-button" type="button" [class.cpbx-button--success]="inactive()"
+          [class.cpbx-button--secondary]="!inactive()" [disabled]="pending() || changed()" (click)="toggle.emit(item())">
+          {{(inactive() ? 'common.actions.enable' : 'common.actions.disable') | transloco}}
+        </button>
+        @if (changed()) {
+          <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="pending()" (click)="edit.set({})">
+            {{'common.actions.cancel' | transloco}}
+          </button>
+        }
+      }
+      <button class="cpbx-button cpbx-button--danger-outline" type="button" [disabled]="pending()" (click)="remove.emit()">
+        {{(draft() ? 'common.actions.cancel' : 'common.actions.delete') | transloco}}
+      </button>
+    </div>
+
+    @if (pending() || showSaved() || (changed() && (!draft() || status() === 'failed'))) {
+      <div class="dialplan-row-status" role="status">
+        @if (pending()) {
+          {{'dialplanUx.saving' | transloco}}
+        } @else if (status() === 'failed' && changed()) {
+          <span class="form-field-error">{{'dialplanUx.saveFailed' | transloco}}</span>
+        } @else if (!draft() && changed()) {
+          {{'dialplanUx.unsaved' | transloco}}
+        } @else if (showSaved()) {
+          {{'feedback.changesSaved' | transloco}}
+        }
+      </div>
+    }
+  </div>
 </div>

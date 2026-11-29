@@ -2,19 +2,19 @@
   @if (editPath()) {
     <p class="dialplan-edit-path">{{editPath()}}</p>
   }
-  <form class="dialplan-editor-section" (ngSubmit)="saveCondition()">
+  <form class="dialplan-editor-section" [class.is-inactive]="!condition().enabled" (ngSubmit)="saveCondition()">
     <h3>{{'dialplan.conditionFields' | transloco}}</h3>
-    <div class="dialplan-editor-rows">
+    <div class="dialplan-editor-rows dialplan-condition-fields">
       @if (!conditionValue('regex')) {
-        <div class="dialplan-editor-row">
+        <div class="dialplan-editor-row dialplan-condition-field-row">
           <label class="cpbx-field cpbx-field--md">
             <span class="cpbx-label">{{'dialplan.field' | transloco}}</span>
-            <app-name-autocomplete labelKey="dialplan.field" [value]="conditionValue('field')" [disabled]="conditionLocked()"
+            <app-name-autocomplete labelKey="dialplan.field" [value]="conditionValue('field')" [disabled]="conditionPending()"
               [options]="fieldSuggestions()" (valueChange)="setConditionValue('field', $event)" (opened)="variableNames?.load()" />
           </label>
           <label class="cpbx-field cpbx-field--md">
             <span class="cpbx-label">{{'dialplan.expression' | transloco}}</span>
-            <input [ngModel]="conditionValue('expression')" (ngModelChange)="setConditionValue('expression', $event)" [disabled]="conditionLocked()"
+            <input [ngModel]="conditionValue('expression')" (ngModelChange)="setConditionValue('expression', $event)" [disabled]="conditionPending()"
               [name]="'conditionExpression' + condition().id" [placeholder]="'dialplan.expression' | transloco" class="cpbx-input">
           </label>
         </div>
@@ -28,7 +28,7 @@
               @for (fieldName of pair; track fieldName) {
                 <label class="cpbx-field cpbx-field--md">
                   <span class="cpbx-label">{{fieldName}}</span>
-                  <input [ngModel]="conditionValue(fieldName)" (ngModelChange)="setConditionValue(fieldName, $event)" [disabled]="conditionLocked()"
+                  <input [ngModel]="conditionValue(fieldName)" (ngModelChange)="setConditionValue(fieldName, $event)" [disabled]="conditionPending()"
                     [name]="'condition-' + fieldName + '-' + condition().id" [placeholder]="fieldName" class="cpbx-input">
                 </label>
               }
@@ -37,18 +37,18 @@
         </details>
       }
 
-      <div class="dialplan-editor-row">
+      <div class="dialplan-editor-row dialplan-condition-controls-row">
         @if (!conditionValue('field')) {
           <label class="cpbx-field cpbx-field--md">
             <span class="cpbx-label">{{'dialplan.regex' | transloco}}</span>
-            <app-name-autocomplete labelKey="dialplan.regex" [value]="conditionValue('regex')" [disabled]="conditionLocked()"
+            <app-name-autocomplete labelKey="dialplan.regex" [value]="conditionValue('regex')" [disabled]="conditionPending()"
               [options]="regexModes" (valueChange)="setConditionValue('regex', $event)" />
           </label>
         }
         <label class="cpbx-field condition-break-field">
           <span class="cpbx-label">{{'dialplan.break' | transloco}}</span>
           <select cpbxSelect [ngModel]="conditionValue('break')"
-            (ngModelChange)="setConditionValue('break', $event)" [disabled]="conditionLocked()"
+            (ngModelChange)="setConditionValue('break', $event)" [disabled]="conditionPending()"
             [name]="'conditionBreak' + condition().id" class="cpbx-select">
             <option value="">{{'dialplan.defaultOnFalse' | transloco}}</option>
             <option value="on-true">on-true</option>
@@ -57,17 +57,20 @@
             <option value="never">never</option>
           </select>
         </label>
-        <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!conditionChanged() || conditionLocked()">
-          {{(draftRequests.isPending('condition', condition().id) ? 'dialplanUx.saving' : 'common.actions.save') | transloco}}</button>
-        <button class="switch-button cpbx-button cpbx-button--secondary" type="button"
-          [disabled]="draftRequests.isPending('condition', condition().id) || conditionChanged()" (click)="conditionToggle.emit(condition())">
-          {{(condition().enabled ? 'common.actions.disable' : 'common.actions.enable') | transloco}}
-        </button>
-        @if (conditionChanged()) {
-          <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="conditionLocked()" (click)="conditionEdits.set({})">{{'common.actions.cancel' | transloco}}</button>
-        }
-        <button class="cpbx-button cpbx-button--danger-outline" type="button"
-          [disabled]="draftRequests.isPending('condition', condition().id)" (click)="conditionRemove.emit()">{{'common.actions.delete' | transloco}}</button>
+        <div class="dialplan-editor-controls">
+          <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!conditionChanged() || conditionPending()">
+            {{(conditionPending() ? 'dialplanUx.saving' : 'common.actions.save') | transloco}}</button>
+          <button class="switch-button cpbx-button" type="button" [class.cpbx-button--success]="!condition().enabled"
+            [class.cpbx-button--secondary]="condition().enabled"
+            [disabled]="conditionPending() || conditionChanged()" (click)="conditionToggle.emit(condition())">
+            {{(condition().enabled ? 'common.actions.disable' : 'common.actions.enable') | transloco}}
+          </button>
+          @if (conditionChanged()) {
+            <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="conditionPending()" (click)="conditionEdits.set({})">{{'common.actions.cancel' | transloco}}</button>
+          }
+          <button class="cpbx-button cpbx-button--danger-outline" type="button"
+            [disabled]="conditionPending()" (click)="conditionRemove.emit()">{{'common.actions.delete' | transloco}}</button>
+        </div>
       </div>
     </div>
     @if (conditionChanged() && draftRequests.status('condition', condition().id) === 'failed') {
