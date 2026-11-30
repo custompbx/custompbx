@@ -4,7 +4,7 @@ go 1.25.13
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
-	github.com/custompbx/customorm v0.0.0-20261129234524-34437939c135
+	github.com/custompbx/customorm v0.0.0-20261130092005-540a39283b82
 	github.com/custompbx/hepparser v0.0.0-20221125161844-0d40e7556a5c
 	github.com/go-chi/chi/v5 v5.3.0
 	github.com/go-chi/render v1.0.3
