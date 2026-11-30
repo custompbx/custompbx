@@ -172,7 +172,7 @@ func updateConfig(data *webStruct.MessageData, item interface{}) webStruct.UserR
 	}
 	result, err := intermediateDB.UpdateFunc(items.S, items.A)
 	if err != nil {
-		return dependencyErrorResponse(data.Event, err)
+		return configUpdateErrorResponse(data.Event, "configuration item", err)
 	}
 
 	var returnList bool

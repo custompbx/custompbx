@@ -4,7 +4,9 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
+	"database/sql"
 	"errors"
+	"log"
 	"strings"
 
 	"github.com/custompbx/customorm"
@@ -60,6 +62,21 @@ func addNamedItemErrorResponse(event string, err error) webStruct.UserResponse {
 		}
 	}
 	return dependencyErrorResponse(event, err)
+}
+
+func configUpdateErrorResponse(event, item string, err error) webStruct.UserResponse {
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFoundResponse(event, item+" not found")
+	}
+	var constraint *pq.Error
+	if errors.As(err, &constraint) && constraint.Code.Class() == "23" {
+		if constraint.Code == "23505" {
+			return addNamedItemErrorResponse(event, err)
+		}
+		return invalidRequestResponse(event, "invalid "+item)
+	}
+	log.Printf("component=configuration operation=%q result=update_failed error_type=%T", event, err)
+	return dependencyErrorResponse(event, nil)
 }
 
 func invalidRequestResponse(event, message string) webStruct.UserResponse {

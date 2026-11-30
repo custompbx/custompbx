@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
+func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_DSN")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_DSN is not configured")
@@ -51,7 +51,7 @@ func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
 	intermediateDB.InitConfDB()
 
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	instanceID, err := db.SetFSInstance("sofia-returning-" + suffix)
+	instanceID, err := db.SetFSInstance("config-returning-" + suffix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,33 +73,44 @@ func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
 	profile.Id = insert(t, profile)
 	gateway := &altStruct.ConfigSofiaProfileGateway{Name: "office-gateway", Enabled: true, Parent: profile}
 	gateway.Id = insert(t, gateway)
+	verto := &altStruct.ConfigurationsList{
+		Name: "verto-" + suffix, Module: mainStruct.ConfVerto,
+		Enabled: true, Parent: &mainStruct.FsInstance{Id: instanceID},
+	}
+	verto.Id = insert(t, verto)
+	vertoProfile := &altStruct.ConfigVertoProfile{Name: "verto-office-" + suffix, Enabled: true, Parent: verto}
+	vertoProfile.Id = insert(t, vertoProfile)
 
 	tests := []struct {
 		event    string
 		parentID int64
-		newRow   func(name string) interface{}
+		secure   string
+		newRow   func(name, secure string) interface{}
 	}{
-		{eventSofiaGlobalSettingUpdate, module.Id, func(name string) interface{} {
+		{eventSofiaGlobalSettingUpdate, module.Id, "", func(name, _ string) interface{} {
 			return &altStruct.ConfigSofiaGlobalSetting{Name: name, Value: "old", Enabled: true, Description: "keep me", Parent: module}
 		}},
-		{eventSofiaProfileParamUpdate, profile.Id, func(name string) interface{} {
+		{eventSofiaProfileParamUpdate, profile.Id, "", func(name, _ string) interface{} {
 			return &altStruct.ConfigSofiaProfileParameter{Name: name, Value: "old", Enabled: true, Description: "keep me", Parent: profile}
 		}},
-		{eventSofiaGatewayParamUpdate, gateway.Id, func(name string) interface{} {
+		{eventSofiaGatewayParamUpdate, gateway.Id, "", func(name, _ string) interface{} {
 			return &altStruct.ConfigSofiaProfileGatewayParameter{Name: name, Value: "old", Enabled: true, Description: "keep me", Parent: gateway}
+		}},
+		{eventVertoProfileParamUpdate, vertoProfile.Id, "true", func(name, secure string) interface{} {
+			return &altStruct.ConfigVertoProfileParameter{Name: name, Value: "old", Secure: secure, Enabled: true, Description: "keep me", Parent: vertoProfile}
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.event, func(t *testing.T) {
-			item := tt.newRow("original-" + suffix)
+			item := tt.newRow("original-"+suffix, "")
 			id := insert(t, item)
 			conflictingName := "existing-" + suffix
-			insert(t, tt.newRow(conflictingName))
+			insert(t, tt.newRow(conflictingName, tt.secure))
 			context := adminContext()
 			save := func(name, value string) webStruct.UserResponse {
 				t.Helper()
 				data := messageData(context, tt.event)
-				data.Param = webStruct.Param{Id: id, Name: name, Value: value}
+				data.Param = webStruct.Param{Id: id, Name: name, Value: value, Secure: tt.secure}
 				response, ok := coreEvents.Dispatch(data, context)
 				if !ok || response.MessageType != tt.event {
 					t.Fatalf("update response = %+v, registered = %t", response, ok)
@@ -120,6 +131,7 @@ func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
 				Id          int64
 				Name        string
 				Value       string
+				Secure      string
 				Description string
 				Enabled     bool
 				Position    int64
@@ -128,9 +140,9 @@ func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
 			if err := json.Unmarshal(wire, &saved); err != nil {
 				t.Fatal(err)
 			}
-			if saved.Id != id || saved.Name != savedName || saved.Value != "new" ||
+			if saved.Id != id || saved.Name != savedName || saved.Value != "new" || saved.Secure != tt.secure ||
 				saved.Description != "keep me" || !saved.Enabled || saved.Position != 1 || saved.Parent.Id != tt.parentID {
-				t.Fatalf("returned Sofia parameter = %+v", saved)
+				t.Fatalf("returned parameter = %+v", saved)
 			}
 			if conflict := save(conflictingName, "rejected"); conflict.ErrorCode != errorCodeConflict || conflict.Retryable {
 				t.Fatalf("duplicate name response = %+v", conflict)
@@ -143,4 +155,29 @@ func TestSofiaParameterUpdatesReturnSavedRow(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("Verto position update returns reordered rows", func(t *testing.T) {
+		parent := &altStruct.ConfigVertoProfile{Name: "verto-order-" + suffix, Enabled: true, Parent: verto}
+		parent.Id = insert(t, parent)
+		first := insert(t, &altStruct.ConfigVertoProfileParameter{Name: "order-first-" + suffix, Enabled: true, Parent: parent})
+		second := insert(t, &altStruct.ConfigVertoProfileParameter{Name: "order-second-" + suffix, Enabled: true, Parent: parent})
+		context := adminContext()
+		data := messageData(context, eventVertoProfileParamMove)
+		data.Id, data.CurrentIndex = second, 1
+		response, ok := coreEvents.Dispatch(data, context)
+		if !ok || response.Error != "" || response.MessageType != data.Event {
+			t.Fatalf("position update response = %+v, registered = %t", response, ok)
+		}
+		wire, err := json.Marshal(response.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows map[int64]altStruct.ConfigVertoProfileParameter
+		if err := json.Unmarshal(wire, &rows); err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 2 || rows[first].Position != 2 || rows[second].Position != 1 {
+			t.Fatalf("reordered Verto parameters = %+v", rows)
+		}
+	})
 }

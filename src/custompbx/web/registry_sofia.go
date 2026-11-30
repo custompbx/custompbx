@@ -4,11 +4,6 @@ import (
 	"custompbx/altStruct"
 	"custompbx/intermediateDB"
 	"custompbx/webStruct"
-	"database/sql"
-	"errors"
-	"log"
-
-	"github.com/lib/pq"
 )
 
 func registerCoreSofiaEvents(r *handlerRegistry, overrides map[string]eventHandler) {
@@ -94,22 +89,11 @@ func updateSofiaParam(sample interface{}) eventHandler {
 			return invalidRequestResponse(data.Event, "no id")
 		}
 		item := configWithFields(sample, configUpdateParamNameValue(data))
-		result, err := intermediateDB.UpdateFieldsReturning(item, "Name", "Value")
-		if err == nil {
-			return dataResponse(data.Event, &result)
+		result, err := intermediateDB.UpdateFunc(item, []string{"Name", "Value"})
+		if err != nil {
+			return configUpdateErrorResponse(data.Event, "parameter", err)
 		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return notFoundResponse(data.Event, "parameter not found")
-		}
-		var constraint *pq.Error
-		if errors.As(err, &constraint) && constraint.Code.Class() == "23" {
-			if constraint.Code == "23505" {
-				return addNamedItemErrorResponse(data.Event, err)
-			}
-			return invalidRequestResponse(data.Event, "invalid parameter")
-		}
-		log.Printf("component=sofia operation=%q result=update_failed error_type=%T", data.Event, err)
-		return dependencyErrorResponse(data.Event, nil)
+		return dataResponse(data.Event, &result)
 	}
 }
 

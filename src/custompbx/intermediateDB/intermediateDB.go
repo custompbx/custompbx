@@ -145,25 +145,25 @@ func UpdateByIdByValuesMap(item interface{}, fields map[string]bool) error {
 	return corm.UpdateRow(item, true, fields)
 }
 
-// UpdateFieldsReturning updates selected fields and returns the saved row.
-func UpdateFieldsReturning(item interface{}, fields ...string) (interface{}, error) {
-	return GetCORM().UpdateRowReturning(item, true, createFieldMap(fields))
-}
-
 // InsertItem inserts a new record into the database and returns its ID.
 func InsertItem(item interface{}) (int64, error) {
 	corm := GetCORM()
 	return corm.InsertRow(item)
 }
 
-// UpdateFunc updates a record in the database based on specified fields or all fields if none are specified, then retrieves the updated record.
+// UpdateFunc updates a record and returns the saved row. Explicit field updates
+// use RETURNING. Full updates and position changes use the existing update path.
 func UpdateFunc(item interface{}, fields []string) (interface{}, error) {
+	fieldNames := createFieldMap(fields)
+	if len(fields) > 0 && !fieldNames["Position"] {
+		return GetCORM().UpdateRowReturning(item, true, fieldNames)
+	}
+
 	var err error
 	if len(fields) == 0 {
 		err = UpdateByIdAll(item)
 	} else {
-		theMap := createFieldMap(fields)
-		err = UpdateByIdByValuesMap(item, theMap)
+		err = UpdateByIdByValuesMap(item, fieldNames)
 	}
 	if err != nil {
 		log.Println("Update error:", err)
