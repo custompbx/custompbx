@@ -81,8 +81,11 @@ test('chooses an installed application with the keyboard or by tapping a suggest
   const application = row.getByRole('combobox', {name: 'Application'});
   const data = row.getByRole('textbox', {name: 'Data'});
   expect(ws.received.filter(message => message.event === catalogEvent)).toHaveLength(0);
-  await application.click();
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(3);
+  const options = page.getByRole('listbox').getByRole('option');
+  await application.focus();
+  await expect(options).toHaveText([/answer/]);
+  await application.clear();
+  await expect(options).toHaveCount(3);
   await application.fill('BR');
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
   await expect(page.getByRole('option', {name: /Bridge two endpoints/})).toBeVisible();
@@ -111,6 +114,9 @@ test('chooses an installed application with the keyboard or by tapping a suggest
   await page.getByRole('option', {name: /^playback/}).click();
   await expect(antiaction).toHaveValue('playback');
   await expect(antiaction).toHaveAttribute('aria-expanded', 'false');
+  await antiaction.blur();
+  await antiaction.focus();
+  await expect(options).toHaveText([/playback/]);
   expect(ws.received.filter(message => message.event === catalogEvent)).toHaveLength(1);
   await expectHealthyPage(page, errors);
 });

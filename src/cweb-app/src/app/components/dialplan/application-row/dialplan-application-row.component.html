@@ -13,7 +13,7 @@
       <label class="cpbx-field dialplan-application-name">
         <span class="cpbx-label">{{ 'dialplanUx.application' | transloco }}</span>
         <app-name-autocomplete #applicationInput labelKey="dialplanUx.application"
-          unavailableKey="dialplanUx.applicationsUnavailable" [required]="true"
+          unavailableKey="dialplanUx.applicationsUnavailable" [required]="true" [filterOnOpen]="true"
           [value]="application()" (valueChange)="setApplication($event)"
           [readOnly]="pending()"
           [options]="catalog?.applications() ?? null" [status]="catalog?.status() ?? 'loaded'"

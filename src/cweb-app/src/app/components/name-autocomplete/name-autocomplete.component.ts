@@ -37,6 +37,7 @@ export class NameAutocompleteComponent implements ControlValueAccessor {
   readonly disabled = input(false);
   readonly readOnly = input(false);
   readonly allowArguments = input(false);
+  readonly filterOnOpen = input(false);
   readonly opened = output<void>();
   readonly picked = output<string>();
   readonly enter = output<KeyboardEvent>();
@@ -96,7 +97,7 @@ export class NameAutocompleteComponent implements ControlValueAccessor {
 
   open(): void {
     if (this.options() === null || this.isDisabled() || this.readOnly() || this.popupRequested()) return;
-    this.query.set(this.allowArguments() ? this.value() : '');
+    this.query.set(this.filterOnOpen() || this.allowArguments() ? this.value() : '');
     this.activeIndex.set(-1);
     this.popupRequested.set(true);
     this.opened.emit();
