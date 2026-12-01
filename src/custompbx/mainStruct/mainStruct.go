@@ -9,7 +9,7 @@ import (
 const (
 	WebRTCLibVerto   = "verto"
 	WebRTCLibSipJs   = "sipjs"
-	Version          = "0.3.1"
+	Version          = "0.4.0"
 	NoProceedName    = "NoProceed"
 	CustomPBXVersion = "custompbx_version"
 )

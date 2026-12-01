@@ -100,11 +100,17 @@ make front-serve
 
 Copy `config.example.json` to the ignored `config.json` for a non-container runtime. Never commit the runtime file.
 
-WebSocket origins default to `same_origin`. Use `allow_list` with exact `allowed_origins` when the UI is hosted separately. The explicit `allow_all` policy is for development only. WebSocket timing and queue settings are documented in `config.example.json`.
+WebSocket origins default to `same_origin`. Use `allow_list` with exact `allowed_origins` when the UI is hosted separately. The explicit `allow_all` policy is for development only. WebSocket connection timing and queue settings are documented in `config.example.json`.
 
 Five failed web password attempts from the same IP within five minutes pause further attempts from that IP for one minute. The login form shows the remaining time. The limit uses the direct connection address. If a reverse proxy opens WebSocket connections to CustomPBX from a single address, those users share its limit. Counters are kept in memory per CustomPBX process.
 
 Alternatively, you can utilize the precompiled binary available on the **[Releases Page](https://github.com/custompbx/custompbx/releases)**.
+
+## Configuration request timeouts
+
+Shared configuration handlers for inserts and updates have a 12-second server deadline over WebSocket. The web UI waits up to 15 seconds for a reply. Over `POST /api/v1`, these handlers use the HTTP request context with a 60-second server deadline and cancellation on client disconnect.
+
+The API returns `request_timeout` when one of these operations hits its deadline and a reply can still be sent. An insert or move canceled while waiting for a PostgreSQL lock rolls back. When a single update changes a row's position and other fields, the changes commit together. After a timeout or a lost reply, refresh the list before retrying. The database may already have committed the write.
 
 ---
 ## Docker build and test targets
