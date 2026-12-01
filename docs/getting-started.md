@@ -60,6 +60,12 @@ If you already run FreeSWITCH and PostgreSQL, you can use a [CustomPBX release b
 
 Before moving an existing Compose deployment to a new volume or PostgreSQL major version, back up the database from the running PostgreSQL instance and keep the active configuration and recordings. The `postgres-data` volume in the current Compose files starts with an empty PostgreSQL 18 cluster. Restore the backup into that cluster if you are migrating an earlier deployment.
 
+## Upgrade CustomPBX
+
+Back up the CustomPBX PostgreSQL database before upgrading and keep the existing data volume when recreating the application container. CustomPBX applies pending schema migrations on startup and records them in the database's `schema_migrations` table.
+
+If a migration fails, PostgreSQL rolls back the pending changes and CustomPBX exits before serving requests. Check the CustomPBX log for the migration number and the PostgreSQL error. If legacy web users or settings have no owner and the database contains several FreeSWITCH instances, confirm which instance owns those rows before retrying.
+
 ## Configure your first entries
 
 - In **Directory**, create a domain in **Domains**, then select it when adding internal numbers in **Users**. The **Variables** section in each entry offers standard FreeSWITCH variable names and names already used in the current PBX instance. Use **Paste a list** in the **Add** tab to add several numbers.

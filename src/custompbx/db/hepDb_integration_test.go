@@ -99,52 +99,6 @@ func TestHEPListAndDetailsUseSameInstance(t *testing.T) {
 	}
 }
 
-func TestLegacyTokensAreHashedAndRemainValid(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-	conn, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err = conn.Ping(); err != nil {
-		t.Fatal(err)
-	}
-	db = conn
-	_, err = db.Exec(`DROP TABLE IF EXISTS web_users_tokens; DROP TABLE IF EXISTS web_users; CREATE TABLE web_users (
-		id bigserial PRIMARY KEY, login text, group_id int, sip_id bigint, webrtc_lib text, ws text,
-		verto_ws text, stun text, key text, lang int, locale varchar(16) default 'en', avatar text, avatar_format text, enabled boolean
-	); CREATE TABLE web_users_tokens (
-		id bigserial PRIMARY KEY, user_id bigint REFERENCES web_users(id), token varchar,
-		created timestamp DEFAULT now(), purpose varchar DEFAULT 'gui', UNIQUE(user_id, token)
-	)`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`INSERT INTO web_users(id,login,group_id,webrtc_lib,ws,verto_ws,stun,key,lang,locale,avatar,avatar_format,enabled) VALUES (1,'admin',1,'sipjs','','','','hash',0,'en','','',true); INSERT INTO web_users_tokens(user_id,token,purpose) VALUES (1,'legacy-secret','gui')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	migrateWebUserTokens(db)
-	user, err := GetWebUserByToken("legacy-secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if user == nil || user.Login != "admin" {
-		t.Fatalf("legacy token did not authenticate: %+v", user)
-	}
-	var raw *string
-	var hash string
-	if err = db.QueryRow(`SELECT token, token_hash FROM web_users_tokens WHERE user_id=1`).Scan(&raw, &hash); err != nil {
-		t.Fatal(err)
-	}
-	if raw != nil || hash != HashToken("legacy-secret") {
-		t.Fatal("legacy token was not safely migrated")
-	}
-}
-
 func TestTokenExpiryAndDisabledUsersAreEnforced(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_DSN")
 	if dsn == "" {

@@ -18,7 +18,8 @@ import (
 )
 
 func InitWebDB(instanceId int64) {
-	createWebUsersTable(db, instanceId)
+	createWebUsersTable(db)
+	createWebUsersTokensTable(db)
 	created, err := createInitialAdmin(db, instanceId)
 	panicErr(err)
 	if created {
@@ -26,16 +27,9 @@ func InitWebDB(instanceId int64) {
 		panicErr(pathErr)
 		log.Printf("Initial administrator password written to %s", passwordPath)
 	}
-	migrateWebUserLocales(db)
-	createWebUsersTokensTable(db)
-	migrateWebUserTokens(db)
-
-	//corm := customOrm.Init(db)
-	//corm.CreateTable(mainStruct.WebDirectoryUsersTemplate{})
-	//CreateTableByStruct(&mainStruct.WebDirectoryUsersTemplate{})
 }
 
-func createWebUsersTable(db *sql.DB, instanceId int64) {
+func createWebUsersTable(db *sql.DB) {
 	_, err := db.Exec(`
 	CREATE TABLE IF NOT EXISTS web_users(
 		id serial NOT NULL PRIMARY KEY,
@@ -162,15 +156,6 @@ func createInitialAdmin(database *sql.DB, instanceId int64) (created bool, err e
 	return true, nil
 }
 
-func migrateWebUserLocales(db *sql.DB) {
-	_, err := db.Exec(`ALTER TABLE web_users ADD COLUMN IF NOT EXISTS locale VARCHAR(16) NOT NULL DEFAULT 'en'`)
-	panicErr(err)
-	_, err = db.Exec(`UPDATE web_users SET locale = CASE WHEN lang = 1 THEN 'ru' ELSE 'en' END WHERE locale IS NULL OR locale = '' OR (locale = 'en' AND lang = 1)`)
-	panicErr(err)
-	_, err = db.Exec(`UPDATE web_users SET locale = 'en' WHERE locale NOT IN ('en','fr','de','es','pt-BR','it','tr','ru','ar','fa','hi','zh-Hans','ja','ko')`)
-	panicErr(err)
-}
-
 func createWebUsersTokensTable(db *sql.DB) {
 	_, err := db.Exec(`
 	CREATE TABLE IF NOT EXISTS web_users_tokens(
@@ -182,7 +167,8 @@ func createWebUsersTokensTable(db *sql.DB) {
 		expires_at TIMESTAMP,
 		last_used TIMESTAMP,
 		purpose VARCHAR DEFAULT 'gui',
-		UNIQUE (user_id, token)
+		UNIQUE (user_id, token),
+		CONSTRAINT web_users_tokens_hash_idx UNIQUE (token_hash)
 	)
 	WITH (OIDS=FALSE);`,
 	)
@@ -192,35 +178,6 @@ func createWebUsersTokensTable(db *sql.DB) {
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-func migrateWebUserTokens(db *sql.DB) {
-	_, err := db.Exec(`ALTER TABLE web_users_tokens ADD COLUMN IF NOT EXISTS token_hash CHAR(64), ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP, ADD COLUMN IF NOT EXISTS last_used TIMESTAMP`)
-	panicErr(err)
-	_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS web_users_tokens_hash_idx ON web_users_tokens(token_hash)`)
-	panicErr(err)
-	rows, err := db.Query(`SELECT id, token, purpose, created FROM web_users_tokens WHERE token_hash IS NULL AND token IS NOT NULL`)
-	panicErr(err)
-	type legacyToken struct {
-		id             int64
-		token, purpose string
-		created        time.Time
-	}
-	var legacy []legacyToken
-	for rows.Next() {
-		var item legacyToken
-		panicErr(rows.Scan(&item.id, &item.token, &item.purpose, &item.created))
-		legacy = append(legacy, item)
-	}
-	panicErr(rows.Close())
-	for _, item := range legacy {
-		ttl := 24 * time.Hour
-		if item.purpose == "api" {
-			ttl = 90 * 24 * time.Hour
-		}
-		_, err = db.Exec(`UPDATE web_users_tokens SET token_hash=$1, token=NULL, expires_at=COALESCE(expires_at,$2) WHERE id=$3`, HashToken(item.token), time.Now().Add(ttl), item.id)
-		panicErr(err)
-	}
 }
 
 func GetWebUser(login string, instanceId int64) (*mainStruct.WebUser, error) {

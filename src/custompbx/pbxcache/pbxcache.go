@@ -17,10 +17,6 @@ func InitCacheObjects() {
 	globalVariables = mainStruct.NewGlobalVariables()
 }
 
-func InitRootDB() {
-	db.InitRootDB()
-}
-
 func InitPBXCache() {
 	InitDialplanCache()
 	InitGlobalVariablesCache()

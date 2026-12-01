@@ -106,11 +106,11 @@ func panicErr(err error) {
 }
 
 func InitRootDB() {
-	createInstancesTable(db)
+	_, err := db.Exec(createInstancesTableSQL)
+	panicErr(err)
 }
 
-func createInstancesTable(db *sql.DB) {
-	_, err := db.Exec(`
+const createInstancesTableSQL = `
 	CREATE TABLE IF NOT EXISTS fs_instances(
 		id serial NOT NULL PRIMARY KEY,
 		instance_name VARCHAR UNIQUE,
@@ -120,11 +120,8 @@ func createInstancesTable(db *sql.DB) {
 		token VARCHAR,
 		description VARCHAR,
 		enabled BOOLEAN NOT NULL DEFAULT TRUE 
-	)
-	WITH (OIDS=FALSE);
-	`)
-	panicErr(err)
-}
+	);
+`
 
 func GetFsInstances(fsInstances *mainStruct.FsInstances) {
 	instances, err := db.Query(`SELECT id, instance_name, host, port, auth, token, description, enabled FROM fs_instances;`)
@@ -144,9 +141,14 @@ func GetFsInstances(fsInstances *mainStruct.FsInstances) {
 	}
 }
 
+const insertFSInstanceSQL = `
+	INSERT INTO fs_instances(instance_name, host, port, auth, token, description)
+	VALUES($1, $2, $3, 'blank', 'token', 'new instance') RETURNING id
+`
+
 func SetFSInstance(switchName string) (int64, error) {
 	var instanceId int64
-	err := db.QueryRow("INSERT INTO fs_instances(instance_name, host, port, auth, token, description) VALUES($1, $2, $3, 'blank', 'token', 'new instance') RETURNING id",
+	err := db.QueryRow(insertFSInstanceSQL,
 		switchName,
 		cfg.CustomPbx.Web.Host,
 		cfg.CustomPbx.Web.Port,

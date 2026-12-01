@@ -87,46 +87,42 @@ func main() {
 	log.Println("FS SWITHNAME is " + switchName)
 
 	log.Println("Cache")
-	if daemonCache.DatabaseConnected() {
-		pbxcache.InitRootDB()
-		db.InitCustomDB()
-		log.Println("Checking DB migration")
-		cache.InitCache()
-		ok, err := db.Migrate(switchName)
-		if err != nil {
-			log.Println("[ERROR] Database schema update met error " + err.Error() + "!")
-		}
-		if ok {
-			log.Println("Database schema updated for version " + mainStruct.Version)
-		}
-		nocache.InitDB()
-		db.InitLogDB()
-		db.InitWebDB(cache.GetCurrentInstanceId())
-		db.InitGlobalVariablesDB()
-		nocache.InitServicesDB()
-
-		pbxcache.InitPBXCache()
-		webcache.InitUsersCache(cache.GetCurrentInstanceId())
-		webcache.InitWebSettings(cache.GetCurrentInstanceId())
-		webcache.InitWebData()
-		if updated, err := fsesl.ApplyDemoCDRBootstrap(); err != nil {
-			log.Printf("Docker demo CDR bootstrap failed: %v", err)
-		} else if updated {
-			log.Println("Docker demo CDR database connection configured")
-		}
-
-		log.Println("ESL Connection and handlers")
-		go fsesl.ESLConnectKeeper(eventChannel, logsChannel)
-		go metrics.UpdateMetrics()
-		log.Println("FS logs collecting")
-		go freeswitchLogHandler(logsChannel)
-
-		db.InitHEPDb()
-		go func() { hepHandler.StartHepListener(db.SaveHEPPackets, cache.GetCurrentInstanceId()) }()
-	} else {
-		state := daemonCache.Snapshot()
-		log.Printf("no service connections DB: %t ESL: %t\n", state.DatabaseConnection, state.ESLConnection)
+	log.Println("Checking DB migration")
+	applied, err := db.Migrate(context.Background(), switchName)
+	if err != nil {
+		log.Fatalf("Database schema migration failed: %v", err)
 	}
+	if applied > 0 {
+		log.Printf("Applied %d database schema migrations", applied)
+	}
+	cache.InitCache()
+	if cache.GetCurrentInstanceId() == 0 {
+		log.Fatal("Could not load the current FreeSWITCH instance from the database")
+	}
+	nocache.InitDB()
+	db.InitLogDB()
+	db.InitWebDB(cache.GetCurrentInstanceId())
+	db.InitGlobalVariablesDB()
+	nocache.InitServicesDB()
+
+	pbxcache.InitPBXCache()
+	webcache.InitUsersCache(cache.GetCurrentInstanceId())
+	webcache.InitWebSettings(cache.GetCurrentInstanceId())
+	webcache.InitWebData()
+	if updated, err := fsesl.ApplyDemoCDRBootstrap(); err != nil {
+		log.Printf("Docker demo CDR bootstrap failed: %v", err)
+	} else if updated {
+		log.Println("Docker demo CDR database connection configured")
+	}
+
+	log.Println("ESL Connection and handlers")
+	go fsesl.ESLConnectKeeper(eventChannel, logsChannel)
+	go metrics.UpdateMetrics()
+	log.Println("FS logs collecting")
+	go freeswitchLogHandler(logsChannel)
+
+	db.InitHEPDb()
+	go func() { hepHandler.StartHepListener(db.SaveHEPPackets, cache.GetCurrentInstanceId()) }()
 
 	log.Println("Web Handlers")
 	rCurl := chi.NewRouter()

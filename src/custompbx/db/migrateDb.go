@@ -2,314 +2,147 @@ package db
 
 import (
 	"context"
+	"custompbx/cfg"
 	"custompbx/mainStruct"
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 )
 
-func InitCustomDB() {
-	createCustomSettingsTable(db)
+type schemaMigration struct {
+	version int
+	name    string
+	apply   func(context.Context, *sql.Tx) error
 }
 
-func createCustomSettingsTable(db *sql.DB) {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS web_settings(
-		param_name VARCHAR NOT NULL,
-		param_value VARCHAR NOT NULL DEFAULT '',
-		instance_id bigint NOT NULL REFERENCES fs_instances (id) ON DELETE CASCADE,
-		UNIQUE(param_name, instance_id)
-	)
-	WITH (OIDS=FALSE);`,
-	)
-	panicErr(err)
+// Keep applied migrations in order with their original IDs and names. Append
+// new steps and update the fresh-install definitions for any affected tables.
+var schemaMigrations = []schemaMigration{
+	{1, "scope web data to FreeSWITCH instances", migrateWebInstanceOwnership},
+	{2, "update CDR pg_csv schema", migrateCDRPgCsvSchema},
+	{3, "allow Verto bindings with different security modes", migrateVertoProfileParameters},
+	{4, "add web user locales", migrateWebUserLocales},
+	{5, "hash legacy web user tokens", migrateWebUserTokens},
 }
 
-func UpdateVersionRequest(instanceId int64, tx *sql.Tx) error {
-	var err error
-	if instanceId == 0 {
-		return errors.New("no instance id")
-	}
-	if tx == nil {
-		return errors.New("no transaction")
-	}
-	_, err = tx.Exec("INSERT INTO web_settings(param_name, param_value, instance_id) VALUES($1, $2, $3) ON CONFLICT(param_name, instance_id) DO UPDATE SET param_value = $2", mainStruct.CustomPBXVersion, mainStruct.Version, instanceId)
-	if err != nil {
-		return err
-	}
-
-	return err
+// Migrate upgrades the CustomPBX PostgreSQL database before caches and servers
+// start. The journal and all pending changes commit together.
+func Migrate(ctx context.Context, switchName string) (int, error) {
+	return runMigrations(ctx, db, switchName)
 }
 
-func UpdateVersion(instanceId int64) error {
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+func runMigrations(ctx context.Context, database *sql.DB, switchName string) (int, error) {
+	if switchName == "" {
+		return 0, errors.New("FreeSWITCH instance name is required")
 	}
-	err = UpdateVersionRequest(instanceId, tx)
+	tx, err := database.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		tx.Rollback()
-		return err
+		return 0, fmt.Errorf("begin migrations: %w", err)
 	}
-	tx.Commit()
+	defer tx.Rollback()
 
-	return nil
-}
+	// A database-wide lock lets concurrent starts observe the previous commit.
+	// Use a stable key distinct from the initial administrator lock.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(435092549)`); err != nil {
+		return 0, fmt.Errorf("lock schema migrations: %w", err)
+	}
 
-func GetVersion(instanceId int64) string {
-	var version string
-	var instanceIdExists string
-	tx, err := db.Begin()
+	exists, err := migrationTableExists(ctx, tx, "schema_migrations")
 	if err != nil {
-		log.Println(err)
-		return ""
+		return 0, fmt.Errorf("check schema migration journal: %w", err)
 	}
-	err = tx.QueryRow("SELECT column_name FROM information_schema.columns WHERE table_name='web_settings' and column_name='instance_id'").Scan(&instanceIdExists)
-	if err != nil && err != sql.ErrNoRows {
-		log.Println(err)
-		tx.Rollback()
-		return ""
-	}
-	if instanceIdExists == "" {
-		err = tx.QueryRow("SELECT param_value FROM web_settings WHERE param_name = $1", mainStruct.CustomPBXVersion).Scan(&version)
-	} else {
-		err = tx.QueryRow("SELECT param_value FROM web_settings WHERE param_name = $1 AND instance_id = $2", mainStruct.CustomPBXVersion, instanceId).Scan(&version)
-	}
-	if err != nil {
-		log.Println(err)
-		tx.Rollback()
-		return ""
-	}
-	tx.Commit()
-
-	return version
-}
-
-func Migrate(switchName string) (bool, error) {
-	var err error
-	updated := false
-	instanceId := getInstanceId(switchName)
-	vertoUpdated, err := migrateVertoProfileParameterSecureUniqueness()
-	if err != nil {
-		return false, err
-	}
-	updated = updated || vertoUpdated
-	switch GetVersion(instanceId) {
-	case "":
-		//return updated, nil
-		//fallthrough
-	case "0.0.1":
-		fallthrough
-	case "0.0.101":
-		log.Println("Updating schema from 0.0.101")
-		err = migrateForV0v0v102(instanceId)
-		if err != nil {
-			return false, err
+	if !exists {
+		if _, err := tx.ExecContext(ctx, `
+			CREATE TABLE schema_migrations (
+				version integer PRIMARY KEY,
+				name text NOT NULL,
+				applied_at timestamptz NOT NULL DEFAULT clock_timestamp()
+			);
+		`); err != nil {
+			return 0, fmt.Errorf("create schema migration journal: %w", err)
 		}
-		updated = true
-		fallthrough
-	case "0.0.105":
-		log.Println("Updating schema from 0.0.105")
-		err = migrateForV0v0v106(instanceId)
-		if err != nil {
-			return false, err
-		}
-		updated = true
-		fallthrough
-	case mainStruct.Version:
-		return updated, nil
 	}
-
-	err = UpdateVersion(instanceId)
-	return updated, err
-}
-
-func migrateVertoProfileParameterSecureUniqueness() (bool, error) {
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
+	applied, err := appliedMigrationCount(ctx, tx)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	var tableExists bool
-	err = tx.QueryRowContext(ctx, `
-SELECT EXISTS (
-    SELECT 1
-    FROM information_schema.tables
-    WHERE table_schema = 'public'
-      AND table_name = 'config_verto_profile_parameters'
-)`).Scan(&tableExists)
-	if err != nil {
-		tx.Rollback()
-		return false, err
-	}
-	if !tableExists {
-		if err = tx.Commit(); err != nil {
-			return false, err
+
+	if applied == 0 {
+		if _, err := tx.ExecContext(ctx, createInstancesTableSQL); err != nil {
+			return 0, fmt.Errorf("initialize FreeSWITCH instances: %w", err)
 		}
-		return false, nil
+	}
+	instanceID, err := migrationInstanceID(ctx, tx, switchName)
+	if err != nil {
+		return 0, fmt.Errorf("register FreeSWITCH instance: %w", err)
 	}
 
-	statements := []string{
-		"ALTER TABLE IF EXISTS config_verto_profile_parameters ADD COLUMN IF NOT EXISTS secure VARCHAR",
-		"ALTER TABLE IF EXISTS config_verto_profile_parameters ALTER COLUMN secure SET DEFAULT ''",
-		"UPDATE config_verto_profile_parameters SET secure = '' WHERE secure IS NULL",
-		"ALTER TABLE IF EXISTS config_verto_profile_parameters ALTER COLUMN secure SET NOT NULL",
-		`
-DO $$
-DECLARE
-    old_constraint text;
-BEGIN
-    FOR old_constraint IN
-        SELECT tc.constraint_name
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_schema = kcu.constraint_schema
-         AND tc.constraint_name = kcu.constraint_name
-         AND tc.table_name = kcu.table_name
-        WHERE tc.table_schema = 'public'
-          AND tc.table_name = 'config_verto_profile_parameters'
-          AND tc.constraint_type = 'UNIQUE'
-        GROUP BY tc.constraint_name
-        HAVING array_agg(kcu.column_name::text ORDER BY kcu.column_name::text) = ARRAY['param_name', 'parent_id']
-    LOOP
-        EXECUTE format('ALTER TABLE config_verto_profile_parameters DROP CONSTRAINT %I', old_constraint);
-    END LOOP;
-END $$;
-`,
-		`
-CREATE UNIQUE INDEX IF NOT EXISTS config_verto_profile_parameters_param_parent_secure_uq
-    ON config_verto_profile_parameters(param_name, parent_id, secure)
-`,
-	}
-
-	for _, statement := range statements {
-		if _, err = tx.ExecContext(ctx, statement); err != nil {
-			tx.Rollback()
-			return false, err
+	for _, migration := range schemaMigrations[applied:] {
+		if err := migration.apply(ctx, tx); err != nil {
+			return 0, fmt.Errorf("schema migration %d (%s): %w", migration.version, migration.name, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version, name) VALUES ($1, $2)`,
+			migration.version, migration.name); err != nil {
+			return 0, fmt.Errorf("record schema migration %d: %w", migration.version, err)
 		}
 	}
 
-	if err = tx.Commit(); err != nil {
-		return false, err
+	// The web interface still reads the application version for its instance.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO web_settings(param_name, param_value, instance_id) VALUES ($1, $2, $3)
+		ON CONFLICT (param_name, instance_id) DO UPDATE SET param_value = EXCLUDED.param_value
+		WHERE web_settings.param_value IS DISTINCT FROM EXCLUDED.param_value
+	`, mainStruct.CustomPBXVersion, mainStruct.Version, instanceID); err != nil {
+		return 0, fmt.Errorf("save CustomPBX application version: %w", err)
 	}
 
-	return false, nil
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit migrations: %w", err)
+	}
+	return len(schemaMigrations) - applied, nil
 }
 
-func GetWebSettings(settings *mainStruct.WebSettings, instanceId int64) {
-	params, err := db.Query(
-		`SELECT param_name, param_value FROM web_settings WHERE instance_id = $1`, instanceId,
-	)
+func appliedMigrationCount(ctx context.Context, tx *sql.Tx) (int, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT version, name FROM schema_migrations ORDER BY version`)
 	if err != nil {
-		log.Printf("%+v", err)
-		return
+		return 0, fmt.Errorf("read schema migration journal: %w", err)
 	}
-	defer params.Close()
-	for params.Next() {
+	defer rows.Close()
+
+	var applied int
+	for rows.Next() {
+		var version int
 		var name string
-		var value string
-		err := params.Scan(&name, &value)
-		if err != nil {
-			log.Printf("%+v", err)
-			return
+		if err := rows.Scan(&version, &name); err != nil {
+			return 0, fmt.Errorf("read schema migration: %w", err)
 		}
-		settings.Set(name, value)
+		if applied >= len(schemaMigrations) || version > schemaMigrations[len(schemaMigrations)-1].version {
+			return 0, fmt.Errorf("database has newer schema migration %d (%s)", version, name)
+		}
+		expected := schemaMigrations[applied]
+		if version != expected.version || name != expected.name {
+			return 0, fmt.Errorf("unexpected schema migration %d (%s), expected %d (%s)", version, name, expected.version, expected.name)
+		}
+		applied++
 	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("read schema migration journal: %w", err)
+	}
+	return applied, nil
 }
 
-func AddWebSetting(name, value string, instanceId int64) error {
-	_, err := db.Exec(
-		`INSERT INTO web_settings(param_name, param_value, instance_id) VALUES($1, $2, $3) ON CONFLICT(param_name, instance_id) DO UPDATE SET param_value = $2`, name, value, instanceId)
-
-	return err
+func migrationInstanceID(ctx context.Context, tx *sql.Tx, switchName string) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM fs_instances WHERE instance_name = $1`, switchName).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, insertFSInstanceSQL,
+			switchName, cfg.CustomPbx.Web.Host, cfg.CustomPbx.Web.Port).Scan(&id)
+	}
+	return id, err
 }
 
-func getInstanceId(switchName string) int64 {
-	var instanceId int64
-	err := db.QueryRow("SELECT id FROM fs_instances WHERE instance_name = $1", switchName).Scan(&instanceId)
-	if err != nil {
-		return 0
-	}
-
-	return instanceId
-}
-
-func migrateForV0v0v102(instanceId int64) error {
-	if instanceId == 0 {
-		return errors.New("no id")
-	}
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "ALTER TABLE IF EXISTS web_users ADD COLUMN IF NOT EXISTS instance_id BIGINT NOT NULL DEFAULT 0")
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-
-	_, err = tx.ExecContext(ctx, fmt.Sprintf(`
-DO $$                  
-    BEGIN 
-        IF EXISTS
-            ( SELECT 1
-              FROM   information_schema.tables 
-              WHERE  table_schema = 'public'
-              AND    table_name = 'web_users'
-            )
-        THEN
-            UPDATE web_users 
-            SET instance_id = %d;
-        END IF ;
-    END
-   $$ ;`, instanceId))
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "ALTER TABLE IF EXISTS web_users DROP CONSTRAINT IF EXISTS web_users_ipk")
-	_, err = tx.ExecContext(ctx, "ALTER TABLE IF EXISTS web_users ADD CONSTRAINT web_users_ipk FOREIGN KEY (instance_id) REFERENCES fs_instances (id) ON DELETE CASCADE ")
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	err = UpdateVersionRequest(instanceId, tx)
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-
-	tx.Commit()
-
-	return nil
-}
-
-func migrateForV0v0v106(instanceId int64) error {
-	if instanceId == 0 {
-		return errors.New("no id")
-	}
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "ALTER TABLE IF EXISTS config_cdr_pg_csv_schema ADD COLUMN IF NOT EXISTS quote VARCHAR")
-	_, err = tx.ExecContext(ctx, "ALTER TABLE IF EXISTS config_cdr_pg_csv_schema DROP CONSTRAINT IF EXISTS config_cdr_pg_csv_schema_column_name_check")
-
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	err = UpdateVersionRequest(instanceId, tx)
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-
-	tx.Commit()
-
-	return nil
+func migrationTableExists(ctx context.Context, tx *sql.Tx, table string) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists)
+	return exists, err
 }
