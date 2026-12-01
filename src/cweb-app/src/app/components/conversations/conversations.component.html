@@ -1,8 +1,9 @@
-<div class="chat-overlay" role="presentation" (click)="closeConversations.emit()"></div>
+<div class="chat-overlay" role="presentation" (click)="requestClose()"></div>
 
-<section class="chat-drawer" role="dialog" aria-modal="true" [attr.aria-label]="'conversations.title' | transloco">
+<section #conversationDialog class="chat-drawer" role="dialog" aria-modal="true" tabindex="-1"
+  [attr.aria-label]="'conversations.title' | transloco">
   @if (loadCounter() > 0) {
-    <app-loading-bar label="Loading conversations" />
+    <app-loading-bar [label]="'conversations.loading' | transloco" />
   }
 
   <aside class="chat-sidebar">
@@ -11,20 +12,24 @@
         <h2>{{ 'conversations.title' | transloco }}</h2>
         <p>{{ 'conversations.userCount' | transloco: {count: getLogins('').length} }}</p>
       </div>
-      <button type="button" class="chat-icon-button" (click)="closeConversations.emit()" aria-label="Close conversations">
+      <button type="button" class="chat-icon-button" data-initial-focus (click)="requestClose()"
+        [attr.aria-label]="'conversations.close' | transloco">
         <app-icon name="close"></app-icon>
       </button>
     </div>
 
     <label class="chat-search">
       <app-icon name="search"></app-icon>
-      <input [(ngModel)]="searchUser" [placeholder]="'conversations.searchUsers' | transloco" autocomplete="off">
+      <input [(ngModel)]="searchUser" [placeholder]="'conversations.searchUsers' | transloco"
+        [attr.aria-label]="'conversations.searchUsers' | transloco" autocomplete="off">
     </label>
 
     <div class="chat-contact-list">
       @for (webUser of getLogins(searchUser); track webUser.id) {
         <button type="button"
           [class]="{'chat-contact': true, 'chat-contact-active': currentChat() === webUser.id}"
+          [attr.aria-label]="webUser.login"
+          [attr.aria-pressed]="currentChat() === webUser.id"
           (click)="enterChat(webUser)">
           <span class="list-avatar">
             @if (!webUser.avatar_format) {
@@ -64,11 +69,12 @@
             <button type="button" class="chat-icon-button chat-icon-button-primary"
               [disabled]="!user()?.sip_id?.Valid"
               (click)="voiceCall()"
-              aria-label="Start voice call">
+              [attr.aria-label]="'conversations.startVoiceCall' | transloco">
               <app-icon name="call"></app-icon>
             </button>
           }
-          <button type="button" class="chat-icon-button" (click)="closeConversations.emit()" aria-label="Close conversations">
+          <button type="button" class="chat-icon-button" (click)="requestClose()"
+            [attr.aria-label]="'conversations.close' | transloco">
             <app-icon name="close"></app-icon>
           </button>
         </div>
@@ -84,7 +90,8 @@
             <p>{{ 'conversations.chooseUser' | transloco }}</p>
           </div>
         </div>
-        <button type="button" class="chat-icon-button" (click)="closeConversations.emit()" aria-label="Close conversations">
+        <button type="button" class="chat-icon-button" (click)="requestClose()"
+          [attr.aria-label]="'conversations.close' | transloco">
           <app-icon name="close"></app-icon>
         </button>
       </header>
@@ -111,24 +118,25 @@
           <button type="button" class="call-button call-button-primary"
             [disabled]="(inCall() && !inConversationsCall) || (isInbound && !isRinging())"
             (click)="connectToUser()"
-            aria-label="Connect call">
+            [attr.aria-label]="'conversations.connectCall' | transloco">
             <app-icon name="phone"></app-icon>
           </button>
           @if (isInbound) {
             <button type="button" class="call-button call-button-danger"
               [disabled]="!isRinging() && !inCall()"
               (click)="hangup()"
-              aria-label="Hang up">
+              [attr.aria-label]="'conversations.hangUp' | transloco">
               <app-icon name="phone_disabled"></app-icon>
             </button>
           }
-          <button type="button" class="call-button" aria-label="Back to chat" (click)="backToChat()">
+          <button type="button" class="call-button" [attr.aria-label]="'conversations.backToChat' | transloco" (click)="backToChat()">
             <app-icon name="chat"></app-icon>
           </button>
         </div>
       </div>
     } @else {
-      <div class="msg-view" #scrollContainer>
+      <div class="msg-view" #scrollContainer role="log" aria-live="polite" aria-relevant="additions text"
+        [attr.aria-label]="'conversations.messages' | transloco">
         <div class="chat-content">
           @for (message of showItems()[currentChat()]; track message.id) {
             <article [attr.data-index]="message.id"
@@ -149,8 +157,10 @@
 
       <footer class="msg-input">
         <label class="chat-compose">
-          <input [(ngModel)]="newMsg" (keydown.enter)="sendMsg()" [placeholder]="'conversations.writeMessage' | transloco" autocomplete="off">
-          <button type="button" (click)="sendMsg()" [disabled]="!newMsg" aria-label="Send message">
+          <input [(ngModel)]="newMsg" (keydown.enter)="sendMsg()" [placeholder]="'conversations.writeMessage' | transloco"
+            [attr.aria-label]="'conversations.writeMessage' | transloco" autocomplete="off">
+          <button type="button" (click)="sendMsg()" [disabled]="!newMsg"
+            [attr.aria-label]="'conversations.sendMessage' | transloco">
             <app-icon name="send"></app-icon>
           </button>
         </label>

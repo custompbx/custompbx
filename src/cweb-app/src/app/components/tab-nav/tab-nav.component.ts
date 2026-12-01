@@ -8,7 +8,7 @@ import {TranslocoPipe} from '@jsverse/transloco';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="cpbx-tab-nav" role="tablist" [attr.aria-label]="ariaLabelKey() ? (ariaLabelKey() | transloco) : ariaLabel()">
-      @for (tab of tabs(); track tab; let index = $index) {
+      @for (tab of tabs(); track $index; let index = $index) {
         <button
           type="button"
           class="cpbx-tab-nav__item"

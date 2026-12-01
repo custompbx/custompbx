@@ -132,7 +132,6 @@ export enum DirectoryActionTypes {
   DropNewDirectoryUserGatewayVariable = 'DropNewDirectoryUserGatewayVariable',
 
   ImportDirectory = 'ImportDirectory',
-  ReduceLoadCounter = 'ReduceLoadCounter',
   GetWebUsersByDirectory = 'GetWebUsersByDirectory',
   StoreGetWebUsersByDirectory = 'StoreGetWebUsersByDirectory',
   ImportXMLDomain = 'ImportXMLDomain',
@@ -168,11 +167,6 @@ export class ImportXMLDomain implements Action {
 export class StoreImportXMLDomain implements Action {
   readonly type = DirectoryActionTypes.StoreImportXMLDomain;
   constructor(public payload: any) {}
-}
-
-export class ReduceLoadCounter implements Action {
-  readonly type = DirectoryActionTypes.ReduceLoadCounter;
-  // constructor(public payload: any) {}
 }
 
 export class ImportDirectory implements Action {
@@ -615,7 +609,7 @@ export class StoreUpdateDirectoryGroupName implements Action {
 
 export class AddNewDirectoryGroup implements Action {
   readonly type = DirectoryActionTypes.AddNewDirectoryGroup;
-  constructor(public payload: any) {}
+  constructor(public payload: {name: string; id: number}) {}
 }
 
 export class StoreAddNewDirectoryGroup implements Action {
@@ -843,7 +837,6 @@ export class StoreDirectoryError implements Action {
 }
 
 export type All =
-  | ReduceLoadCounter
   | ImportDirectory
   | SwitchDirectoryDomainParameter
   | StoreSwitchDirectoryDomainParameter

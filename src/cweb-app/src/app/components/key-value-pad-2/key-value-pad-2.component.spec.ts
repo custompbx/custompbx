@@ -1,4 +1,5 @@
 import {KeyValuePad2Component} from './key-value-pad-2.component';
+import {FormControl, NgForm} from '@angular/forms';
 
 describe('KeyValuePad2Component', () => {
   let component: KeyValuePad2Component;
@@ -90,6 +91,18 @@ describe('KeyValuePad2Component', () => {
   it('shows filter only when more than one real item exists', () => {
     expect(component.showFilter({a: {id: 1, name: 'only'}, new: []})).toBeFalse();
     expect(component.showFilter({a: {id: 1, name: 'one'}, b: {id: 2, name: 'two'}})).toBeTrue();
+  });
+
+  it('leaves edit mode only once the stored value matches the submitted value', () => {
+    const value = new FormControl('after');
+    value.markAsDirty();
+    const form = {controls: {itemValue7: value}} as unknown as NgForm;
+
+    expect(component.isRowDirty(form, {id: 7, value: 'before'})).toBeTrue();
+    expect(component.isRowDirty(form, {id: 7, value: 'after'})).toBeFalse();
+    value.setValue(' next ');
+    expect(component.isRowDirty(form, {id: 7, value: 'after'})).toBeTrue();
+    expect(component.isRowDirty(form, {id: 7, value: 'next'})).toBeFalse();
   });
 
   it('filters by configured name, value, extra field, or id', () => {

@@ -1,0 +1,42 @@
+<form class="cpbx-form-panel cpbx-form-panel--stack" (ngSubmit)="submit()">
+  <p>{{'dialplanUx.xmlImportHelp' | transloco}}</p>
+  <label class="cpbx-field cpbx-field--md">
+    <span class="cpbx-label">{{'dialplanUx.xmlFile' | transloco}}</span>
+    <input #file type="file" class="cpbx-input" accept=".xml,application/xml,text/xml" [disabled]="busy()"
+      (change)="readFile(file)">
+  </label>
+  <label class="cpbx-field">
+    <span class="cpbx-label">XML</span>
+    <textarea id="dialplan-xml-source" class="cpbx-input" rows="12" name="dialplanXml" spellcheck="false"
+      [ngModel]="xml()" (ngModelChange)="setSource($event)" [readOnly]="busy()"></textarea>
+  </label>
+  @if (format() === 'extensions') {
+    @if (contexts().length) {
+      <label class="cpbx-field cpbx-field--md">
+        <span class="cpbx-label">{{'dialplanUx.xmlTarget' | transloco}}</span>
+        <select cpbxSelect class="cpbx-select" name="targetContext" [ngModel]="target()" (ngModelChange)="selectTarget($event)" [disabled]="busy()" required>
+          <option [ngValue]="null" disabled>{{'dialplanUx.xmlChooseTarget' | transloco}}</option>
+          @for (context of contexts(); track context.id) {
+            <option [ngValue]="context.id">{{context.name}}</option>
+          }
+        </select>
+      </label>
+    } @else {
+      <p>{{'dialplanUx.xmlNoTarget' | transloco}}</p>
+    }
+  }
+  @if (format() === 'invalid') {
+    <p class="form-field-error" role="status">{{'dialplanUx.xmlInvalid' | transloco}}</p>
+  } @else if (format() === 'oversize' || localError()) {
+    <p class="form-field-error" role="status">{{(format() === 'oversize' ? 'dialplanUx.xmlTooLarge' : localError()) | transloco}}</p>
+  } @else if (error()) {
+    <p class="form-field-error" role="status">{{'feedback.errorWithDetail' | transloco:{message: error()} }}</p>
+  } @else if (saved()) {
+    <p role="status">{{'feedback.importCompleted' | transloco}}</p>
+  }
+  <div>
+    <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="!canSubmit()">
+      {{(busy() ? 'common.loading' : 'common.actions.import') | transloco}}
+    </button>
+  </div>
+</form>

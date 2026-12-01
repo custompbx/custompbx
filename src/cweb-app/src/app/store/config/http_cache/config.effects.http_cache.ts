@@ -1,3 +1,4 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
@@ -38,7 +39,7 @@ import {
   UpdateHttpCacheProfileAzure,
   StoreUpdateHttpCacheProfileAws, StoreUpdateHttpCacheProfileAzure,
 } from './config.actions.http_cache';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {Failure} from '../config.actions';
 
@@ -246,11 +247,11 @@ export class ConfigEffectsHttpCache {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddHttpCacheProfile),
       map((action: AddHttpCacheProfile) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotHttpCacheError({error: response.error});
+                return new StoreGotHttpCacheError({error: creationErrorForStore(response)});
               }
               return new StoreAddHttpCacheProfile({response});
             }),

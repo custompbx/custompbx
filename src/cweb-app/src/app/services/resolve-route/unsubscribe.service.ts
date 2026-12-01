@@ -19,6 +19,6 @@ export class UnsubscribeService  {
   resolve(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): any {
     return dispatchWhenConnected(this.ws, () => {
       this.store.dispatch(new UnSubscribe(null));
-    });
+    }, {refreshOnReconnect: false});
   }
 }

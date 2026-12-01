@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.sndfile';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         sndfile: {
           ...state.sndfile,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotSndfileError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.sndfile,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          sndfile: {...state.sndfile, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          sndfile: {...state.sndfile, exists: action.payload.response.exists}
         };
       }
 
       if (!state.sndfile) {
-        state = {...state, sndfile: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, sndfile: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelSndfileParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.sndfile.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.sndfile.settings;
+      const settings = removeEntity(state.sndfile.settings, id);
 
       return {
         ...state,
         sndfile: {
-          ...state.sndfile, settings: {...rest, new: state.sndfile.settings.new || []},
+          ...state.sndfile, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         sndfile: <IsimpleModule>{
-          ...state.sndfile, settings: {...state.sndfile.settings, [data.id]: data},
+          ...state.sndfile, settings: upsertEntity(state.sndfile.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewSndfileParameter: {
-      const rest = [
-        ...state.sndfile.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.sndfile.settings);
 
       return {
         ...state,
         sndfile: {
-          ...state.sndfile, settings: {...state.sndfile.settings, new: rest},
+          ...state.sndfile, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewSndfileParameter: {
-      const rest = [
-        ...state.sndfile.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.sndfile.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.sndfile.settings, action.payload.index);
 
       return {
         ...state,
         sndfile: {
-          ...state.sndfile, settings: {...state.sndfile.settings, new: rest},
+          ...state.sndfile, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddSndfileParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.sndfile.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.sndfile.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.sndfile.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.sndfile.settings, data, action.payload.index);
 
       return {
         ...state,
         sndfile: <IsimpleModule>{
-          ...state.sndfile, settings: {...state.sndfile.settings, [data.id]: data, new: rest},
+          ...state.sndfile, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

@@ -1,8 +1,12 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {Iitem, Iverto, IvertoParameterItem, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {ChangeDetectionStrategy, Component, inject, effect} from '@angular/core';
+import {Iitem, IvertoParameterItem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -22,12 +26,13 @@ import {KeyValuePadPositionComponent} from "../../key-value-pad-position/key-val
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {resolvePositionedReorder} from '../../../utils/reorder';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 
 @Component({
   standalone: true,
-  imports: [FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, KeyValuePad2Component, KeyValuePadPositionComponent, DisclosureComponent, TranslocoPipe],
+  imports: [FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, KeyValuePad2Component, KeyValuePadPositionComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-verto',
   templateUrl: './verto.component.html',
   styleUrls: ['./verto.component.css'],
@@ -39,15 +44,10 @@ export class VertoComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
+  public list = this.store.selectSignal(createConfigurationModuleSelector('verto'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('verto'));
 
-  public list = computed(() => this.configsSignal().verto || {} as Iverto);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
-
-  public newProfileName: string = '';
-  public newGatewayName: string = ''; // Note: This field exists but doesn't seem used in the component logic provided
   public selectedIndex: number = 0;
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
   readonly mainTabKeys = ['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename'];
@@ -67,9 +67,7 @@ export class VertoComponent {
         panelClass: ['error-snack'],
       });
     } else {
-      // Logic from ngOnInit subscription: Reset names and ensure profileId is valid
-      this.newProfileName = '';
-      this.newGatewayName = '';
+      // Logic from ngOnInit subscription: Keep the selected profile valid
       const profiles = this.list().profiles;
       if (profiles && profiles[this.profileId]) {
         // If profileId is still valid, keep it. Otherwise, default to 0.
@@ -174,9 +172,7 @@ export class VertoComponent {
     this.store.dispatch(new StoreDropNewVertoProfileParam({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddVertoProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddVertoProfile({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

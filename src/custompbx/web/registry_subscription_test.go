@@ -96,7 +96,7 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 	})
 
 	t.Run("wrong group rejected", func(t *testing.T) {
-		ctx := userContext()
+		ctx := blockedContext()
 		data := messageData(ctx, eventSubscriptionList)
 		data.ArrVal = []string{"calls"}
 

@@ -1,16 +1,21 @@
-import {Component, computed, effect} from '@angular/core';
+import {Component, effect, inject} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {Store} from '@ngrx/store';
-import {AppState, selectInstancesState} from '../../store/app.states';
-import {initialState, Iinstances} from '../../store/instances/instances.reducers';
+import {AppState} from '../../store/app.states';
+import {Iinstances} from '../../store/instances/instances.reducers';
 import {ToastService} from '../../services/toast.service';
 import {UpdateInstanceDescription} from '../../store/instances/instances.actions';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
-import {toSignal} from '@angular/core/rxjs-interop';
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {
+  selectCurrentInstanceId,
+  selectInstances,
+  selectInstancesError,
+} from '../../store/operational.selectors';
 
 
 @Component({
@@ -22,12 +27,14 @@ standalone: true,
 })
 export class InstancesComponent {
 
+  private readonly requestTracker = inject(WsRequestTrackerService);
+
   public selectedIndex = 0;
 
-  private readonly state = toSignal(this.store.select(selectInstancesState), {initialValue: initialState});
-  public readonly list = computed(() => this.state().instances as Iinstances);
-  public readonly loadCounter = computed(() => this.state().loadCounter);
-  public readonly currentInstanceId = computed(() => this.state().currentInstanceId);
+  public readonly list = this.store.selectSignal(selectInstances) as () => Iinstances;
+  public readonly loadCounter = this.requestTracker.countSignal('instances');
+  public readonly currentInstanceId = this.store.selectSignal(selectCurrentInstanceId);
+  private readonly errorMessage = this.store.selectSignal(selectInstancesError);
   private lastShownError: string | null = null;
 
   constructor(
@@ -35,7 +42,7 @@ export class InstancesComponent {
     private _snackBar: ToastService,
   ) {
     effect(() => {
-      const error = this.state().errorMessage;
+      const error = this.errorMessage();
       if (error && error !== this.lastShownError) {
         this.lastShownError = error;
         this._snackBar.open('Error: ' + error + '!', undefined, {

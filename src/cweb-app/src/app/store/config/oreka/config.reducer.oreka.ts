@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.oreka';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         oreka: {
           ...state.oreka,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotOrekaError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.oreka,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          oreka: {...state.oreka, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          oreka: {...state.oreka, exists: action.payload.response.exists}
         };
       }
 
       if (!state.oreka) {
-        state = {...state, oreka: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, oreka: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelOrekaParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.oreka.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.oreka.settings;
+      const settings = removeEntity(state.oreka.settings, id);
 
       return {
         ...state,
         oreka: {
-          ...state.oreka, settings: {...rest, new: state.oreka.settings.new || []},
+          ...state.oreka, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         oreka: <IsimpleModule>{
-          ...state.oreka, settings: {...state.oreka.settings, [data.id]: data},
+          ...state.oreka, settings: upsertEntity(state.oreka.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewOrekaParameter: {
-      const rest = [
-        ...state.oreka.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.oreka.settings);
 
       return {
         ...state,
         oreka: {
-          ...state.oreka, settings: {...state.oreka.settings, new: rest},
+          ...state.oreka, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewOrekaParameter: {
-      const rest = [
-        ...state.oreka.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.oreka.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.oreka.settings, action.payload.index);
 
       return {
         ...state,
         oreka: {
-          ...state.oreka, settings: {...state.oreka.settings, new: rest},
+          ...state.oreka, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddOrekaParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.oreka.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.oreka.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.oreka.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.oreka.settings, data, action.payload.index);
 
       return {
         ...state,
         oreka: <IsimpleModule>{
-          ...state.oreka, settings: {...state.oreka.settings, [data.id]: data, new: rest},
+          ...state.oreka, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

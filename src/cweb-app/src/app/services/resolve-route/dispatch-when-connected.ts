@@ -1,25 +1,72 @@
 import {Observable, Subscription} from 'rxjs';
-import {filter, take} from 'rxjs/operators';
+import {distinctUntilChanged, filter, take} from 'rxjs/operators';
 
 export interface ConnectionSource {
   readonly isConnected: boolean;
-  readonly websocketService: {
-    readonly status: Observable<boolean>;
-  };
+  readonly status: Observable<boolean>;
 }
 
-/** Runs a resolver dispatch exactly once, now or on the next connection. */
+export interface ResolverDispatchOptions {
+  /**
+   * Refresh this resolver's safe read whenever the active WebSocket reconnects.
+   * Disable this for persistent subscriptions and user-triggered query pages.
+   */
+  readonly refreshOnReconnect?: boolean;
+}
+
+const activePageRefreshes = new WeakMap<object, Subscription>();
+
+function trackActivePage(connection: object, registration: Subscription): Subscription {
+  if (registration.closed) return registration;
+  activePageRefreshes.set(connection, registration);
+  registration.add(() => {
+    if (activePageRefreshes.get(connection) === registration) {
+      activePageRefreshes.delete(connection);
+    }
+  });
+  return registration;
+}
+
+/**
+ * Runs a route resolver now (or on the next connection) and keeps only the
+ * latest route's reconnect refresh active. Navigating to another resolved
+ * route automatically retires the previous registration.
+ */
 export function dispatchWhenConnected(
   connection: ConnectionSource,
-  dispatch: () => void
+  dispatch: () => void,
+  options: ResolverDispatchOptions = {},
 ): Subscription {
-  if (connection.isConnected) {
-    dispatch();
-    return new Subscription();
+  activePageRefreshes.get(connection)?.unsubscribe();
+
+  if (options.refreshOnReconnect === false) {
+    if (connection.isConnected) {
+      dispatch();
+      return new Subscription();
+    }
+
+    return trackActivePage(connection, connection.status.pipe(
+      filter(connected => connected),
+      take(1)
+    ).subscribe(() => dispatch()));
   }
 
-  return connection.websocketService.status.pipe(
-    filter(connected => connected),
-    take(1)
-  ).subscribe(() => dispatch());
+  let wasConnected = connection.isConnected;
+  if (connection.isConnected) {
+    dispatch();
+  }
+
+  const registration = connection.status.pipe(
+    distinctUntilChanged()
+  ).subscribe(connected => {
+    if (!connected) {
+      wasConnected = false;
+      return;
+    }
+    if (wasConnected) return;
+    wasConnected = true;
+    dispatch();
+  });
+
+  return trackActivePage(connection, registration);
 }

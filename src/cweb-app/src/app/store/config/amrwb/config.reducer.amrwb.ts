@@ -1,5 +1,6 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.amrwb';
 
 export function reducer(state = initialState, action: All): State {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         amrwb: {
           ...state.amrwb,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotAmrwbError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.amrwb,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          amrwb: {...state.amrwb, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          amrwb: {...state.amrwb, exists: action.payload.response.exists}
         };
       }
 
       if (!state.amrwb) {
-        state = {...state, amrwb: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, amrwb: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelAmrwbParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.amrwb.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.amrwb.settings;
 
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...rest, new: state.amrwb.settings.new || []},
+          ...state.amrwb, settings: removeEntity(state.amrwb.settings, id),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +73,40 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         amrwb: <IsimpleModule>{
-          ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data},
+          ...state.amrwb, settings: upsertEntity(state.amrwb.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewAmrwbParameter: {
-      const rest = [
-        ...state.amrwb.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
+          ...state.amrwb, settings: appendDraft(state.amrwb.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewAmrwbParameter: {
-      const rest = [
-        ...state.amrwb.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.amrwb.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         amrwb: {
-          ...state.amrwb, settings: {...state.amrwb.settings, new: rest},
+          ...state.amrwb, settings: dropDraft(state.amrwb.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddAmrwbParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.amrwb.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.amrwb.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.amrwb.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         amrwb: <IsimpleModule>{
-          ...state.amrwb, settings: {...state.amrwb.settings, [data.id]: data, new: rest},
+          ...state.amrwb, settings: commitDraft(state.amrwb.settings, data, action.payload.index),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

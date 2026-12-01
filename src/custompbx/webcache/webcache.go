@@ -10,7 +10,6 @@ import (
 )
 
 var users *mainStruct.WebUsers
-var dashboard *mainStruct.Dashboard
 var webMetaData *mainStruct.WebMetaData
 var webSettings *mainStruct.WebSettings
 
@@ -23,7 +22,6 @@ const (
 
 func InitCacheObjects() {
 	users = mainStruct.NewUsersCache()
-	dashboard = mainStruct.NewDashboard()
 	webMetaData = mainStruct.NewWebMetaData()
 	webSettings = mainStruct.NewWebSettings()
 }
@@ -293,8 +291,8 @@ func DelWebUserToken(user *mainStruct.WebUser, token string) error {
 	return err
 }
 
-func DelWebUserTokenById(id int64) (int64, error) {
-	token, userId := db.DelWebUserTokenById(id)
+func DelWebUserTokenById(id, requesterUserID int64, allowAnyUser bool) (int64, error) {
+	token, userId := db.DelWebUserTokenById(id, requesterUserID, allowAnyUser)
 	if token == "" || userId == 0 {
 		return 0, errors.New("token not found")
 	}
@@ -309,27 +307,19 @@ func DelWebUserTokenById(id int64) (int64, error) {
 }
 
 func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
-	var err error
-	user, find := users.GetByToken(token)
-	if !find || user == nil {
-		user, err = db.GetWebUserByToken(token)
-	}
-	var userRes *mainStruct.WebUser
-	if user != nil && user.Id != 0 {
-		oldUser := users.GetById(user.Id)
-		if oldUser != nil {
-			oldUser.Tokens.Set(token)
-			users.SetToken(token, oldUser)
-			userRes = oldUser
-		} else {
-			user.Tokens.Set(token)
-			users.Set(user)
-			users.SetToken(token, user)
-			userRes = user
-		}
+	// Token validity and user access are authoritative in PostgreSQL. The
+	// in-memory map is only a lookup cache and must never bypass expiry,
+	// revocation, disabled-user, or role-change checks.
+	user, err := db.GetWebUserByToken(token)
+	if err != nil || user == nil || user.Id == 0 {
+		users.DeleteToken(token)
+		return nil, err
 	}
 
-	return userRes, err
+	user.Tokens.Set(token)
+	users.Set(user)
+	users.SetToken(token, user)
+	return user, nil
 }
 
 func CheckUser() {
@@ -338,42 +328,6 @@ func CheckUser() {
 
 func ClearUser() {
 
-}
-
-func DashBoardSetStaticData(data mainStruct.DashboardData) {
-	dashboard.Timestamp = data.Timestamp
-	dashboard.Hostname = data.Hostname
-	dashboard.OS = data.OS
-	dashboard.Platform = data.Platform
-	dashboard.CPUModel = data.CPUModel
-	dashboard.CPUFrequency = data.CPUFrequency
-	dashboard.DynamicMetrics.PercentageUsedMemory = data.DynamicMetrics.PercentageUsedMemory
-	dashboard.DynamicMetrics.TotalMemory = data.DynamicMetrics.TotalMemory
-	dashboard.DynamicMetrics.FreeMemory = data.DynamicMetrics.FreeMemory
-	dashboard.DynamicMetrics.TotalDiscSpace = data.DynamicMetrics.TotalDiscSpace
-	dashboard.DynamicMetrics.FreeDiskSpace = data.DynamicMetrics.FreeDiskSpace
-	dashboard.DynamicMetrics.PercentageDiskUsage = data.DynamicMetrics.PercentageDiskUsage
-	dashboard.DynamicMetrics.CoreUtilization = data.DynamicMetrics.CoreUtilization
-}
-
-func DashBoardSetSipRegs(regs map[string]int) {
-	dashboard.DomainSipRegs = regs
-}
-
-func DashBoardSetSofiaData(profiles []interface{}, gateways []interface{}) {
-	dashboard.SofiaProfiles = profiles
-	dashboard.SofiaGateways = gateways
-}
-
-func DashBoardSetCallsCounter(total int, answered int) {
-	dashboard.CallsCounter = map[string]int{"total": total, "answered": answered}
-}
-
-func GetDashboardData() *mainStruct.DashboardData {
-	return dashboard.DashboardData
-}
-func GetDashboardFSMetrics() *mainStruct.FSMetrics {
-	return dashboard.FSMetrics
 }
 
 func GetWebMetaData() *mainStruct.WebMetaData {

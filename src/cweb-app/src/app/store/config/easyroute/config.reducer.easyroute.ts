@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.easyroute';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         easyroute: {
           ...state.easyroute,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotEasyrouteError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.easyroute,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          easyroute: {...state.easyroute, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          easyroute: {...state.easyroute, exists: action.payload.response.exists}
         };
       }
 
       if (!state.easyroute) {
-        state = {...state, easyroute: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, easyroute: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelEasyrouteParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.easyroute.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.easyroute.settings;
+      const settings = removeEntity(state.easyroute.settings, id);
 
       return {
         ...state,
         easyroute: {
-          ...state.easyroute, settings: {...rest, new: state.easyroute.settings.new || []},
+          ...state.easyroute, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         easyroute: <IsimpleModule>{
-          ...state.easyroute, settings: {...state.easyroute.settings, [data.id]: data},
+          ...state.easyroute, settings: upsertEntity(state.easyroute.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewEasyrouteParameter: {
-      const rest = [
-        ...state.easyroute.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.easyroute.settings);
 
       return {
         ...state,
         easyroute: {
-          ...state.easyroute, settings: {...state.easyroute.settings, new: rest},
+          ...state.easyroute, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewEasyrouteParameter: {
-      const rest = [
-        ...state.easyroute.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.easyroute.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.easyroute.settings, action.payload.index);
 
       return {
         ...state,
         easyroute: {
-          ...state.easyroute, settings: {...state.easyroute.settings, new: rest},
+          ...state.easyroute, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddEasyrouteParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.easyroute.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.easyroute.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.easyroute.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.easyroute.settings, data, action.payload.index);
 
       return {
         ...state,
         easyroute: <IsimpleModule>{
-          ...state.easyroute, settings: {...state.easyroute.settings, [data.id]: data, new: rest},
+          ...state.easyroute, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

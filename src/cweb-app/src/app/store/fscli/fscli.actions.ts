@@ -19,6 +19,7 @@ export class SendFSCLICommand implements Action {
 
 export class StoreSendFSCLICommand implements Action {
   readonly type = FSCLIActionTypes.StoreSendFSCLICommand;
+  readonly operationFeedback = false;
   constructor(public payload: any) {}
 }
 

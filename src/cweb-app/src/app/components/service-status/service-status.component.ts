@@ -1,9 +1,9 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal} from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { select, Store } from '@ngrx/store';
+import { Store } from '@ngrx/store';
 import {ToastService} from '../../services/toast.service';
 
-import { AppState, selectAuthState, selectDaemonState } from '../../store/app.states';
+import { AppState } from '../../store/app.states';
 import { Status } from '../../store/daemon/daemon.actions';
 import { ReLogIn } from '../../store/auth/auth.actions';
 import { CookiesStorageService } from '../../services/cookies-storage.service';
@@ -11,7 +11,13 @@ import { UserService } from '../../services/user.service';
 import { WsDataService } from '../../services/ws-data.service';
 import { filter } from 'rxjs';
 import {IconComponent} from '../icon/icon.component';
-import {TranslocoPipe} from '@jsverse/transloco';
+import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {selectIsAuthenticated} from '../../store/auth/auth.selectors';
+import {
+  selectDaemonTokenFailed,
+  selectDatabaseConnection,
+  selectEslConnection,
+} from '../../store/daemon/daemon.selectors';
 
 @Component({
   standalone: true,
@@ -30,26 +36,28 @@ export class ServiceStatusComponent {
   private _snackBar = inject(ToastService);
   public userService = inject(UserService);
   private destroyRef = inject(DestroyRef);
+  private i18n = inject(TranslocoService);
 
-  // NgRx State converted to Signals
-  private authState = toSignal(this.store.pipe(select(selectAuthState)), { initialValue: {} as any });
-  private daemonState = toSignal(this.store.pipe(select(selectDaemonState)), { initialValue: {} as any });
+  private readonly eslConnection = this.store.selectSignal(selectEslConnection);
+  private readonly databaseConnection = this.store.selectSignal(selectDatabaseConnection);
+  private readonly daemonTokenFailed = this.store.selectSignal(selectDaemonTokenFailed);
 
   // WebSocket Connection Status Signal
   // We use filter(Boolean) to ensure we only get boolean true/false states.
-  public isConnected = toSignal(this.ws.websocketService.status.pipe(
+  public isConnected = toSignal(this.ws.status.pipe(
     filter(val => typeof val === 'boolean')
   ), { initialValue: null });
 
   // Component State Signals
-  public isAuthenticated = computed(() => this.authState().isAuthenticated || false);
+  public readonly isAuthenticated = this.store.selectSignal(selectIsAuthenticated);
   public noConnect = computed(() => this.isConnected() === false);
-  public noESL = computed(() => this.daemonStatusReceived() && !this.daemonState().eslConnection);
-  public noDB = computed(() => this.daemonStatusReceived() && !this.daemonState().dbConnection);
+  public noESL = computed(() => this.daemonStatusReceived() && !this.eslConnection());
+  public noDB = computed(() => this.daemonStatusReceived() && !this.databaseConnection());
   public tokenFailed = signal(false);
   public detailsOpen = signal(false);
   public daemonStatusReceived = signal(false);
   private hasConnectedOnce = false;
+  private connectionInterrupted = false;
   private lastServiceWarning = '';
 
   public connectionState = computed<'connecting' | 'checking' | 'online' | 'degraded' | 'offline'>(() => {
@@ -75,8 +83,8 @@ export class ServiceStatusComponent {
     return this.isConnected() ? 'Connected' : 'Disconnected';
   });
 
-  public eslLabel = computed(() => this.serviceLabel(this.daemonState().eslConnection));
-  public databaseLabel = computed(() => this.serviceLabel(this.daemonState().dbConnection));
+  public eslLabel = computed(() => this.serviceLabel(this.eslConnection()));
+  public databaseLabel = computed(() => this.serviceLabel(this.databaseConnection()));
 
   // Flag to ensure we only subscribe to daemon data once
   private dDataSubscribed: boolean = false;
@@ -87,6 +95,11 @@ export class ServiceStatusComponent {
       const connected = this.isConnected();
 
       if (connected) {
+        if (this.connectionInterrupted) {
+          this.connectionInterrupted = false;
+          this.detailsOpen.set(false);
+          this._snackBar.open(this.i18n.translate('workspaceUx.connectionRestored'), null, {duration: 4000, tone: 'success'});
+        }
         this.hasConnectedOnce = true;
         this.trackDaemonState();
         if (this.cookie.getToken() && !this.isAuthenticated()) {
@@ -98,7 +111,8 @@ export class ServiceStatusComponent {
       } else {
         this.daemonStatusReceived.set(false);
         this.lastServiceWarning = '';
-        if (this.hasConnectedOnce && connected === false) {
+        if (this.hasConnectedOnce && connected === false && !this.connectionInterrupted) {
+          this.connectionInterrupted = true;
           this._snackBar.open('WebSocket connection lost. Reconnecting...', null, {
             duration: 7000,
             tone: 'error',
@@ -109,14 +123,14 @@ export class ServiceStatusComponent {
 
     // Effect to handle Daemon state changes (ESL/DB connection and Token Failure)
     effect(() => {
-      const data = this.daemonState();
-      // Ensure data object is meaningful before proceeding
-      if (!data || Object.keys(data).length === 0) return;
+      const dbConnection = this.databaseConnection();
+      const eslConnection = this.eslConnection();
+      const tokenFailed = this.daemonTokenFailed();
 
       // SnackBar for FreeSwitch/DB connection issues
       if (this.noESL() || this.noDB()) {
-        const warning = 'Backend service issue. Database: ' + (data.dbConnection ? 'connected' : 'unavailable') +
-          '. FreeSWITCH ESL: ' + (data.eslConnection ? 'connected' : 'unavailable') + '.';
+        const warning = 'Backend service issue. Database: ' + (dbConnection ? 'connected' : 'unavailable') +
+          '. FreeSWITCH ESL: ' + (eslConnection ? 'connected' : 'unavailable') + '.';
         if (warning !== this.lastServiceWarning) {
           this.lastServiceWarning = warning;
           this._snackBar.open(warning, null, { duration: 10000, tone: 'warning' });
@@ -126,11 +140,11 @@ export class ServiceStatusComponent {
       }
 
       // Token failed logic
-      if (!data.tokenFailed) {
+      if (!tokenFailed) {
         this.tokenFailed.set(false);
       }
 
-      if (data.dbConnection && data.tokenFailed && !this.tokenFailed()) {
+      if (dbConnection && tokenFailed && !this.tokenFailed()) {
         this.tokenFailed.set(true);
         this.userService.logOut();
         // this.store.dispatch(new StoreFlushTokenState(null)); // Kept commented as in original
@@ -143,11 +157,8 @@ export class ServiceStatusComponent {
    * This is only run once upon the first successful connection.
    */
   trackDaemonState() {
-    if (this.dDataSubscribed) {
-      this.ws.websocketService.send('get_status', {});
-      return;
-    }
-    this.ws.waitDaemonData().pipe(
+    if (this.dDataSubscribed) return;
+    this.ws.watchDaemonStatus().pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(payload => {
       this.daemonStatusReceived.set(true);

@@ -1,3 +1,4 @@
+import {creationErrorForStore} from '../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
@@ -106,7 +107,6 @@ import {
   SwitchDirectoryUserVariable,
   StoreSwitchDirectoryUserVariable,
   ImportDirectory,
-  ReduceLoadCounter,
   SwitchDirectoryUserGatewayParameter,
   StoreSwitchDirectoryUserGatewayParameter,
   GetWebUsersByDirectory,
@@ -127,7 +127,7 @@ import {
   SwitchDirectoryDomain,
   StoreSwitchDirectoryDomain
 } from './directory.actions';
-import {catchError, concatMap, map, switchMap, tap} from 'rxjs/operators';
+import {catchError, concatMap, map, mergeMap, switchMap, tap} from 'rxjs/operators';
 import {WsDataService} from '../../services/ws-data.service';
 import {StoreGotAlsaError} from '../config/alsa/config.actions.alsa';
 
@@ -149,10 +149,7 @@ export class DirectoryEffects {
       map((action: ImportDirectory) => action),
       switchMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
-            concatMap((response) => [
-              new GetDirectoryDomains(null),
-              new ReduceLoadCounter(),
-            ]),
+            map(() => new GetDirectoryDomains(null)),
             catchError((error) => {
               console.log(error);
               return of(new UpdateFailure({error: error}));
@@ -187,11 +184,11 @@ export class DirectoryEffects {
     return this.actions.pipe(
       ofType(DirectoryActionTypes.AddDirectoryDomain),
       map((action: AddDirectoryDomain) => action),
-      switchMap(action => {
+      mergeMap(action => {
         return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreDirectoryError({error: response.error});
+                return new StoreDirectoryError({error: creationErrorForStore(response)});
               }
               return new StoreAddDirectoryDomain({response});
             }),
@@ -660,11 +657,11 @@ export class DirectoryEffects {
     return this.actions.pipe(
       ofType(DirectoryActionTypes.AddDirectoryUser),
       map((action: AddDirectoryUser) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreDirectoryError({error: response.error});
+                return new StoreDirectoryError({error: creationErrorForStore(response)});
               }
               return new StoreAddDirectoryUser({response});
             }),
@@ -766,11 +763,11 @@ export class DirectoryEffects {
     return this.actions.pipe(
       ofType(DirectoryActionTypes.AddNewDirectoryGroup),
       map((action: AddNewDirectoryGroup) => action),
-      switchMap(action => {
-          return this.ws.universalSender(action.type, {id: action.payload.domainId, name: action.payload.userName}).pipe(
+      mergeMap(action => {
+          return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreDirectoryError({error: response.error});
+                return new StoreDirectoryError({error: creationErrorForStore(response)});
               }
               return new StoreAddNewDirectoryGroup({response});
             }),
@@ -977,11 +974,11 @@ export class DirectoryEffects {
     return this.actions.pipe(
       ofType(DirectoryActionTypes.AddDirectoryUserGateway),
       map((action: AddDirectoryUserGateway) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreDirectoryError({error: response.error});
+                return new StoreDirectoryError({error: creationErrorForStore(response)});
               }
               return new StoreAddDirectoryUserGateway({response});
             }),
@@ -1355,11 +1352,11 @@ export class DirectoryEffects {
     return this.actions.pipe(
       ofType(DirectoryActionTypes.CreateWebDirectoryUsersByTemplate),
       map((action: CreateWebDirectoryUsersByTemplate) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreDirectoryError({error: response.error});
+                return new StoreDirectoryError({error: creationErrorForStore(response)});
               }
               return new StoreCreateWebDirectoryUsersByTemplate({response});
             }),

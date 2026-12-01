@@ -1,100 +1,392 @@
-.full-width-table {
-  width: 100%;
-  box-shadow: none;
-}
-
-td {
-  min-width: 50px;
-  padding-right: 5px;
-}
-
-
-.table-container {
-  max-height: calc(100dvh - 30rem);
-  overflow: auto;
-}
-
-@media (max-height: 760px) {
-  .table-container {
-    max-height: 18rem;
-  }
-}
-
-.get-button {
-  margin: 20px 0 10px 20px;
-  display: inline-table;
-}
-
-.checkbox-spacer-left {
-  margin-left: 8px;
-}
-
-.chips-pad {
-  margin: 4px;
-}
-
-.warn-sign {
-  margin: 5px 0;
-  max-width: 300px;
-}
-
-.save-but {
-  margin: 10px;
-}
-
-th {
-  cursor: pointer;
-}
-
-th:hover {
-  color: #3a3a3a;
-}
-
-.chosen {
-  background-color: #6ce4d9 !important;
-}
-
-.hep-details {
-  display: grid !important;
-  gap: 1rem;
-  width: 100%;
-}
-
-section {
+:host {
   display: block;
+  min-inline-size: 0;
 }
 
-.flow {
-  max-height: 100vh;
+.hep-workspace {
+  container: hep / inline-size;
+  display: grid;
+  gap: .875rem;
+  margin: .875rem clamp(.75rem, 2vw, 1.5rem) 1.5rem;
+  min-inline-size: 0;
+}
+
+.hep-workspace[hidden] {
+  display: none;
+}
+
+.hep-workspace > section {
+  min-inline-size: 0;
+}
+
+.hep-card-heading,
+.hep-heading-title,
+.hep-actions,
+.hep-inspected-calls,
+.hep-message-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+}
+
+.hep-card-heading {
+  border-block-end: 1px solid var(--cpbx-border);
+  justify-content: space-between;
+  padding: .8rem 1rem;
+}
+
+.hep-advanced {
+  border-block-start: 1px solid var(--cpbx-border);
+}
+
+.hep-advanced > summary {
+  color: var(--cpbx-primary);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 650;
+  padding: .7rem 1rem;
+}
+
+.hep-advanced-grid {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  padding: 0 .85rem .85rem;
+}
+
+.hep-advanced-grid form {
+  align-items: end;
+  background: var(--cpbx-surface-subtle);
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius-sm);
+  display: grid;
+  gap: .6rem;
+  padding: .75rem;
+}
+
+.hep-filter-form {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, .6fr) minmax(0, 1fr);
+}
+
+.hep-sort-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.hep-advanced-grid .cpbx-field {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.hep-filter-form > .hep-actions,
+.hep-sort-form > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.hep-descending {
+  min-block-size: var(--cpbx-control-height);
+}
+
+.hep-draft-filters {
+  padding: 0 1rem .85rem;
+}
+
+.hep-draft-filters .cpbx-chip {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.hep-selection {
+  align-items: center;
+  background: var(--cpbx-primary-soft);
+  border-block-end: 1px solid var(--cpbx-border);
+  color: var(--cpbx-primary-strong);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: .875rem;
+  font-weight: 650;
+  gap: .55rem 1rem;
+  min-block-size: 3.5rem;
+  padding: .45rem 1rem;
+}
+
+.hep-compact-button {
+  font-size: .8rem;
+  min-block-size: 2.25rem;
+  min-inline-size: 0;
+  padding: .35rem .6rem;
+}
+
+.hep-table-window {
+  max-inline-size: 100%;
   overflow: auto;
 }
 
-.msg {
-  font-family: monospace;
-  margin: 1em 0px;
-  max-width: 50vw;
-  white-space: pre-line;
+.hep-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.hep-table--all {
+  table-layout: auto;
+  width: max-content;
+}
+
+.hep-table th,
+.hep-table td {
+  font-size: .82rem;
+  padding: .55rem .5rem;
+  text-align: start;
+}
+
+.hep-table .hep-select-cell {
+  text-align: center;
+  width: 2.5rem;
+}
+
+.hep-time-cell { width: 9rem; }
+.hep-method-cell { width: 7rem; }
+.hep-route-cell { width: 17%; }
+.hep-actions-cell { width: 15.5rem; }
+
+.hep-table--all .hep-route-cell {
+  width: auto;
+}
+
+.hep-table .hep-row--selected {
+  background: var(--cpbx-primary-soft);
+}
+
+.hep-method,
+.hep-inspected-calls .hep-call-id {
+  font: 650 .75rem/1.25 ui-monospace, Consolas, monospace;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  padding: .25rem .4rem;
+}
+
+.hep-route {
+  align-items: baseline;
+  display: flex;
+  font-weight: 620;
+  gap: .35rem;
+  overflow-wrap: anywhere;
+}
+
+.hep-ellipsized {
+  display: block;
+  font: .78rem/1.4 ui-monospace, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hep-table--all .hep-ellipsized {
+  max-inline-size: 15rem;
+}
+
+app-record-links {
+  color: var(--cpbx-primary);
+  font-size: .8rem;
+}
+
+.hep-state {
+  align-items: center;
+  color: var(--cpbx-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  justify-content: center;
+  margin: 0;
+  padding: 2rem .75rem;
+  text-align: center;
+}
+
+.hep-state p {
+  margin: 0;
 }
 
 .hep-details-toolbar {
-  align-items: center;
-  background: var(--cpbx-surface);
-  border-bottom: 1px solid var(--cpbx-border);
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-  padding: .75rem 1rem;
+  align-items: flex-start;
+  padding-block: .9rem;
 }
 
-.hep-details-body {
+.hep-detail-heading {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+}
+
+.hep-inspected-calls {
+  color: var(--cpbx-text-muted);
+  font-size: .8rem;
+  margin-block-start: .55rem;
+}
+
+.hep-inspector {
   align-items: start;
   display: grid;
   gap: 1rem;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, .6fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  padding: .85rem;
 }
 
-@media (max-width: 900px) {
-  .hep-details-body {
-    grid-template-columns: 1fr;
+.hep-diagram-pane,
+.hep-message {
+  border: 1px solid var(--cpbx-border);
+  border-radius: .7rem;
+  min-inline-size: 0;
+  overflow: clip;
+}
+
+.hep-diagram-hint,
+.hep-message-header {
+  align-items: center;
+  background: var(--cpbx-surface-muted);
+  border-block-end: 1px solid var(--cpbx-border);
+  display: flex;
+  gap: .5rem;
+  justify-content: space-between;
+  min-block-size: 3.25rem;
+  padding: .6rem .75rem;
+}
+
+.hep-diagram-hint {
+  color: var(--cpbx-text-muted);
+  font-size: .82rem;
+}
+
+.hep-diagram-window {
+  max-block-size: min(63vh, 45rem);
+  min-block-size: 9rem;
+  overflow: auto;
+}
+
+.hep-diagram-window:focus-visible {
+  outline-offset: -3px;
+}
+
+.hep-message-meta {
+  color: var(--cpbx-text-muted);
+  font-size: .8rem;
+  padding: .5rem .65rem;
+}
+
+.hep-message-nav {
+  align-items: center;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: .45rem;
+  margin-inline-start: auto;
+}
+
+.hep-step-button {
+  min-block-size: 2.15rem;
+  min-inline-size: 2.15rem;
+  padding: 0;
+}
+
+.hep-step-prev app-icon,
+.hep-step-next:dir(rtl) app-icon {
+  transform: rotate(180deg);
+}
+
+.hep-step-prev:dir(rtl) app-icon {
+  transform: none;
+}
+
+.hep-message-payload {
+  background: #152038;
+  color: #eef2fd;
+  font: .8rem/1.6 ui-monospace, Consolas, monospace;
+  margin: 0;
+  max-block-size: min(57vh, 40rem);
+  min-block-size: 8rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: .8rem;
+  white-space: pre-wrap;
+}
+
+.hep-message-payload:focus-visible {
+  outline-offset: -3px;
+}
+
+@container hep (max-width: 870px) {
+  .hep-inspector,
+  .hep-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container hep (max-width: 720px) {
+  .hep-table--compact,
+  .hep-table--compact tbody {
+    display: block;
+  }
+
+  .hep-table--compact thead {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+
+  .hep-table--compact tbody tr {
+    border-block-end: 1px solid var(--cpbx-border);
+    display: grid;
+    gap: .4rem .6rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: .75rem;
+  }
+
+  .hep-table--compact tbody tr:last-child {
+    border-block-end: none;
+  }
+
+  .hep-table--compact td {
+    border: none;
+    min-inline-size: 0;
+    padding: 0;
+    width: auto;
+  }
+
+  .hep-table--compact .hep-select-cell {
+    align-self: center;
+  }
+
+  .hep-table--compact .hep-method-cell {
+    justify-self: end;
+  }
+
+  .hep-table--compact :is(.hep-route-cell, .hep-id-cell, .hep-actions-cell) {
+    grid-column: 1 / -1;
+  }
+
+  .hep-table--compact .hep-ellipsized {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .hep-diagram-window {
+    max-block-size: min(52vh, 28rem);
+  }
+}
+
+@container hep (max-width: 420px) {
+  .hep-filter-form,
+  .hep-sort-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hep-inspector {
+    gap: .65rem;
+    padding: .55rem;
+  }
+
+  .hep-diagram-window {
+    max-block-size: min(38vh, 18rem);
   }
 }

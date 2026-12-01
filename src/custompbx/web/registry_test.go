@@ -21,6 +21,81 @@ func TestHandlerRegistryRejectsDuplicates(t *testing.T) {
 	}
 }
 
+func TestHandlerRegistryClassifiesAuthorizationPolicies(t *testing.T) {
+	tests := []struct {
+		name   string
+		groups accessGroups
+		want   authorizationPolicy
+	}{
+		{name: "admin", groups: adminOnly, want: policyAdminOnly},
+		{name: "admin and manager", groups: adminOrManager, want: policyAdminManager},
+		{name: "authenticated", groups: onlyAdminManagerAndUserGroup, want: policyAuthenticated},
+		{name: "custom", groups: func() []int { return []int{mainStruct.GetUserId()} }, want: policyCustom},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newHandlerRegistry()
+			if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+				return webStruct.UserResponse{}
+			}, tt.groups); err != nil {
+				t.Fatal(err)
+			}
+			got, ok := r.Policy("event")
+			if !ok || got != tt.want {
+				t.Fatalf("policy = %q, ok=%v, want %q", got, ok, tt.want)
+			}
+		})
+	}
+}
+
+func TestCriticalOperationsRemainAdminOnly(t *testing.T) {
+	events := []string{
+		eventSendFSCLICommand,
+		eventGetFSCLICommands,
+		eventGetSettings,
+		eventSetSettings,
+		eventGetCDR,
+		eventGetHEP,
+		eventGetLogs,
+		eventDirDomainsGet,
+		eventACLListsGet,
+		eventCallcenterQueuesGet,
+		webStruct.GetSofiaProfiles,
+		eventDialplanGetContexts,
+	}
+	for _, event := range events {
+		policy, ok := coreEvents.Policy(event)
+		if !ok {
+			t.Fatalf("critical event %q is not registered", event)
+		}
+		if policy != policyAdminOnly {
+			t.Fatalf("critical event %q policy = %q, want %q", event, policy, policyAdminOnly)
+		}
+	}
+}
+
+func TestSelfServiceEventsAreAvailableToAuthenticatedUsers(t *testing.T) {
+	events := []string{
+		eventRelogin,
+		eventLogOut,
+		"UserGetOwnTokens",
+		"RemoveUserToken",
+		eventSubscriptionList,
+		eventPersistentSubscription,
+		webStruct.Unsubscribe,
+	}
+	for _, event := range events {
+		policy, ok := coreEvents.Policy(event)
+		if !ok {
+			t.Fatalf("self-service event %q is not registered", event)
+		}
+		if policy != policyAuthenticated {
+			t.Fatalf("self-service event %q policy = %q, want %q", event, policy, policyAuthenticated)
+		}
+	}
+}
+
 func TestHandlerRegistryDispatch(t *testing.T) {
 	r := newHandlerRegistry()
 	h := func(data *webStruct.MessageData) webStruct.UserResponse {
@@ -46,6 +121,66 @@ func TestHandlerRegistryDispatch(t *testing.T) {
 	}
 }
 
+func TestHandlerRegistryCorrelatesTerminalResponses(t *testing.T) {
+	tests := []struct {
+		name     string
+		response webStruct.UserResponse
+		want     string
+	}{
+		{name: "empty success type", response: webStruct.UserResponse{}, want: "event"},
+		{name: "legacy generic error", response: webStruct.UserResponse{MessageType: "none", Error: "failed"}, want: "event"},
+		{name: "explicit response type", response: webStruct.UserResponse{MessageType: "connection", Error: "failed"}, want: "connection"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newHandlerRegistry()
+			if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+				return tt.response
+			}, func() []int { return []int{mainStruct.GetAdminId()} }); err != nil {
+				t.Fatal(err)
+			}
+			ctx := adminContext()
+			response, handled := r.Dispatch(messageData(ctx, "event"), ctx)
+			if !handled || response.MessageType != tt.want {
+				t.Fatalf("response = %+v, handled=%v, want MessageType %q", response, handled, tt.want)
+			}
+			if response.Error != "" && response.ErrorCode != errorCodeOperationFailed {
+				t.Fatalf("error code = %q, want %q", response.ErrorCode, errorCodeOperationFailed)
+			}
+		})
+	}
+}
+
+func TestHandlerRegistryMetrics(t *testing.T) {
+	r := newHandlerRegistry()
+	if err := r.Register("event", func(*webStruct.MessageData) webStruct.UserResponse {
+		return webStruct.UserResponse{MessageType: "none", Error: "failed"}
+	}, adminOnly); err != nil {
+		t.Fatal(err)
+	}
+
+	admin := adminContext()
+	response, handled := r.Dispatch(messageData(admin, "event"), admin)
+	if !handled || response.MessageType != "event" {
+		t.Fatalf("response=%+v handled=%v", response, handled)
+	}
+
+	user := &webStruct.WsContext{User: &mainStruct.WebUser{Id: 2, GroupId: mainStruct.GetUserId()}}
+	_, _ = r.Dispatch(messageData(user, "event"), user)
+
+	metrics := r.Metrics()
+	if metrics.Requests != 2 || metrics.Failures != 1 || metrics.AuthorizationDenied != 1 {
+		t.Fatalf("unexpected metrics: %+v", metrics)
+	}
+}
+
+func TestHandlerRegistryRejectsNilMessage(t *testing.T) {
+	if response, handled := newHandlerRegistry().Dispatch(nil, nil); handled || response.MessageType != "" {
+		t.Fatalf("response = %+v, handled=%v", response, handled)
+	}
+}
+
 func TestHandlerRegistryDispatchRejectsWrongGroup(t *testing.T) {
 	r := newHandlerRegistry()
 	if err := r.Register("event", func(data *webStruct.MessageData) webStruct.UserResponse {
@@ -65,8 +200,8 @@ func TestHandlerRegistryDispatchRejectsWrongGroup(t *testing.T) {
 	if !ok {
 		t.Fatal("registered event was not dispatched")
 	}
-	if resp.MessageType != "no_access" {
-		t.Fatalf("message type = %q, want no_access", resp.MessageType)
+	if resp.MessageType != "no_access" || resp.ErrorCode != errorCodePermissionDenied || resp.Error != "access denied" || resp.Retryable {
+		t.Fatalf("unexpected authorization response: %+v", resp)
 	}
 }
 
@@ -143,6 +278,7 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventGetWebDirUserTplForm,
 		eventCreateWebDirUserByTpl,
 		eventDirDomainsGet,
+		eventDirVariableNamesGet,
 		eventDirImport,
 		eventDirDomainImportXML,
 		eventDirDomainAdd,
@@ -197,6 +333,7 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventDirUserGatewayDelete,
 		eventDirUserGatewayUpdateName,
 		webStruct.GetModules,
+		eventConfigAvailableModulesGet,
 		eventConfigModuleReload,
 		eventConfigModuleUnload,
 		eventConfigModuleLoad,
@@ -216,7 +353,9 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventSwitchDialplanNoProceed,
 		eventDialplanGetSettings,
 		eventDialplanGetContexts,
+		eventDialplanGetApplications,
 		eventDialplanImport,
+		eventDialplanImportXML,
 		eventDialplanGetExtensions,
 		eventDialplanGetConditions,
 		eventDialplanGetExtDetails,
@@ -255,6 +394,9 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		webStruct.DialplanDebug,
 		webStruct.SubscribeHepPackages,
 		eventSwitchDialplanDebug,
+		eventDialplanTraceStart,
+		eventDialplanTraceGet,
+		eventDialplanTraceStop,
 	}
 	for _, event := range events {
 		if !coreEvents.Has(event) {
@@ -429,6 +571,7 @@ func TestCoreRegistryManagerDirectoryTemplateEventsRejectUsers(t *testing.T) {
 func TestCoreRegistryIncludesDirectoryDomainConfigFamily(t *testing.T) {
 	events := []string{
 		eventDirDomainsGet,
+		eventDirVariableNamesGet,
 		eventDirImport,
 		eventDirDomainImportXML,
 		eventDirDomainAdd,
@@ -507,6 +650,7 @@ func TestCoreRegistryIncludesDirectoryUserGatewayFamily(t *testing.T) {
 func TestCoreRegistryIncludesModuleFamily(t *testing.T) {
 	events := []string{
 		webStruct.GetModules,
+		eventConfigAvailableModulesGet,
 		eventConfigModuleReload,
 		eventConfigModuleUnload,
 		eventConfigModuleLoad,
@@ -699,6 +843,7 @@ func dialplanRegistryEvents() []string {
 		eventDialplanGetSettings,
 		eventDialplanGetContexts,
 		eventDialplanImport,
+		eventDialplanImportXML,
 		eventDialplanGetExtensions,
 		eventDialplanGetConditions,
 		eventDialplanGetExtDetails,
@@ -836,6 +981,12 @@ func userContext() *webStruct.WsContext {
 func managerContext() *webStruct.WsContext {
 	ctx := webStruct.CreateWsContext(nil)
 	ctx.SetUser(&mainStruct.WebUser{Id: 3, Login: "manager", GroupId: mainStruct.GetManagerId()})
+	return ctx
+}
+
+func blockedContext() *webStruct.WsContext {
+	ctx := webStruct.CreateWsContext(nil)
+	ctx.SetUser(&mainStruct.WebUser{Id: 4, Login: "blocked", GroupId: mainStruct.GetBlockedId()})
 	return ctx
 }
 

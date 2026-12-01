@@ -1,6 +1,15 @@
-import {Iitem, Ilcr, initialState, State} from '../config.state.struct';
+import {Ilcr, initialState, State} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.lcr';
 import {getParentId} from '../config.reducers';
+import {
+  appendDraft,
+  appendSavedEntitiesAsDrafts,
+  commitDraft,
+  dropDraft,
+  removeEntity,
+  updateEntityParameters,
+  upsertEntity,
+} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -21,7 +30,7 @@ export function reducer(state = initialState, action: All): State {
         lcr: {
           ...state.lcr,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotLcrError: {
@@ -31,7 +40,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.lcr,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -42,8 +50,7 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          lcr: {...state.lcr, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          lcr: {...state.lcr, exists: action.payload.response.exists}
         };
       }
 
@@ -58,14 +65,13 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
     case ConfigActionTypes.StoreAddLcrProfile:
     case ConfigActionTypes.StoreUpdateLcrProfile: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const lcr = state.lcr || <Ilcr>{};
@@ -78,25 +84,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelLcrParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.lcr.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.lcr.settings;
 
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...rest, new: state.lcr.settings.new || []},
+          ...state.lcr, settings: removeEntity(state.lcr.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -107,65 +109,41 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, settings: {...state.lcr.settings, [data.id]: data},
+          ...state.lcr, settings: upsertEntity(state.lcr.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewLcrParameter: {
-      const rest = [
-        ...state.lcr.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...state.lcr.settings, new: rest},
+          ...state.lcr, settings: appendDraft(state.lcr.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewLcrParameter: {
-      const rest = [
-        ...state.lcr.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.lcr.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, settings: {...state.lcr.settings, new: rest},
+          ...state.lcr, settings: dropDraft(state.lcr.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddLcrParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.lcr.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.lcr.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.lcr.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, settings: {...state.lcr.settings, [data.id]: data, new: rest},
+          ...state.lcr,
+          settings: commitDraft(state.lcr.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -174,28 +152,19 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const profile = state.lcr.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-      let rest = [...profile.parameters.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...profile.parameters.new.slice(0, action.payload.index),
-          null,
-          ...profile.parameters.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => commitDraft(parameters, data, action.payload.index),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -210,30 +179,18 @@ export function reducer(state = initialState, action: All): State {
         };
       }
 
-      let new_items = state.lcr.profiles[toId].parameters ? state.lcr.profiles[toId].parameters.new || [] : [];
-
-      const newArray = Object.keys(state.lcr.profiles[fromId].parameters).map(i => {
-        if (i === 'new') {
-          return;
-        }
-        return state.lcr.profiles[fromId].parameters[i];
-      });
-
-      new_items = [...new_items, ...newArray];
       return {
         ...state,
         lcr: {
           ...state.lcr,
-          profiles: {
-            ...state.lcr.profiles,
-            [toId]: {
-              ...state.lcr.profiles[toId],
-              parameters: {
-                ...state.lcr.profiles[toId].parameters,
-                new: [...new_items],
-              },
-            },
-          }
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            toId,
+            parameters => appendSavedEntitiesAsDrafts(
+              parameters,
+              state.lcr.profiles[fromId].parameters,
+            ),
+          ),
         }
       };
     }
@@ -243,21 +200,20 @@ export function reducer(state = initialState, action: All): State {
       const parentId = data?.parent?.id || 0;
       const profile = state.lcr.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[data.id]: toDel, ...rest} = profile.parameters;
 
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => removeEntity(parameters, data.id),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -265,23 +221,24 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data;
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.lcr.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, ...data}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => ({...parameters, ...data}),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -290,23 +247,24 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data;
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const profile = state.lcr.profiles[parentId];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
         ...state,
         lcr: <Ilcr>{
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [parentId]:
-              {...profile, parameters: {...profile.parameters, [data.id]: data}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            parentId,
+            parameters => upsertEntity(parameters, data),
+          ),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -314,46 +272,34 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.id;
       const profile = state.lcr.profiles[id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-      const rest = [
-        ...profile.parameters?.new || [],
-        <Iitem>{}
-      ];
       return {
         ...state,
         lcr: {
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [profile.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(state.lcr.profiles, id, appendDraft),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewLcrProfileParameter: {
       const profile = state.lcr.profiles[action.payload.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-      const rest = [
-        ...profile.parameters.new.slice(0, action.payload.index),
-        null,
-        ...profile.parameters.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         lcr: {
-          ...state.lcr, profiles: {
-            ...state.lcr.profiles, [action.payload.id]:
-              {...profile, parameters: {...profile.parameters, new: rest}}
-          },
+          ...state.lcr,
+          profiles: updateEntityParameters(
+            state.lcr.profiles,
+            action.payload.id,
+            parameters => dropDraft(parameters, action.payload.index),
+          ),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -361,7 +307,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data;
       const profile = state.lcr.profiles[data.id];
       if (!profile) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = state.lcr.profiles;
@@ -372,7 +318,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.lcr, profiles: {...rest},
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

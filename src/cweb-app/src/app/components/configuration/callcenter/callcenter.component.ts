@@ -1,9 +1,8 @@
 import {ChangeDetectionStrategy, Component, inject, computed, OnInit, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
 import {CommonModule} from "@angular/common";
 import {ActivatedRoute} from '@angular/router';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
 import {
@@ -40,19 +39,22 @@ import {
 } from '../../../store/config/callcenter/config.actions.callcenter';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {IfilterField, IsortField} from '../../cdr/cdr.component';
-import {Icallcenter, Iitem, State} from '../../../store/config/config.state.struct';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {selectCallcenter, selectCallcenterError} from '../../../store/config/config.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {EditableTableCellEvent, EditableTableComponent} from '../../editable-table/editable-table.component';
 import {CpbxPageEvent, PaginatorComponent} from '../../paginator/paginator.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, EditableTableComponent, PaginatorComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, EditableTableComponent, PaginatorComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-callcenter',
   templateUrl: './callcenter.component.html',
   styleUrls: ['./callcenter.component.css'],
@@ -65,23 +67,11 @@ export class CallcenterComponent implements OnInit {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
+  private requestTracker = inject(WsRequestTrackerService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        callcenter: {} as Icallcenter,
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().callcenter);
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().callcenter?.errorMessage || null);
+  public list = this.store.selectSignal(selectCallcenter);
+  public loadCounter = this.requestTracker.countSignal('callcenter');
+  private lastErrorMessage = this.store.selectSignal(selectCallcenterError);
 
   // Computed properties for table columns
   public columns = computed(() => {
@@ -98,9 +88,6 @@ export class CallcenterComponent implements OnInit {
   });
 
   // --- Local Component State (Variables) ---
-  public newQueueName: string = '';
-  public newAgentName: string = '';
-  public agentName: string = '';
   public selectedIndex: number = 0;
   public detailTabIndex: number = 0;
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
@@ -167,11 +154,6 @@ export class CallcenterComponent implements OnInit {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-
-      // Reset new item names on error, as per original logic
-      this.newQueueName = '';
-      this.newAgentName = '';
-      this.agentName = '';
     }
   });
 
@@ -201,7 +183,7 @@ export class CallcenterComponent implements OnInit {
     };
   }
 
-  // ngOnDestroy is removed as toSignal handles cleanup automatically.
+  // Store-backed signals are scoped to the component automatically.
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {
@@ -360,9 +342,7 @@ export class CallcenterComponent implements OnInit {
     this.store.dispatch(new StoreDropNewCallcenterQueueParam({id: parentId, index: index}));
   }
 
-  AddCallcenterQueue() {
-    this.store.dispatch(new AddCallcenterQueue({name: this.newQueueName}));
-  }
+  readonly createQueue = (name: string) => new AddCallcenterQueue({name});
 
   ImportCallcenterAgentsAndTiers() {
     this.store.dispatch(new ImportCallcenterAgentsAndTiers(null));
@@ -384,9 +364,7 @@ export class CallcenterComponent implements OnInit {
     }));
   }
 
-  AddCallcenterAgent() {
-    this.store.dispatch(new AddCallcenterAgent({name: this.newAgentName}));
-  }
+  readonly createAgent = (name: string) => new AddCallcenterAgent({name});
 
   UpdateCallcenterAgent(id: number, key: string, value: any) {
     if (id === 0 || key === '') {
@@ -488,12 +466,7 @@ export class CallcenterComponent implements OnInit {
     }));
   }
 
-  AddCallcenterTier() {
-    if (this.queueId === null) {
-      return; // Cannot add tier without a queue ID
-    }
-    this.store.dispatch(new AddCallcenterTier({id: this.queueId, name: this.agentName}));
-  }
+  readonly createTier = (name: string) => new AddCallcenterTier({id: this.queueId, name});
 
   UpdateCallcenterTier(id: number, key: string, value: any) {
     if (id === 0 || key === '') {

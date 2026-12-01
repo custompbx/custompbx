@@ -15,7 +15,9 @@
       (cdkDropListDropped)="dropAction($event, displayValues(items))">
       @for (item of filteredValues(items); track trackByFnId($index, item)) {
         @if (item.id && !isArray(item)) {
-          <section class="kv-row" [class.kv-row--dirty]="isRowDirty(form, item.id)" cdkDrag [cdkDragDisabled]="!sortable">
+          @let editedName = form.controls['itemName' + item.id]?.value;
+          @let changed = isRowDirty(form, item);
+          <section class="kv-row" [class.kv-row--dirty]="changed" cdkDrag [cdkDragDisabled]="!sortable">
             <div class="kv-row-main">
               @if (sortable) {
                 <button class="kv-drag-handle" type="button" cdkDragHandle [attr.aria-label]="'common.moveItem' | transloco">::</button>
@@ -25,32 +27,37 @@
                   <span class="kv-label">{{ fieldLabel(field) }}</span>
                   @if (field.options?.length) {
                     <select class="kv-input kv-select"
-                      [class.kv-input--disabled]="isFieldDisabled(item, field)"
+                      [class.kv-input--disabled]="isFieldDisabled(item, field, editedName)"
                       [ngModel]="itemFieldValue(item, field)"
                       [required]="field.required"
-                      [disabled]="isFieldDisabled(item, field)"
+                      [disabled]="isFieldDisabled(item, field, editedName)"
                       [name]="controlName('item', field, item.id)">
                       @for (option of field.options; track option) {
                         <option [value]="option">{{ optionLabel(option) }}</option>
                       }
                     </select>
+                  } @else if (field.slot === 'name' && nameSuggestions !== null) {
+                    <app-name-autocomplete labelKey="common.fields.name" [options]="nameSuggestions"
+                      [ngModel]="itemFieldValue(item, field)" [required]="field.required"
+                      [disabled]="isFieldDisabled(item, field, editedName)" [name]="controlName('item', field, item.id)"
+                      (opened)="nameSuggestionsOpened.emit()" />
                   } @else {
                     <input class="kv-input"
-                      [class.kv-input--disabled]="isFieldDisabled(item, field)"
+                      [class.kv-input--disabled]="isFieldDisabled(item, field, editedName)"
                       [placeholder]="fieldLabel(field)"
                       [ngModel]="itemFieldValue(item, field)"
                       [required]="field.required"
-                      [disabled]="isFieldDisabled(item, field)"
+                      [disabled]="isFieldDisabled(item, field, editedName)"
                       [name]="controlName('item', field, item.id)">
                   }
-                  @if (field.slot === 'name' && nameValidationMessage(form.controls[controlName('item', field, item.id)]?.value, item.id)) {
-                    <span class="kv-error">{{ nameValidationMessage(form.controls[controlName('item', field, item.id)]?.value, item.id) }}</span>
+                  @if ((field.slot === 'name' ? rowNameValidationMessage(form, 'item', item.id) : null); as message) {
+                    <span class="kv-error">{{message}}</span>
                   }
                 </label>
               }
 
               <div class="kv-actions">
-                @if (isRowDirty(form, item.id)) {
+                @if (changed) {
                   <button class="kv-button kv-button--primary" type="button"
                     [disabled]="pending || !canSaveExistingForm(form, item)"
                     (click)="saveExistingFromForm(form, item)">
@@ -61,9 +68,7 @@
                     (click)="resetItemForm(form, item)">
                     {{'common.actions.reset' | transloco}}
                   </button>
-                }
-
-                @if (!isRowDirty(form, item.id)) {
+                } @else {
                   @if (item.enabled) {
                     <button class="kv-button kv-button--disable" type="button"
                       [disabled]="pending"
@@ -115,6 +120,11 @@
                           <option [value]="option">{{ optionLabel(option) }}</option>
                         }
                       </select>
+                    } @else if (field.slot === 'name' && nameSuggestions !== null) {
+                      <app-name-autocomplete labelKey="common.fields.name" [options]="nameSuggestions"
+                        [ngModel]="newItemFieldValue(item, field)" (ngModelChange)="setNewItemField(item, field, $event)"
+                        [required]="field.required" [disabled]="isNewFieldDisabled(item, field)"
+                        [name]="controlName('newItem', field, i)" (opened)="nameSuggestionsOpened.emit()" />
                     } @else {
                       <input class="kv-input"
                         [placeholder]="fieldLabel(field)"
@@ -124,8 +134,8 @@
                         [disabled]="isNewFieldDisabled(item, field)"
                         [name]="controlName('newItem', field, i)">
                     }
-                    @if (field.slot === 'name' && nameValidationMessage(form.controls[controlName('newItem', field, i)]?.value, null, i)) {
-                      <span class="kv-error">{{ nameValidationMessage(form.controls[controlName('newItem', field, i)]?.value, null, i) }}</span>
+                    @if ((field.slot === 'name' ? rowNameValidationMessage(form, 'newItem', i) : null); as message) {
+                      <span class="kv-error">{{message}}</span>
                     }
                   </label>
                 }
@@ -156,9 +166,11 @@
     }
 
     <div class="kv-footer-actions" [class.kv-footer-actions--with-handle]="sortable">
-      <button class="kv-button kv-button--accent" type="button" [disabled]="pending" (click)="addNewItemField()">
-        {{'common.actions.addItem' | transloco}}
-      </button>
+      @if (dispatchersCallbacks?.['addNewItemField']) {
+        <button class="kv-button kv-button--accent" type="button" [disabled]="pending" (click)="addNewItemField()">
+          {{'common.actions.addItem' | transloco}}
+        </button>
+      }
       @if (toCopy && toCopy !== id) {
         <button class="kv-button kv-button--primary" type="button" [disabled]="pending" (click)="pasteItems()">
           {{'common.actions.paste' | transloco}}

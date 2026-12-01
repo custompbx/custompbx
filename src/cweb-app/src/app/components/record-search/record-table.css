@@ -1,0 +1,94 @@
+.record-table-window {
+  max-inline-size: 100%;
+  overflow: auto;
+}
+
+.record-table-window:focus-visible { outline-offset: -3px; }
+
+.record-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.record-table--wide {
+  table-layout: auto;
+  width: max-content;
+}
+
+.record-table th,
+.record-table td {
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+  padding: .55rem .65rem;
+  text-align: start;
+}
+
+.record-table .record-time {
+  color: var(--cpbx-text-muted);
+  font-variant-numeric: tabular-nums;
+  width: 10rem;
+}
+
+.record-table .record-actions {
+  width: 13rem;
+}
+
+.record-row-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .6rem;
+}
+
+.record-row-actions app-record-links {
+  color: var(--cpbx-primary);
+  font-size: .8rem;
+}
+
+.record-row-open {
+  font-size: .8rem;
+  min-block-size: 2.25rem;
+  min-inline-size: 0;
+  padding: .35rem .65rem;
+}
+
+.record-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-table--wide .record-ellipsis { max-inline-size: 18rem; }
+
+@container (max-width: 720px) {
+  .record-table--compact,
+  .record-table--compact tbody { display: block; }
+
+  .record-table--compact thead {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+
+  .record-table--compact tbody tr {
+    border-block-end: 1px solid var(--cpbx-border);
+    display: grid;
+    gap: .35rem .75rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: .75rem;
+  }
+
+  .record-table--compact tbody tr:last-child { border-block-end: 0; }
+
+  .record-table--compact tbody td {
+    border: 0;
+    min-inline-size: 0;
+    padding: 0;
+    width: auto;
+  }
+
+  .record-table--compact .record-mobile-full { grid-column: 1 / -1; }
+}

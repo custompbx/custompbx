@@ -6,7 +6,6 @@ describe('Sofia reducer', () => {
   it('completes and clears an empty gateway response for its requested profile', () => {
     const state = {
       ...initialState,
-      loadCounter: 1,
       sofia: {
         ...initialState.sofia,
         profiles: {
@@ -20,7 +19,6 @@ describe('Sofia reducer', () => {
       profileId: 1,
     }));
 
-    expect(result.loadCounter).toBe(0);
     expect(Object.keys(result.sofia.profiles[1].gateways)).toEqual([]);
   });
 });

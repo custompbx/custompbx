@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.nibblebill';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         nibblebill: {
           ...state.nibblebill,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotNibblebillError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.nibblebill,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          nibblebill: {...state.nibblebill, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          nibblebill: {...state.nibblebill, exists: action.payload.response.exists}
         };
       }
 
       if (!state.nibblebill) {
-        state = {...state, nibblebill: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, nibblebill: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelNibblebillParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.nibblebill.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.nibblebill.settings;
+      const settings = removeEntity(state.nibblebill.settings, id);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...rest, new: state.nibblebill.settings.new || []},
+          ...state.nibblebill, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         nibblebill: <IsimpleModule>{
-          ...state.nibblebill, settings: {...state.nibblebill.settings, [data.id]: data},
+          ...state.nibblebill, settings: upsertEntity(state.nibblebill.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewNibblebillParameter: {
-      const rest = [
-        ...state.nibblebill.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.nibblebill.settings);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...state.nibblebill.settings, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewNibblebillParameter: {
-      const rest = [
-        ...state.nibblebill.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.nibblebill.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.nibblebill.settings, action.payload.index);
 
       return {
         ...state,
         nibblebill: {
-          ...state.nibblebill, settings: {...state.nibblebill.settings, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddNibblebillParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.nibblebill.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.nibblebill.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.nibblebill.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.nibblebill.settings, data, action.payload.index);
 
       return {
         ...state,
         nibblebill: <IsimpleModule>{
-          ...state.nibblebill, settings: {...state.nibblebill.settings, [data.id]: data, new: rest},
+          ...state.nibblebill, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

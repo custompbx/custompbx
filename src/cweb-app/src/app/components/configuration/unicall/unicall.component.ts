@@ -1,9 +1,13 @@
-import {Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Iitem, Iunicall, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -23,10 +27,11 @@ import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.compo
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-unicall',
   templateUrl: './unicall.component.html',
   styleUrls: ['./unicall.component.css']
@@ -37,14 +42,10 @@ export class UnicallComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
+  public list = this.store.selectSignal(createConfigurationModuleSelector('unicall'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('unicall'));
 
-  public list = computed(() => this.configsSignal().unicall || {} as Iunicall);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
-
-  public newSpanId: string = '';
   public selectedIndex: number = 0;
   public spanId: number = 0;
   public panelCloser: any = {};
@@ -61,8 +62,7 @@ export class UnicallComponent {
         panelClass: ['error-snack'],
       });
     } else {
-      // Logic from ngOnInit subscription: Reset newSpanId and ensure spanId is valid
-      this.newSpanId = '';
+      // Logic from ngOnInit subscription: Keep the selected span valid
       const spans = this.list().spans;
       if (spans && spans[this.spanId]) {
         // If spanId is still valid, keep it. Otherwise, default to 0.
@@ -160,9 +160,7 @@ export class UnicallComponent {
     this.store.dispatch(new StoreDropNewUnicallSpanParameter({id: parentId, index: index}));
   }
 
-  onSpanSubmit() {
-    this.store.dispatch(new AddUnicallSpan({name: this.newSpanId}));
-  }
+  readonly createSpan = (name: string) => new AddUnicallSpan({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

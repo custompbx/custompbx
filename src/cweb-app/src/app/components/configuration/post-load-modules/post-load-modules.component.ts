@@ -1,26 +1,31 @@
-import {Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {CommonModule} from "@angular/common";
-import {Iitem, IpostLoadModules, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
-import {AbstractControl, FormsModule} from '@angular/forms';
+import {Component, computed, inject, effect} from '@angular/core';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleSelector,
+  selectConfigurationError,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
+import {AvailableModules} from '../../../services/available-modules.service';
 import {
   DelPostLoadModule,
   AddPostLoadModule,
-  StoreNewPostLoadModule,
-  StoreDropNewPostLoadModule,
   SwitchPostLoadModule,
   UpdatePostLoadModule
 } from '../../../store/config/post_load_modules/config.actions.PostLoadModules';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
+import {TabNavComponent} from '../../tab-nav/tab-nav.component';
+import {ModuleNotExistsBannerComponent} from '../module-not-exists-banner/module-not-exists-banner.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, KeyValuePad2Component],
+  imports: [InnerHeaderComponent, KeyValuePad2Component, AddNameFormComponent, TabNavComponent, ModuleNotExistsBannerComponent],
   selector: 'app-post-load-modules',
+  providers: [AvailableModules],
   templateUrl: './post-load-modules.component.html',
   styleUrls: ['../generated-config-page.css']
 })
@@ -31,12 +36,15 @@ export class PostLoadModulesComponent {
 
   public globalSettingsMask: object = {};
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
-
-  public list = computed(() => this.configsSignal().post_load_modules || {} as IpostLoadModules);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.configsSignal().errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('post_load_modules'));
+  readonly available = inject(AvailableModules);
+  readonly moduleSuggestions = computed(() => {
+    const registered = new Set(Object.values(this.list().modules ?? {})
+      .filter(module => !!module?.name).map(module => module.name.toLowerCase()));
+    return this.available.modules().filter(name => !registered.has(name.toLowerCase())).map(name => ({name}));
+  });
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
   public selectedIndex: number = 0;
   public globalSettingsDispatchers: object;
@@ -52,15 +60,10 @@ export class PostLoadModulesComponent {
   });
 
   constructor() {
-    this.selectedIndex = 0;
-
     this.globalSettingsMask = {name: {name: 'name'}};
 
     this.globalSettingsDispatchers = {
-      addNewItemField: this.addNewPostLoadModule.bind(this),
       switchItem: this.switchPostLoadModule.bind(this),
-      addItem: this.newPostLoadModule.bind(this),
-      dropNewItem: this.dropNewPostLoadModule.bind(this),
       deleteItem: this.deletePostLoadModule.bind(this),
       updateItem: this.updatePostLoadModule.bind(this),
       pasteItems: null,
@@ -77,58 +80,10 @@ export class PostLoadModulesComponent {
     this.store.dispatch(new SwitchPostLoadModule({param: newParam}));
   }
 
-  newPostLoadModule(index: number, name: string, value: string) {
-    const param = <Iitem>{};
-    param.enabled = true;
-    param.name = name;
-    param.value = value;
-
-    this.store.dispatch(new AddPostLoadModule({index: index, param: param}));
-  }
+  readonly createModule = (name: string) => new AddPostLoadModule({param: {name, enabled: true}});
 
   deletePostLoadModule(param: Iitem) {
     this.store.dispatch(new DelPostLoadModule({param: param}));
-  }
-
-  addNewPostLoadModule() {
-    this.store.dispatch(new StoreNewPostLoadModule(null));
-  }
-
-  dropNewPostLoadModule(index: number) {
-    this.store.dispatch(new StoreDropNewPostLoadModule({index: index}));
-  }
-
-  checkDirty(condition: AbstractControl | null): boolean {
-    if (condition) {
-      return !condition.dirty;
-    } else {
-      return true;
-    }
-  }
-
-  isReadyToSendThree(mainObject: AbstractControl | null, object2: AbstractControl | null, object3: AbstractControl | null): boolean {
-    return (mainObject && mainObject.valid && mainObject.dirty)
-      || ((object2 && object2.valid && object2.dirty) || (object3 && object3.valid && object3.dirty));
-  }
-
-  isvalueReadyToSend(valueObject: AbstractControl | null): boolean {
-    return valueObject && valueObject.dirty && valueObject.valid;
-  }
-
-  isReadyToSend(nameObject: AbstractControl | null, valueObject: AbstractControl | null): boolean {
-    return nameObject && valueObject && (nameObject.dirty || valueObject.dirty) && nameObject.valid && valueObject.valid;
-  }
-
-  isArray(obj: any): boolean {
-    return Array.isArray(obj);
-  }
-
-  trackByFn(index: number, item: any) {
-    return index;
-  }
-
-  isNewReadyToSend(nameObject: AbstractControl | null, valueObject: AbstractControl | null): boolean {
-    return nameObject && valueObject && nameObject.valid && valueObject.valid;
   }
 
 }

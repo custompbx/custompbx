@@ -23,10 +23,16 @@ export class ToastService {
   private nextId = 0;
 
   open(message: string, _action?: string | null, options: ToastOptions = {}): void {
-    const id = ++this.nextId;
     const tone = options.tone ?? this.inferTone(message, options.panelClass);
+    const duplicateKey = this.duplicateKey(message);
+    const duplicate = this.messages().find(current => this.duplicateKey(current.message) === duplicateKey && current.tone === tone);
+    if (duplicate && tone !== 'success') return;
 
-    this.messages.update(messages => [...messages, {id, message, tone}]);
+    const id = ++this.nextId;
+    const toast = {id, message, tone};
+    this.messages.update(messages => duplicate
+      ? messages.map(current => current.id === duplicate.id ? toast : current)
+      : [...messages, toast]);
     window.setTimeout(() => this.dismiss(id), options.duration ?? 7500);
   }
 
@@ -55,5 +61,9 @@ export class ToastService {
     if (/error|danger|warn/i.test(classes) || /^error\b/i.test(message)) return 'error';
     if (/success/i.test(classes) || /^(copied|saved|created|updated)\b/i.test(message)) return 'success';
     return 'info';
+  }
+
+  private duplicateKey(message: string): string {
+    return message.trim().replace(/[.!?]+$/u, '').toLocaleLowerCase();
   }
 }

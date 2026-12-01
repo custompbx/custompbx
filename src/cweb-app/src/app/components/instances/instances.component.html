@@ -1,5 +1,5 @@
 <app-inner-header name="Instances" translationKey="navigation.instances" [loadCounter]="loadCounter()"></app-inner-header>
-<app-tab-nav ariaLabel="Instance sections" [tabs]="['List', 'Edit', 'Dump']"
+<app-tab-nav ariaLabel="Instance sections" [tabs]="['List', 'Edit']"
   [(selectedIndex)]="selectedIndex"></app-tab-nav>
 <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
 
@@ -49,4 +49,3 @@
         }
       </form>
     </div>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2"></div>

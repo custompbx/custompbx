@@ -81,13 +81,8 @@
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-    <form class="cpbx-form-panel" (ngSubmit)="onFifoSubmit()">
-      <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.name' | transloco }}</span>
-<input [placeholder]="'configuration.newFifoName' | transloco" required name="name" [(ngModel)]="newFifoName" class="cpbx-input">
-</label>
-      <button class="cpbx-button cpbx-button--primary" type="submit">{{ 'common.actions.submit' | transloco }}</button>
-    </form>
+    <app-add-name-form nameLabel="configuration.newFifoName" [create]="createFifo"
+      (showList)="selectedIndex = 0" />
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">

@@ -4,40 +4,27 @@ import (
 	"context"
 	"custompbx/altData"
 	"custompbx/altStruct"
-	"custompbx/daemonCache"
 	"custompbx/fsesl"
 	"custompbx/intermediateDB"
 	"custompbx/mainStruct"
+	"custompbx/sqlutil"
 	"custompbx/webcache"
 	"errors"
-	"fmt"
 	"github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"net"
+	"slices"
 	"strings"
 )
 
-const (
-	ConstEqual    = "="
-	ConstMore     = ">"
-	ConstLess     = "<"
-	ConstLike     = "LIKE"
-	ConstTotalSql = "COUNT(*) OVER() AS total"
-	ConstTotal    = "total"
-	ConstMoreOrEq = "=>"
-	ConstLessOrEq = "=<"
-	ConstNotEqual = "!="
-	ConstNotLike  = "NOT LIKE"
-)
-
-func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, error) {
-	if !daemonCache.State.CdrDatabaseConnection || db == nil {
-		StartDB()
-		if !daemonCache.State.CdrDatabaseConnection {
-			return nil, errors.New("no db connection")
-		}
+func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
+	ctx := context.Background()
+	pool := getCDRPool(ctx)
+	if pool == nil {
+		return nil, 0, errors.New("no db connection")
 	}
 	moduleName := webcache.GetWebSetting(webcache.CdrModule)
 	var mod *altStruct.ConfigurationsList
@@ -62,7 +49,7 @@ func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Or
 	}
 
 	if mod == nil {
-		return nil, errors.New("no config")
+		return nil, 0, errors.New("no config")
 	}
 
 	if table == "" {
@@ -75,7 +62,7 @@ func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Or
 			map[string]bool{"Parent": true, "Enabled": true},
 		)
 		if err != nil {
-			return nil, errors.New("no schema")
+			return nil, 0, errors.New("no schema")
 		}
 		for _, fieldI := range list {
 			field, ok := fieldI.(altStruct.ConfigCdrPgCsvSchema)
@@ -94,11 +81,11 @@ func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Or
 			map[string]bool{"Parent": true, "Enabled": true, "Name": true},
 		)
 		if err != nil || len(odbcTableI) == 0 {
-			return nil, errors.New("table not found")
+			return nil, 0, errors.New("table not found")
 		}
 		odbcTable, ok := odbcTableI[0].(altStruct.ConfigOdbcCdrTable)
 		if !ok {
-			return nil, errors.New("table not found")
+			return nil, 0, errors.New("table not found")
 		}
 
 		list, err := intermediateDB.GetByValue(
@@ -106,7 +93,7 @@ func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Or
 			map[string]bool{"Parent": true, "Enabled": true},
 		)
 		if list == nil {
-			return nil, errors.New("no schema")
+			return nil, 0, errors.New("no schema")
 		}
 		for _, fieldI := range list {
 			field, ok := fieldI.(altStruct.ConfigOdbcCdrTableField)
@@ -122,171 +109,104 @@ func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Or
 	}
 
 	if len(fieldsArr) == 0 {
-		return nil, errors.New("no columns to select")
+		return nil, 0, errors.New("no columns to select")
 	}
-	fieldsArr = append(fieldsArr, ConstTotalSql)
-
-	sql := squirrel.Select(fieldsArr...).From(table).Limit(uint64(limit)).Offset(uint64(offset)).PlaceholderFormat(squirrel.Dollar)
-	operandsMap := map[string]bool{ConstEqual: true, ConstMore: true, ConstLess: true, ConstLike: true, ConstMoreOrEq: true, ConstLessOrEq: true, ConstNotEqual: true, ConstNotLike: true}
-	for _, filter := range filters {
-		if !operandsMap[filter.Operand] {
-			log.Println(filter.Operand)
-			continue
-		}
-		var found bool
-		for _, field := range fieldsArr {
-			if filter.Field == field {
-				found = true
-				break
-			} else if filter.Field == ConstTotal {
-				found = true
-				break
-			}
-		}
-		if !found {
-			continue
-		}
-		switch filter.Operand {
-		case ConstEqual:
-			sql = sql.Where(squirrel.Eq{filter.Field: filter.FieldValue})
-		case ConstMore:
-			sql = sql.Where(squirrel.Gt{filter.Field: filter.FieldValue})
-		case ConstLess:
-			sql = sql.Where(squirrel.Lt{filter.Field: filter.FieldValue})
-		case ConstLike:
-			sql = sql.Where(squirrel.Like{filter.Field: filter.FieldValue})
-		case ConstMoreOrEq:
-			sql = sql.Where(squirrel.GtOrEq{filter.Field: filter.FieldValue})
-		case ConstLessOrEq:
-			sql = sql.Where(squirrel.LtOrEq{filter.Field: filter.FieldValue})
-		case ConstNotEqual:
-			sql = sql.Where(squirrel.NotEq{filter.Field: filter.FieldValue})
-		case ConstNotLike:
-			sql = sql.Where(squirrel.NotLike{filter.Field: filter.FieldValue})
-		default:
-			continue
-		}
-	}
-	if len(order.Fields) > 0 {
-		if order.Desc {
-			lastOne := order.Fields[len(order.Fields)-1]
-			lastOne = lastOne + " DESC"
-			order.Fields[len(order.Fields)-1] = lastOne
-		}
-		sql = sql.OrderBy(order.Fields...)
-	}
-	query, args, _ := sql.ToSql()
-	log.Println(query)
-	log.Println(args)
-	log.Println(args)
-	cdrs, err := db.Query(context.Background(), query, args...)
+	rows, total, err := selectCDRPage(ctx, pool, table, fieldsArr, limit, offset, filters, order)
 	if err != nil {
-		log.Printf("%+v", err)
-		return nil, errors.New("error on select")
+		return nil, 0, err
+	}
+	recordColumn := webcache.GetWebSetting(webcache.CdrFileServeColumn)
+	recordPath := webcache.GetWebSetting(webcache.CdrFileServerPath)
+	for _, row := range rows {
+		if path, ok := row[recordColumn].(string); ok && strings.TrimSpace(path) != "" {
+			row[recordColumn] = "./cdr/records/" + strings.TrimPrefix(path, recordPath)
+		}
+	}
+	return rows, total, nil
+}
+
+func selectCDRPage(ctx context.Context, pool *pgxpool.Pool, table string, fieldsArr []string, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
+	base := squirrel.Select().From(table).PlaceholderFormat(squirrel.Dollar)
+	for _, filter := range filters {
+		if predicate := sqlutil.RecordFilter(filter.Field, filter.Operand, filter.FieldValue, fieldsArr, "start_stamp"); predicate != nil {
+			base = base.Where(predicate)
+		}
+	}
+
+	var defaults, ties []string
+	if slices.Contains(fieldsArr, "start_stamp") {
+		defaults = append(defaults, "start_stamp DESC NULLS LAST")
+	}
+	for _, field := range []string{"id", "uuid"} {
+		if slices.Contains(fieldsArr, field) {
+			ties = append(ties, field+" DESC NULLS LAST")
+		}
+	}
+	if len(ties) == 0 {
+		// Configured CDR sources can omit both identifiers or point to a view.
+		ties = append(ties, "ROW("+strings.Join(fieldsArr, ", ")+")::text COLLATE \"C\"")
+	}
+	sorting := sqlutil.RecordOrder(order.Fields, order.Desc, fieldsArr, defaults, ties)
+	query, args, err := base.Columns(fieldsArr...).Column(sqlutil.RecordCountColumn).
+		OrderBy(sorting...).Limit(uint64(limit)).Offset(uint64(offset)).ToSql()
+	if err != nil {
+		return nil, 0, cdrSelectError(err)
+	}
+	cdrs, err := pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, cdrSelectError(err)
 	}
 	defer cdrs.Close()
-	/*colTypes, err := cdrs.ColumnTypes()
-	if err!= nil {
-		log.Printf("%+v", err)
-		return nil, errors.New("error on select")
-	}
-	var uuidToConvert []string
-	var inetToConvert []string
-	var enumToConvert []string
-	for i, s := range colTypes {
-		columnType := s.DatabaseTypeName()
-		switch columnType{
-		case "UUID":
-			uuidToConvert = append(uuidToConvert, fieldsArr[i])
-		case "INET":
-			inetToConvert = append(inetToConvert, fieldsArr[i])
-		case "ENUM":
-			enumToConvert = append(enumToConvert, fieldsArr[i])
-		}
-	}
-	*/
-	var total []map[string]interface{}
 
-	cdrRecordColumn := webcache.GetWebSetting(webcache.CdrFileServeColumn)
-	cdrRecordPath := webcache.GetWebSetting(webcache.CdrFileServerPath)
+	results := make([]map[string]interface{}, 0)
+	total := 0
+	fieldDescriptions := cdrs.FieldDescriptions()
 	for cdrs.Next() {
-		//var rows []interface{}
-		fieldDescriptions := cdrs.FieldDescriptions()
-		result := make(map[string]interface{})
-		res, err := cdrs.Values()
+		values, err := cdrs.Values()
 		if err != nil {
-			log.Printf("%+v", err)
-			continue
+			return nil, 0, cdrSelectError(err)
 		}
+		total = int(values[len(fieldsArr)].(int64))
+		result := make(map[string]interface{}, len(fieldDescriptions))
 		for i, desc := range fieldDescriptions {
-
-			//var str = reflect.New(reflect.TypeOf(reflect.Interface))
-			//rows = append(rows, &str)
-			/*			if string(desc.Name) == ConstTotalSql {
-						result[ConstTotal] = res[i]
-						continue
-					}*/
-
 			switch desc.DataTypeOID {
 			case pgtype.UUIDOID:
-				re, ok := res[i].([16]uint8)
+				value, ok := values[i].([16]byte)
 				if !ok {
-					result[string(desc.Name)] = nil
+					result[desc.Name] = nil
 					continue
 				}
-				ress, err := uuid.FromBytes(re[:])
-				if err != nil {
-					log.Println(err)
-					result[string(desc.Name)] = nil
-					continue
-				}
-				result[string(desc.Name)] = ress.String()
+				result[desc.Name] = uuid.UUID(value).String()
 			case pgtype.InetOID:
-				re, ok := res[i].(*net.IPNet)
+				value, ok := values[i].(*net.IPNet)
 				if !ok {
-					result[string(desc.Name)] = nil
+					result[desc.Name] = nil
 					continue
 				}
-				result[string(desc.Name)] = re.String()
+				result[desc.Name] = value.String()
 			default:
-				result[string(desc.Name)] = res[i]
+				result[desc.Name] = values[i]
 			}
-
 		}
-		/*err := cdrs.Scan(rows...)
-		if err != nil {
-			log.Printf("%+v", err)
-			continue
-		}*/
-		/*
-			for _, s := range uuidToConvert {
-				val, ok := result[s]
-				if !ok {
-					continue
-				}
-				var v interface{}
-				var rawValue = *(val.(*interface{}))
-				b, ok := rawValue.([]byte)
-				log.Println(s, b)
-				if ok {
-					v = b
-					log.Println(v, err)
-				} else {
-					v = val
-				}
-				result[s] = v
-			}
-		*/
-		replaceField, ok := result[cdrRecordColumn]
-		if ok {
-			var intFace interface{}
-			intFace = strings.Replace(fmt.Sprintf("%v", replaceField), cdrRecordPath, "./cdr/records/", 1)
-			if replaceField == intFace {
-				intFace = "./cdr/records/" + intFace.(string)
-			}
-			result[cdrRecordColumn] = &intFace
-		}
-		total = append(total, result)
+		results = append(results, result)
 	}
-	return total, nil
+	if err := cdrs.Err(); err != nil {
+		return nil, 0, cdrSelectError(err)
+	}
+	if len(results) == 0 && offset > 0 {
+		cdrs.Close()
+		query, args, err := base.Column("COUNT(*)").ToSql()
+		if err != nil {
+			return nil, 0, cdrSelectError(err)
+		}
+		if err := pool.QueryRow(ctx, query, args...).Scan(&total); err != nil {
+			return nil, 0, cdrSelectError(err)
+		}
+	}
+	return results, total, nil
+}
+
+func cdrSelectError(err error) error {
+	log.Println(err)
+	return errors.New("error on select")
 }

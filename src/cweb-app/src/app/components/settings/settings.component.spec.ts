@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import {provideMockActions} from '@ngrx/effects/testing';
+import {EMPTY} from 'rxjs';
 
 import { SettingsComponent } from './settings.component';
 
@@ -9,6 +11,7 @@ describe('SettingsComponent', () => {
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
       imports: [ SettingsComponent ],
+      providers: [provideMockActions(() => EMPTY)],
     })
     .compileComponents();
   }));

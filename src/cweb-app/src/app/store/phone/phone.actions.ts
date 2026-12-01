@@ -1,5 +1,4 @@
 import { Action } from '@ngrx/store';
-import {CDRActionTypes} from '../cdr/cdr.actions';
 import {createActionHelper} from '../../services/rxjs-helper/actions-helper';
 
 export enum AuthActionTypes {
@@ -10,7 +9,7 @@ export enum AuthActionTypes {
 }
 
 export class Failure implements Action {
-  readonly type = CDRActionTypes.UPDATE_FAILURE;
+  readonly type = AuthActionTypes.UPDATE_FAILURE;
   constructor(public payload: any) {}
 }
 

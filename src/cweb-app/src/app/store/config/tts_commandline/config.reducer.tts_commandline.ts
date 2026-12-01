@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.tts_commandline';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         tts_commandline: {
           ...state.tts_commandline,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotTtsCommandlineError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.tts_commandline,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          tts_commandline: {...state.tts_commandline, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          tts_commandline: {...state.tts_commandline, exists: action.payload.response.exists}
         };
       }
 
       if (!state.tts_commandline) {
-        state = {...state, tts_commandline: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, tts_commandline: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelTtsCommandlineParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.tts_commandline.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.tts_commandline.settings;
+      const settings = removeEntity(state.tts_commandline.settings, id);
 
       return {
         ...state,
         tts_commandline: {
-          ...state.tts_commandline, settings: {...rest, new: state.tts_commandline.settings.new || []},
+          ...state.tts_commandline, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         tts_commandline: <IsimpleModule>{
-          ...state.tts_commandline, settings: {...state.tts_commandline.settings, [data.id]: data},
+          ...state.tts_commandline, settings: upsertEntity(state.tts_commandline.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewTtsCommandlineParameter: {
-      const rest = [
-        ...state.tts_commandline.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.tts_commandline.settings);
 
       return {
         ...state,
         tts_commandline: {
-          ...state.tts_commandline, settings: {...state.tts_commandline.settings, new: rest},
+          ...state.tts_commandline, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewTtsCommandlineParameter: {
-      const rest = [
-        ...state.tts_commandline.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.tts_commandline.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.tts_commandline.settings, action.payload.index);
 
       return {
         ...state,
         tts_commandline: {
-          ...state.tts_commandline, settings: {...state.tts_commandline.settings, new: rest},
+          ...state.tts_commandline, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddTtsCommandlineParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.tts_commandline.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.tts_commandline.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.tts_commandline.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.tts_commandline.settings, data, action.payload.index);
 
       return {
         ...state,
         tts_commandline: <IsimpleModule>{
-          ...state.tts_commandline, settings: {...state.tts_commandline.settings, [data.id]: data, new: rest},
+          ...state.tts_commandline, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

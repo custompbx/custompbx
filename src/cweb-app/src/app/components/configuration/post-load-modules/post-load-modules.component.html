@@ -1,22 +1,21 @@
-<app-inner-header name="Post Load Modules" [loadCounter]="loadCounter()"></app-inner-header>
-@if (list()) {
-  <section class="cpbx-card">
-    <header class="cpbx-card__header">
-      <div class="cpbx-card__subtitle">Modules</div>
-    </header>
-    <div class="cpbx-card__content">
-      <h3>Load:</h3>
-      <app-key-value-pad-2 [exist]="list().modules"
-                           [items]="list().modules"
-                           [newItems]="list().newModules"
-                           [id]="null"
-                           [toCopy]="null"
-                           [dispatchersCallbacks]="globalSettingsDispatchers"
-                           [fieldsMask]="globalSettingsMask"
-      >
-      </app-key-value-pad-2>
-    </div>
-  </section>
+<app-inner-header name="Post Load Modules" [loadCounter]="loadCounter()" />
+<app-module-not-exists-banner [list]="list()" />
+@if (list().exists !== false) {
+  <app-tab-nav ariaLabel="Post Load Modules" ariaLabelKey="configuration.moduleSections"
+    [tabs]="['List', 'Add']" [tabKeys]="['common.tabs.list', 'common.tabs.add']" [(selectedIndex)]="selectedIndex" />
+  <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
+    <section class="cpbx-card">
+      <div class="cpbx-card__content">
+        <app-key-value-pad-2 [exist]="list().modules"
+          [items]="list().modules" [id]="null" [toCopy]="null"
+          [pending]="moduleAdd.busy()" [dispatchersCallbacks]="globalSettingsDispatchers" [fieldsMask]="globalSettingsMask" />
+      </div>
+    </section>
+  </div>
+  <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
+    <app-add-name-form #moduleAdd nameLabel="moduleAddUx.moduleName" [create]="createModule"
+      [suggestions]="moduleSuggestions()" [suggestionsStatus]="available.status()"
+      suggestionsUnavailableKey="moduleAddUx.catalogUnavailable" batchSuggestionLabel="moduleAddUx.pickModule"
+      (suggestionsOpened)="available.load()" (showList)="selectedIndex = 0" />
+  </div>
 }
-
-

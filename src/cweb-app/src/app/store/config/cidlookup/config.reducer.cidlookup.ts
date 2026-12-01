@@ -1,5 +1,6 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.cidlookup';
 
 export function reducer(state = initialState, action: All): State {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         cidlookup: {
           ...state.cidlookup,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotCidlookupError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.cidlookup,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          cidlookup: {...state.cidlookup, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          cidlookup: {...state.cidlookup, exists: action.payload.response.exists}
         };
       }
 
       if (!state.cidlookup) {
-        state = {...state, cidlookup: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, cidlookup: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelCidlookupParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.cidlookup.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.cidlookup.settings;
 
       return {
         ...state,
         cidlookup: {
-          ...state.cidlookup, settings: {...rest, new: state.cidlookup.settings.new || []},
+          ...state.cidlookup, settings: removeEntity(state.cidlookup.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +73,40 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         cidlookup: <IsimpleModule>{
-          ...state.cidlookup, settings: {...state.cidlookup.settings, [data.id]: data},
+          ...state.cidlookup, settings: upsertEntity(state.cidlookup.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewCidlookupParameter: {
-      const rest = [
-        ...state.cidlookup.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         cidlookup: {
-          ...state.cidlookup, settings: {...state.cidlookup.settings, new: rest},
+          ...state.cidlookup, settings: appendDraft(state.cidlookup.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewCidlookupParameter: {
-      const rest = [
-        ...state.cidlookup.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.cidlookup.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         cidlookup: {
-          ...state.cidlookup, settings: {...state.cidlookup.settings, new: rest},
+          ...state.cidlookup, settings: dropDraft(state.cidlookup.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddCidlookupParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.cidlookup.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.cidlookup.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.cidlookup.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         cidlookup: <IsimpleModule>{
-          ...state.cidlookup, settings: {...state.cidlookup.settings, [data.id]: data, new: rest},
+          ...state.cidlookup, settings: commitDraft(state.cidlookup.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

@@ -1,13 +1,19 @@
-import {Component, Input, OnInit} from '@angular/core';
+import {Component, EventEmitter, Input, OnInit, Output} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {DragDropModule} from '@angular/cdk/drag-drop';
-import {AbstractControl, FormsModule} from '@angular/forms';
+import {AbstractControl, FormsModule, NgForm} from '@angular/forms';
 import {CdkDragDrop} from '@angular/cdk/drag-drop';
 import {ConfirmationService} from '../../services/confirmation.service';
 import {resolvePositionedReorder} from '../../utils/reorder';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {NameAutocompleteComponent, NameSuggestion} from '../name-autocomplete/name-autocomplete.component';
 
 type FieldSlot = 'name' | 'value' | 'extraField1' | 'extraField2' | 'extraField3' | 'extraField4' | 'extraField5' | 'extraField6' | 'extraField7';
+export interface DuplicateNameField {
+  name: string;
+  slot: FieldSlot;
+}
+
 type FieldSize = 'sm' | 'md' | 'wide';
 type FieldConfig = {
   slot: FieldSlot,
@@ -22,7 +28,7 @@ type FieldConfig = {
 
 @Component({
 standalone: true,
-  imports: [CommonModule, DragDropModule, FormsModule, TranslocoPipe],
+  imports: [CommonModule, DragDropModule, FormsModule, TranslocoPipe, NameAutocompleteComponent],
     selector: 'app-key-value-pad-2',
     templateUrl: './key-value-pad-2.component.html',
     styleUrls: ['./key-value-pad-2.component.css']
@@ -49,6 +55,9 @@ export class KeyValuePad2Component implements OnInit {
   @Input() grandParentId: number;
   @Input() pending = false;
   @Input() sortable = false;
+  @Input() duplicateNameField?: DuplicateNameField;
+  @Input() nameSuggestions: readonly NameSuggestion[] | null = null;
+  @Output() readonly nameSuggestionsOpened = new EventEmitter<void>();
   public filterText = '';
   protected readonly fieldSlots: FieldSlot[] = [
     'name',
@@ -71,103 +80,6 @@ export class KeyValuePad2Component implements OnInit {
     if (!this.fieldsMask) {
       this.fieldsMask = {name: {name: 'name'}, value: {name: 'value'}};
     }
-  }
-
-  isReadyToSend(
-    nameObject: AbstractControl,
-    valueObject: AbstractControl,
-    valueObject1: AbstractControl,
-    valueObject2: AbstractControl,
-    valueObject3: AbstractControl,
-    valueObject4: AbstractControl,
-    valueObject5: AbstractControl,
-    valueObject6: AbstractControl,
-    valueObject7: AbstractControl,
-  ): boolean {
-    const optionalControls = this.presentControls(
-      valueObject,
-      valueObject1,
-      valueObject2,
-      valueObject3,
-      valueObject4,
-      valueObject5,
-      valueObject6,
-      valueObject7,
-    );
-    return !!nameObject && nameObject.valid && this.hasDirtyValidControl(nameObject, ...optionalControls);
-  }
-
-  canSaveExisting(
-    item: any,
-    nameObject: AbstractControl,
-    valueObject: AbstractControl,
-    valueObject1: AbstractControl,
-    valueObject2: AbstractControl,
-    valueObject3: AbstractControl,
-    valueObject4: AbstractControl,
-    valueObject5: AbstractControl,
-    valueObject6: AbstractControl,
-    valueObject7: AbstractControl,
-  ): boolean {
-    return this.isReadyToSend(
-      nameObject,
-      valueObject,
-      valueObject1,
-      valueObject2,
-      valueObject3,
-      valueObject4,
-      valueObject5,
-      valueObject6,
-      valueObject7,
-    ) && !this.nameValidationMessage(nameObject?.value, item?.id);
-  }
-
-  isNewReadyToSend(
-    nameObject: AbstractControl,
-    valueObject: AbstractControl,
-    valueObject1: AbstractControl,
-    valueObject2: AbstractControl,
-    valueObject3: AbstractControl,
-    valueObject4: AbstractControl,
-    valueObject5: AbstractControl,
-    valueObject6: AbstractControl,
-    valueObject7: AbstractControl,
-  ): boolean {
-    return !!nameObject && nameObject.valid && this.presentControls(
-      valueObject,
-      valueObject1,
-      valueObject2,
-      valueObject3,
-      valueObject4,
-      valueObject5,
-      valueObject6,
-      valueObject7,
-    ).every((control) => control.disabled || control.valid);
-  }
-
-  canAddNew(
-    index: number,
-    nameObject: AbstractControl,
-    valueObject: AbstractControl,
-    valueObject1: AbstractControl,
-    valueObject2: AbstractControl,
-    valueObject3: AbstractControl,
-    valueObject4: AbstractControl,
-    valueObject5: AbstractControl,
-    valueObject6: AbstractControl,
-    valueObject7: AbstractControl,
-  ): boolean {
-    return this.isNewReadyToSend(
-      nameObject,
-      valueObject,
-      valueObject1,
-      valueObject2,
-      valueObject3,
-      valueObject4,
-      valueObject5,
-      valueObject6,
-      valueObject7,
-    ) && !this.nameValidationMessage(nameObject?.value, null, index);
   }
 
   isArray(obj: any): boolean {
@@ -225,7 +137,7 @@ export class KeyValuePad2Component implements OnInit {
     return option === '' ? this.transloco.translate('common.default') : option;
   }
 
-  controlName(prefix: 'item' | 'newItem', field: FieldConfig, idOrIndex: number): string {
+  controlName(prefix: 'item' | 'newItem', field: Pick<FieldConfig, 'slot'>, idOrIndex: number): string {
     const suffix = field.slot === 'name'
       ? 'Name'
       : field.slot === 'value'
@@ -263,28 +175,25 @@ export class KeyValuePad2Component implements OnInit {
     return item?.[field.name];
   }
 
-  isFieldDisabled(item: any, field: FieldConfig): boolean {
-    return !item?.enabled || this.disIf(field.depend, field.value);
+  isFieldDisabled(item: any, field: FieldConfig, editedName?: string): boolean {
+    const dependency = field.depend === this.fieldsMask.name.name
+      ? editedName ?? item?.[field.depend]
+      : item?.[field.depend];
+    return !item?.enabled || this.hasUnmetFieldDependency(field, dependency);
   }
 
   isNewFieldDisabled(item: any, field: FieldConfig): boolean {
-    return this.disIf(item?.[field.depend], field.value);
+    return this.hasUnmetFieldDependency(field, item?.[field.depend]);
   }
 
-  canSaveExistingForm(form: any, item: any): boolean {
+  private hasUnmetFieldDependency(field: FieldConfig, value: unknown): boolean {
+    return !!field.depend && this.normalizeName(value) !== this.normalizeName(field.value);
+  }
+
+  canSaveExistingForm(form: NgForm, item: any): boolean {
     const controls = this.fieldConfigs().map((field) => form.controls[this.controlName('item', field, item.id)]);
-    return this.canSaveExisting(
-      item,
-      controls[0],
-      controls[1],
-      controls[2],
-      controls[3],
-      controls[4],
-      controls[5],
-      controls[6],
-      controls[7],
-      controls[8],
-    );
+    return !!controls[0]?.valid && this.hasDirtyValidControl(...controls.filter(Boolean))
+      && !this.rowNameValidationMessage(form, 'item', item.id);
   }
 
   saveExistingFromForm(form: any, item: any): void {
@@ -292,20 +201,10 @@ export class KeyValuePad2Component implements OnInit {
     this.updateItem(item.id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]);
   }
 
-  canAddNewForm(form: any, index: number): boolean {
-    const controls = this.fieldConfigs().map((field) => form.controls[this.controlName('newItem', field, index)]);
-    return this.canAddNew(
-      index,
-      controls[0],
-      controls[1],
-      controls[2],
-      controls[3],
-      controls[4],
-      controls[5],
-      controls[6],
-      controls[7],
-      controls[8],
-    );
+  canAddNewForm(form: NgForm, index: number): boolean {
+    const [name, ...values] = this.fieldConfigs().map((field) => form.controls[this.controlName('newItem', field, index)]);
+    return !!name?.valid && values.filter(Boolean).every((control) => control.disabled || control.valid)
+      && !this.rowNameValidationMessage(form, 'newItem', index);
   }
 
   addNewFromForm(form: any, index: number): void {
@@ -446,10 +345,6 @@ export class KeyValuePad2Component implements OnInit {
     this.dispatchersCallbacks['dropNewItem'](this.id, index);
   }
 
-  disIf(name: string, value: string): boolean {
-    return name !== value;
-  }
-
   onlyValues(obj: object): Array<any> {
     if (!obj) {
       return [];
@@ -490,8 +385,12 @@ export class KeyValuePad2Component implements OnInit {
     return (this.newItems || []).some((item) => !!item);
   }
 
-  isRowDirty(form: any, id: number): boolean {
-    return this.controlsForItem(form, id).some((control) => control?.dirty);
+  isRowDirty(form: NgForm, item: any): boolean {
+    return this.fieldConfigs().some(field => {
+      const control = form.controls[this.controlName('item', field, item.id)];
+      return control?.dirty && !control.disabled &&
+        String(this.trimValue(control.value) ?? '') !== String(this.itemFieldValue(item, field) ?? '');
+    });
   }
 
   markItemPristine(form: any, id: number): void {
@@ -511,19 +410,40 @@ export class KeyValuePad2Component implements OnInit {
     this.markItemPristine(form, item.id);
   }
 
-  nameValidationMessage(name: string, id?: number, newIndex?: number): string | null {
+  rowNameValidationMessage(form: NgForm, prefix: 'item' | 'newItem', idOrIndex: number): string | null {
+    const name = form.controls[this.controlName(prefix, {slot: 'name'}, idOrIndex)];
+    if (!name) return null;
+    const field = this.secondaryNameSlot(this.normalizeName(name.value));
+    const secondary = field ? form.controls[this.controlName(prefix, {slot: field}, idOrIndex)]?.value : undefined;
+    return prefix === 'item'
+      ? this.nameValidationMessage(name.value, idOrIndex, undefined, secondary)
+      : this.nameValidationMessage(name.value, undefined, idOrIndex, secondary);
+  }
+
+  nameValidationMessage(name: string, id?: number, newIndex?: number, secondary?: string): string | null {
     const normalizedName = this.normalizeName(name);
     if (!normalizedName) {
       return this.transloco.translate('common.nameRequired');
     }
-    if (this.hasDuplicateName(normalizedName, id, newIndex)) {
-      return this.transloco.translate('common.duplicateName');
+    const slot = this.secondaryNameSlot(normalizedName);
+    const fieldName = slot && this.fieldsMask[slot]?.name;
+    const sameKey = (item: Record<string, unknown>, value: unknown) =>
+      this.normalizeName(value) === normalizedName
+      && (!fieldName || (this.trimValue(item[fieldName]) ?? '') === (this.trimValue(secondary) ?? ''));
+    const duplicate = this.itemValues(this.items).some(item =>
+      item.id !== id && sameKey(item, item[this.fieldsMask.name.name]))
+      || (this.newItems || []).some((item, index) =>
+        item && index !== newIndex && sameKey(item, item.name));
+    if (duplicate) {
+      return fieldName
+        ? this.transloco.translate('common.duplicateNameAndField', {field: fieldName})
+        : this.transloco.translate('common.duplicateName');
     }
     return null;
   }
 
-  private presentControls(...controls: AbstractControl[]): AbstractControl[] {
-    return controls.filter(Boolean);
+  private secondaryNameSlot(name: string): FieldSlot | undefined {
+    return this.duplicateNameField?.name === name ? this.duplicateNameField.slot : undefined;
   }
 
   displayValues(obj: object): Array<any> {
@@ -622,26 +542,6 @@ export class KeyValuePad2Component implements OnInit {
       {name: this.fieldsMask.extraField6?.name, value: this.trimValue(values[5])},
       {name: this.fieldsMask.extraField7?.name, value: this.trimValue(values[6])},
     ].filter((entry) => !!entry.name);
-  }
-
-  private hasDuplicateName(name: string, id?: number, newIndex?: number): boolean {
-    const existingDuplicate = this.onlyValues(this.items).some((item) => {
-      if (!item?.id || item.id === id || this.isArray(item)) {
-        return false;
-      }
-      return this.normalizeName(item?.[this.fieldsMask.name.name]) === name;
-    });
-
-    if (existingDuplicate) {
-      return true;
-    }
-
-    return (this.newItems || []).some((item, index) => {
-      if (!item || index === newIndex) {
-        return false;
-      }
-      return this.normalizeName(item.name) === name;
-    });
   }
 
   private itemDisplayName(item: any): string {

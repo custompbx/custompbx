@@ -5,7 +5,6 @@ import {AppState} from '../../store/app.states';
 import {WsDataService} from '../ws-data.service';
 import {dispatchWhenConnected} from './dispatch-when-connected';
 import {GetDashboard, SubscriptionList} from '../../store/dataFlow/dataFlow.actions';
-import {GetModules} from '../../store/config/config.actions';
 
 @Injectable({
   providedIn: 'root'
@@ -19,8 +18,7 @@ export class GetDataFlowDataService  {
 
   resolve(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): any {
     return dispatchWhenConnected(this.ws, () => {
-      this.store.dispatch(new SubscriptionList({values: [new GetDashboard(null).type, new GetModules(null).type]}));
-      this.store.dispatch(new GetModules(null));
+      this.store.dispatch(new SubscriptionList({values: [new GetDashboard(null).type]}));
       this.store.dispatch(new GetDashboard(null));
     });
   }

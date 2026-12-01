@@ -1,9 +1,13 @@
-import { Component, OnDestroy, OnInit, inject, computed, effect } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { select, Store } from '@ngrx/store';
-import { AppState, selectConfigurationState } from '../../../store/app.states';
+import { Component, OnDestroy, OnInit, inject, effect } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../../store/app.states';
 import { AbstractControl, FormsModule } from '@angular/forms';
-import {IcdrPgCsv, Ifield, Iitem, State} from '../../../store/config/config.state.struct';
+import {Ifield, Iitem} from '../../../store/config/config.state.struct';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
 import {
   AddCdrPgCsvField,
@@ -34,22 +38,9 @@ export class CdrPgCsvComponent implements OnInit, OnDestroy {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        cdr_pg_csv: {} as IcdrPgCsv,
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from Signals ---
-  public list = computed(() => this.configState().cdr_pg_csv);
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().cdr_pg_csv?.errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('cdr_pg_csv'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('cdr_pg_csv'));
 
   // --- Local Component State (Variables) ---
   private newItemName: string = '';

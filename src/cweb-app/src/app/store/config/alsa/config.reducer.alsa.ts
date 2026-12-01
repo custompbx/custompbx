@@ -1,4 +1,5 @@
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.alsa';
 
 export function reducer(state = initialState, action: All): State {
@@ -12,7 +13,7 @@ export function reducer(state = initialState, action: All): State {
         alsa: {
           ...state.alsa,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotAlsaError: {
@@ -22,7 +23,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.alsa,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -31,13 +31,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          alsa: {...state.alsa, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          alsa: {...state.alsa, exists: action.payload.response.exists}
         };
       }
 
       if (!state.alsa) {
-        state = {...state, alsa: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, alsa: <IsimpleModule>{}};
       }
 
       return {
@@ -48,25 +47,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelAlsaParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.alsa.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.alsa.settings;
 
       return {
         ...state,
         alsa: {
-          ...state.alsa, settings: {...rest, new: state.alsa.settings?.new || []},
+          ...state.alsa, settings: removeEntity(state.alsa.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -77,68 +72,43 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         alsa: <IsimpleModule>{
-          ...state.alsa, settings: {...state.alsa.settings, [data.id]: data},
+          ...state.alsa, settings: upsertEntity(state.alsa.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewAlsaParameter: {
-      const rest = [
-        ...state.alsa.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         alsa: {
-          ...state.alsa, settings: {...state.alsa.settings, new: rest},
+          ...state.alsa, settings: appendDraft(state.alsa.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewAlsaParameter: {
-      const rest = [
-        ...state.alsa.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.alsa.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         alsa: {
-          ...state.alsa, settings: {...state.alsa.settings, new: rest},
+          ...state.alsa, settings: dropDraft(state.alsa.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddAlsaParameter: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-      let rest = [...state.alsa.settings?.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.alsa.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.alsa.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         alsa: <IsimpleModule>{
-          ...state.alsa, settings: {...state.alsa.settings, [data.id]: data, new: rest},
+          ...state.alsa, settings: commitDraft(state.alsa.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

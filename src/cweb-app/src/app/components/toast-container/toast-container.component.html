@@ -1,11 +1,13 @@
-<div class="toast-stack" [attr.aria-label]="'common.notifications' | transloco">
+<div class="toast-stack" role="region" [attr.aria-label]="'common.notifications' | transloco">
   @for (item of toast.messages(); track item.id) {
     <div
       class="toast"
       [class.toast--success]="item.tone === 'success'"
       [class.toast--warning]="item.tone === 'warning'"
       [class.toast--error]="item.tone === 'error'"
-      [attr.role]="item.tone === 'error' ? 'alert' : 'status'">
+      [attr.role]="item.tone === 'error' ? 'alert' : 'status'"
+      [attr.aria-live]="item.tone === 'error' ? 'assertive' : 'polite'"
+      aria-atomic="true">
       <span class="toast__indicator" aria-hidden="true"></span>
       <span class="toast__message">{{ item.message }}</span>
       <button class="toast__close" type="button" [attr.aria-label]="'common.dismissNotification' | transloco" (click)="toast.dismiss(item.id)">×</button>

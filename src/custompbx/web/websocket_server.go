@@ -1,13 +1,13 @@
 package web
 
 import (
+	"context"
 	"crypto/rand"
 	"custompbx/altStruct"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
-	"custompbx/webcache"
 	"encoding/json"
 	"fmt"
 	"github.com/custompbx/hepparser"
@@ -18,8 +18,13 @@ import (
 	"time"
 )
 
+// Leave time for the response to reach the client before its 15-second timeout.
+const websocketOperationTimeout = 12 * time.Second
+
 var eventChannel chan interface{}
 var messageUserLookup = findUser
+var messageDispatcher = dispatchMessage
+var passwordLoginAttempts = newLoginAttempts(time.Now)
 
 func onlyAdminGroup() []int {
 	return []int{mainStruct.GetAdminId()}
@@ -87,7 +92,7 @@ func TimeEvents() {
 			}
 
 		case <-twoSecondsTick:
-			b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: &mainStruct.Dashboard{DashboardData: webcache.GetDashboardData()}})
+			b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: dashboardSnapshot()})
 		}
 	}
 }
@@ -118,7 +123,16 @@ func HubMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(b.Metrics()); err != nil {
+	type runtimeMetrics struct {
+		webStruct.HubMetrics
+		Dependencies daemonCache.Metrics `json:"dependencies"`
+		Operations   RegistryMetrics     `json:"operations"`
+	}
+	if err := json.NewEncoder(w).Encode(runtimeMetrics{
+		HubMetrics:   b.Metrics(),
+		Dependencies: daemonCache.MetricsSnapshot(),
+		Operations:   coreEvents.Metrics(),
+	}); err != nil {
 		log.Printf("component=websocket operation=write_metrics error=%q", err)
 	}
 }
@@ -130,20 +144,39 @@ func tokenGenerator() string {
 }
 
 func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
+	requestID := ""
+	event := ""
+	if msg != nil {
+		event = msg.Event
+		if msg.Data != nil {
+			requestID = msg.Data.RequestID
+		}
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			wsContext.RecordHandlerFailure()
-			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler error=%v", wsContext.ID, wsContext.UserID(), r)
+			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler panic_type=%T", wsContext.ID, wsContext.UserID(), r)
 			log.Printf("component=websocket connection_id=%d user_id=%d operation=message_handler stacktrace=%q", wsContext.ID, wsContext.UserID(), string(debug.Stack()))
+			response := codedErrorResponse(event, errorCodeInternal, "operation failed", false)
+			sendWSResponse(wsContext, &response, requestID)
 		}
 	}()
-	if err := msg.Validate(); err != nil {
+	if msg == nil {
 		wsContext.RecordHandlerFailure()
-		sendWSResponse(wsContext, &webStruct.UserResponse{Error: "invalid message", MessageType: "none"})
+		response := codedErrorResponse(event, errorCodeInvalidMessage, "invalid message", false)
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
-	if !daemonCache.State.DatabaseConnection {
-		sendWSResponse(wsContext, &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: webStruct.BroadcastConnection})
+	if err := msg.Validate(); err != nil {
+		wsContext.RecordHandlerFailure()
+		response := codedErrorResponse(event, errorCodeInvalidMessage, "invalid message", false)
+		sendWSResponse(wsContext, &response, requestID)
+		return
+	}
+	if !daemonCache.DatabaseConnected() {
+		response := codedErrorResponse(msg.Event, errorCodeDependencyUnavailable, "database temporarily unavailable", true)
+		response.Daemon = daemonCache.Snapshot()
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
 
@@ -153,45 +186,55 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 
 	// first check if it login request
 	if msg.Event == eventLogin {
-		resp := checkLogin(msg.Data)
-		sendWSResponse(wsContext, &resp)
+		resp := passwordLoginAttempts.authenticate(msg.Data, checkLogin)
+		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}
 	// allow without token
 	if msg.Event == "get_status" {
-		resp := webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection"}
-		sendWSResponse(wsContext, &resp)
+		resp := webStruct.UserResponse{Daemon: daemonCache.Snapshot(), MessageType: "connection"}
+		sendWSResponse(wsContext, &resp, requestID)
 		return
 	}
-	log.Println("EVENT: ", msg.Event)
+	log.Printf("component=websocket connection_id=%d user_id=%d operation=%q result=received", wsContext.ID, wsContext.UserID(), msg.Event)
 
 	// find user by token
 	user, response := messageUserLookup(msg.Data)
 	if user == nil {
-		log.Println("EVENT: ", msg.Event, "NO USER")
-		sendWSResponse(wsContext, &response)
+		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
 	subsResp := subscribeUser(msg.Data)
 	if subsResp != nil {
-		log.Println("EVENT: ", msg.Event, "NO SUBS")
-		sendWSResponse(wsContext, subsResp)
+		sendWSResponse(wsContext, subsResp, requestID)
 		return
 	}
 
-	resp := dispatchMessage(msg.Data, wsContext)
-	sendWSResponse(wsContext, &resp)
+	ctx, cancel := context.WithTimeout(context.Background(), websocketOperationTimeout)
+	defer cancel()
+	msg.Data.RequestContext = ctx
+	resp := messageDispatcher(msg.Data, wsContext)
+	sendWSResponse(wsContext, &resp, requestID)
 }
-
 func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
 	if registeredResponse, ok := coreEvents.Dispatch(data, wsContext); ok {
 		return registeredResponse
 	}
-	return messageMainHandler(data)
+	return correlateEventResponse(data.Event, messageMainHandler(data))
 }
 
-func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse) {
+func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse, requestID string) {
+	if resp == nil {
+		return
+	}
+	correlateRequestResponse(resp, requestID)
 	if !wsContext.Enqueue(resp) {
 		_ = wsContext.CloseWithReason("outbound queue full")
+	}
+}
+
+func correlateRequestResponse(resp *webStruct.UserResponse, requestID string) {
+	if resp != nil {
+		resp.RequestID = requestID
 	}
 }

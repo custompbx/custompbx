@@ -1,0 +1,96 @@
+<form class="record-search-form" (ngSubmit)="submit()">
+  @if (dateField()) {
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{'ui.dateFrom' | transloco}}</span>
+      <input type="date" class="cpbx-input" name="from" [ngModel]="from" (ngModelChange)="setDate('from', $event)" [attr.max]="until || null">
+    </label>
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{'ui.dateTo' | transloco}}</span>
+      <input type="date" class="cpbx-input" name="until" [ngModel]="until" (ngModelChange)="setDate('until', $event)" [attr.min]="from || null">
+    </label>
+    <div class="record-periods" role="group" [attr.aria-label]="'workspaceUx.quickPeriods' | transloco">
+      @for (option of periods; track option.id) {
+        <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="loading()"
+          [attr.aria-pressed]="period === option.id" (click)="usePeriod(option.id)">{{option.label | transloco}}</button>
+      }
+    </div>
+  }
+  @for (field of textFields(); track field.name) {
+    <label class="cpbx-field cpbx-field--md">
+      <span class="cpbx-label">{{field.label | transloco}}</span>
+      <input type="search" class="cpbx-input" [name]="field.name" [(ngModel)]="values[field.name]">
+    </label>
+  }
+  @if (mode() === 'hep') {
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{'ui.sipMethod' | transloco}}</span>
+      <select class="cpbx-select" name="method" [(ngModel)]="method">
+        <option value="">—</option>
+        @for (option of methods; track option) {
+          <option [value]="option">{{option}}</option>
+        }
+      </select>
+    </label>
+  }
+  @if (mode() === 'logs') {
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{'recordsUx.logLevel' | transloco}}</span>
+      <select class="cpbx-select" name="level" [(ngModel)]="level">
+        <option value="">—</option>
+        @for (option of logLevels; track option.value) {
+          <option [value]="option.value">{{option.label}}</option>
+        }
+      </select>
+    </label>
+  }
+  <button class="cpbx-button cpbx-button--primary" type="submit" [disabled]="loading() || invalidRange()">
+    {{'ui.getRecords' | transloco}}
+  </button>
+  @if (canReset()) {
+    <button class="cpbx-button cpbx-button--secondary" type="button" [disabled]="loading()" (click)="resetFilters()">
+      {{'workspaceUx.resetFilters' | transloco}}
+    </button>
+  }
+  @if (invalidRange()) {
+    <span class="form-field-error" role="alert">{{'ui.invalidDateRange' | transloco}}</span>
+  }
+</form>
+<div [class.record-query-summary]="loading() || failed()">
+  <span role="status" [class.form-field-error]="failed()">
+    @if (loading()) {
+      {{'common.loading' | transloco}}
+    } @else if (failed()) {
+      {{'workspaceUx.recordsFailed' | transloco}}
+    }
+  </span>
+  @if (failed() && !loading()) {
+    <button class="cpbx-button cpbx-button--secondary" type="button" (click)="retry.emit()">{{'workspaceUx.retry' | transloco}}</button>
+  }
+</div>
+@if (instanceLabel() || result()) {
+  <div class="record-query-summary">
+    @if (instanceLabel(); as instance) {
+      <span>{{'ui.activeInstance' | transloco}} {{instance}}</span>
+    }
+    @if (result(); as query) {
+      <span>{{'ui.lastUpdated' | transloco}} {{query.loadedAt | date:'mediumTime'}}</span>
+      @if (appliedFilters().length) {
+        <div class="record-query-filters">
+          <span>{{'ui.appliedFilters' | transloco}}</span>
+          @for (chip of appliedFilters(); track chip.filters[0]) {
+            @let label = chip.label ? (chip.label | transloco) : chip.field;
+            <span class="cpbx-chip">
+              <span>{{label}}
+                @if (chip.operatorLabel) { {{chip.operatorLabel | transloco}} }
+                @else if (chip.operator) { {{chip.operator}} }
+                @if (chip.value) { <bdi>{{chip.value}}</bdi> }
+              </span>
+              <button class="cpbx-chip__remove" type="button" [disabled]="loading()" (click)="removeApplied(chip)"
+                [attr.aria-label]="'workspaceUx.removeFilter' | transloco:{filter: label}">×</button>
+            </span>
+          }
+        </div>
+      }
+    }
+  </div>
+}

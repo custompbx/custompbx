@@ -1,8 +1,7 @@
-import { Component, OnDestroy, OnInit, ViewChild, inject, signal, computed, effect } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, OnInit, inject, effect } from '@angular/core';
 
-import { select, Store } from '@ngrx/store';
-import { AppState, selectDirectoryState } from '../../../store/app.states';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../../store/app.states';
 import {
   GetDirectoryDomainDetails,
   StoreAddNewDirectoryDomainParameter,
@@ -32,13 +31,21 @@ import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {KeyValuePadComponent} from "../../key-value-pad/key-value-pad.component";
 import {CodeEditorComponent} from "../../code-editor/code-editor.component";
-import {State} from "../../../store/directory/directory.reducers";
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
+import {
+  selectDirectoryDomainDetails,
+  selectDirectoryDomains,
+  selectDirectoryError,
+} from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
+import {FreeswitchVariableNames} from '../../../services/freeswitch-variable-names.service';
 
 @Component({
   standalone: true,
-  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [FormsModule, InnerHeaderComponent, KeyValuePadComponent, CodeEditorComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-domains',
+  providers: [FreeswitchVariableNames],
   templateUrl: './domains.component.html',
   styleUrls: ['./domains.component.css']
 })
@@ -49,27 +56,15 @@ export class DomainsComponent implements OnInit {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private i18n = inject(TranslocoService);
+  private requestTracker = inject(WsRequestTrackerService);
 
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    {
-      initialValue: {
-        domains: {},
-        users: {},
-        webUsersTemplates: {},
-        templatesItems: {},
-        errorMessage: null,
-        loadCounter: 0
-      } as State
-    }
-  );
-
-  public domainsList = computed(() => this.directoryState().domains || []);
-  public listDetails = computed(() => this.directoryState().domainDetails || {});
-  public loadCounter = computed(() => this.directoryState().loadCounter || 0);
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  public domainsList = this.store.selectSignal(selectDirectoryDomains);
+  public listDetails = this.store.selectSignal(selectDirectoryDomainDetails);
+  readonly variableNames = inject(FreeswitchVariableNames);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
-  public newDomainName = signal(''); // Local input state now a signal
   public selectedIndex: number = 0;
   public toCopy: number;
   public domainParamDispatchers: object;
@@ -80,16 +75,13 @@ export class DomainsComponent implements OnInit {
   // NOTE: lastErrorMessage is now read directly from directoryState()
   // --- Effect for Side Effects (Replaces Subscription logic) ---
   private domainEffect = effect(() => {
-    const errorMessage = this.directoryState().errorMessage;
+    const errorMessage = this.directoryError();
 
     if (errorMessage) {
       this._snackBar.open('Error: ' + errorMessage + '!', null, {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // If the error message clears, reset the new domain name input
-      this.newDomainName.set('');
     }
   });
 
@@ -134,10 +126,7 @@ export class DomainsComponent implements OnInit {
     return nameObject && valueObject && (nameObject.dirty || valueObject.dirty) && nameObject.valid && valueObject.valid;
   }
 
-  onDomainSubmit() {
-    // Read the signal value using newDomainName()
-    this.store.dispatch(new AddDirectoryDomain({ name: this.newDomainName() }));
-  }
+  readonly createDomain = (name: string) => new AddDirectoryDomain({name});
 
   ImportXMLDomain() {
     this.store.dispatch(new ImportXMLDomain({ file: this.XMLBody }));

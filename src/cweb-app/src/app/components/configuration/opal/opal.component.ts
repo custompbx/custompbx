@@ -1,9 +1,13 @@
-import {Component, inject, signal, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Iitem, Iopal, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -23,10 +27,11 @@ import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-opal',
   templateUrl: './opal.component.html',
   styleUrls: ['./opal.component.css']
@@ -37,14 +42,10 @@ export class OpalComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
+  public list = this.store.selectSignal(createConfigurationModuleSelector('opal'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('opal'));
 
-  public list = computed(() => this.configsSignal().opal || {} as Iopal);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
-
-  public newListenerName = signal<string>('');
   public selectedIndex: number = 0;
   private panelCloser: {[key: string]: boolean} = {};
   public toCopyListener: number = 0;
@@ -146,9 +147,7 @@ export class OpalComponent {
     this.store.dispatch(new StoreDropNewOpalListenerParameter({id: parentId, index: index}));
   }
 
-  onListenerSubmit() {
-    this.store.dispatch(new AddOpalListener({name: this.newListenerName()}));
-  }
+  readonly createListener = (name: string) => new AddOpalListener({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

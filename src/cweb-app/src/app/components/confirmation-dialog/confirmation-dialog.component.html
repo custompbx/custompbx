@@ -1,5 +1,5 @@
 @if (confirmation.request(); as request) {
-  <div class="confirmation-backdrop" (click)="confirmation.close(false)">
+  <div class="confirmation-backdrop" (click)="close(false)">
     <section
       class="confirmation-dialog"
       role="alertdialog"
@@ -13,12 +13,14 @@
         <p id="confirmation-message">{{ message() }}</p>
       </div>
       <div class="confirmation-dialog__actions">
-        <button class="cpbx-button cpbx-button--secondary" type="button" autofocus (click)="confirmation.close(false)">
+        <button class="cpbx-button cpbx-button--secondary" type="button" data-initial-focus (click)="close(false)">
           {{ request.data.cancelText || 'Cancel' }}
         </button>
-        <button class="cpbx-button cpbx-button--danger" type="button" (click)="confirmation.close(true)">
-          {{ request.data.confirmText || 'Confirm' }}
-        </button>
+        @if (!request.data.dismissOnly) {
+          <button class="cpbx-button cpbx-button--danger" type="button" (click)="close(true)">
+            {{ request.data.confirmText || 'Confirm' }}
+          </button>
+        }
       </div>
     </section>
   </div>

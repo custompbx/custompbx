@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.fax';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         fax: {
           ...state.fax,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotFaxError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.fax,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          fax: {...state.fax, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          fax: {...state.fax, exists: action.payload.response.exists}
         };
       }
 
       if (!state.fax) {
-        state = {...state, fax: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, fax: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelFaxParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.fax.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.fax.settings;
+      const settings = removeEntity(state.fax.settings, id);
 
       return {
         ...state,
         fax: {
-          ...state.fax, settings: {...rest, new: state.fax.settings.new || []},
+          ...state.fax, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         fax: <IsimpleModule>{
-          ...state.fax, settings: {...state.fax.settings, [data.id]: data},
+          ...state.fax, settings: upsertEntity(state.fax.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewFaxParameter: {
-      const rest = [
-        ...state.fax.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.fax.settings);
 
       return {
         ...state,
         fax: {
-          ...state.fax, settings: {...state.fax.settings, new: rest},
+          ...state.fax, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewFaxParameter: {
-      const rest = [
-        ...state.fax.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.fax.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.fax.settings, action.payload.index);
 
       return {
         ...state,
         fax: {
-          ...state.fax, settings: {...state.fax.settings, new: rest},
+          ...state.fax, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddFaxParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.fax.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.fax.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.fax.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.fax.settings, data, action.payload.index);
 
       return {
         ...state,
         fax: <IsimpleModule>{
-          ...state.fax, settings: {...state.fax.settings, [data.id]: data, new: rest},
+          ...state.fax, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

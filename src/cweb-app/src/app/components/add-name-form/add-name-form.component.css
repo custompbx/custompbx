@@ -1,0 +1,84 @@
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 40rem;
+}
+
+.add-form {
+  display: grid;
+  gap: .85rem;
+  margin-block: .75rem 1rem;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius);
+  background: var(--cpbx-surface);
+}
+
+.add-form__scope, .add-form__heading, .add-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+
+.add-form__scope:empty {
+  display: none;
+}
+
+.add-form__heading {
+  justify-content: space-between;
+}
+
+.add-form__heading .cpbx-label {
+  font-size: .9rem;
+}
+
+.add-form__editor, .add-form__editor .cpbx-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.add-form__editor textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.add-form__batch-suggestion {
+  margin-block-start: .75rem;
+}
+
+.add-form__actions .cpbx-button--primary {
+  min-width: 6.5rem;
+}
+
+.add-form__result {
+  border-radius: var(--cpbx-radius);
+  padding: .65rem .8rem;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.add-form__result--busy {
+  background: var(--cpbx-surface-muted);
+  color: var(--cpbx-text);
+}
+
+.add-form__result--success {
+  background: var(--cpbx-success-soft);
+  color: var(--cpbx-success);
+}
+
+.add-form__result--error {
+  background: var(--cpbx-danger-soft);
+  color: var(--cpbx-danger);
+}
+
+.add-form__result ul {
+  margin-block: .25rem 0;
+  padding-inline-start: 1.3rem;
+}
+
+.add-form__result ul:only-child {
+  margin: 0;
+}

@@ -225,3 +225,14 @@
   transition: color .16s ease;
   width: 34px;
 }
+
+.user-menu__item.mobile-view-action { display: none; }
+
+@media (max-width: 480px) {
+  .app-toolbar { padding-inline: .5rem; }
+  .brand { flex: 0 0 auto; margin-inline-start: 0; padding-inline: .25rem; }
+  .header-actions { gap: 0; padding: 0; }
+  .app-toolbar .header-secondary-action { display: none; }
+  .user-menu__item.mobile-view-action { display: flex; }
+  .locale-menu, .user-menu, .user-block { margin-inline-start: 0; }
+}

@@ -12,7 +12,7 @@ import {
   GetStatus,
   ReLogIn,
 } from './auth.actions';
-import {WsDataService} from '../../services/ws-data.service';
+import {LOGIN_RATE_LIMITED, WsDataService} from '../../services/ws-data.service';
 import {CookiesStorageService} from '../../services/cookies-storage.service';
 
 @Injectable({
@@ -35,6 +35,10 @@ export class AuthEffects {
           return this.ws.logIn(payload.login, payload.password).pipe(
             map((response) => {
               if (!response.token || response.error) {
+                const retryAfter = response.retry_after_seconds ?? 0;
+                if (response.error_code === LOGIN_RATE_LIMITED && Number.isSafeInteger(retryAfter) && retryAfter > 0) {
+                  return new LogInFailure({error: response.error, retryUntil: Date.now() + retryAfter * 1000});
+                }
                 return new LogInFailure({error: response.error});
               }
               return new LogInSuccess({response});

@@ -6,18 +6,21 @@ import {
   ViewChild,
   ViewContainerRef
 } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {UserService} from '../../services/user.service';
 import {Iuser} from '../../store/auth/auth.reducers';
 import {Store} from '@ngrx/store';
-import {AppState, selectHeader} from '../../store/app.states';
+import {AppState} from '../../store/app.states';
 import {StartPhone, ToggleShowPhone} from '../../store/header/header.actions';
-import {initialState as initialHeaderState} from '../../store/header/header.reducer';
 import {PhoneComponent} from "../phone/phone.component";
-import {RouterLink} from "@angular/router";
-import {toSignal} from '@angular/core/rxjs-interop';
+import {NavigationEnd, Router, RouterLink} from "@angular/router";
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocaleService} from '../../i18n/locale.service';
+import {
+  selectHeaderPhoneHidden,
+  selectHeaderPhoneStarted,
+} from '../../store/header/header.selectors';
 
 
 @Component({
@@ -33,6 +36,7 @@ export class HeaderComponent implements OnDestroy {
   public clone = true;
 
   @Input() currentComponent;
+  @Input() navigationExpanded = true;
   @Output() showRightSideNav = new EventEmitter<boolean>();
   @Output() toggleMenu = new EventEmitter<void>();
   @ViewChild('componentContainer', {read: ViewContainerRef}) container: ViewContainerRef;
@@ -44,9 +48,18 @@ export class HeaderComponent implements OnDestroy {
   private resolver = inject(ViewContainerRef);
   private store = inject(Store<AppState>);
   public readonly localeService = inject(LocaleService);
-  private readonly phoneState = toSignal(this.store.select(selectHeader), {initialValue: initialHeaderState});
-  public readonly startPhone = computed(() => this.phoneState().phone.started);
-  public readonly hidePhone = computed(() => !this.phoneState().phone.shown);
+  public readonly startPhone = this.store.selectSignal(selectHeaderPhoneStarted);
+  public readonly hidePhone = this.store.selectSignal(selectHeaderPhoneHidden);
+
+  constructor() {
+    const router = inject(Router);
+    router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      const state = router.lastSuccessfulNavigation()?.extras.state;
+      if (event instanceof NavigationEnd && state?.['recordSearch'] && state['fromDuplicate'] && !this.clone) {
+        this.closeClone();
+      }
+    });
+  }
 
   ngOnDestroy() {
     this.componentRef?.destroy();
@@ -66,7 +79,46 @@ export class HeaderComponent implements OnDestroy {
   changeLocale(locale: string, menu?: HTMLDetailsElement): void {
     this.localeService.setLocale(locale);
     if (menu) {
-      menu.open = false;
+      this.closeMenu(menu, true);
+    }
+  }
+
+  openMenuFromKeyboard(event: KeyboardEvent, menu: HTMLDetailsElement): void {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return;
+    }
+    event.preventDefault();
+    menu.open = true;
+    queueMicrotask(() => {
+      const items = this.menuItems(menu);
+      (event.key === 'ArrowUp' ? items.at(-1) : items[0])?.focus();
+    });
+  }
+
+  navigateMenu(event: KeyboardEvent, menu: HTMLDetailsElement): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeMenu(menu, true);
+      return;
+    }
+
+    const items = this.menuItems(menu);
+    if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Home') {
+      items[0].focus();
+    } else if (event.key === 'End') {
+      items.at(-1)?.focus();
+    } else {
+      const offset = event.key === 'ArrowDown' ? 1 : -1;
+      const nextIndex = activeIndex < 0
+        ? (offset > 0 ? 0 : items.length - 1)
+        : (activeIndex + offset + items.length) % items.length;
+      items[nextIndex].focus();
     }
   }
 
@@ -83,8 +135,12 @@ export class HeaderComponent implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   closeMenusOnEscape(): void {
-    this.closeMenu(this.localeMenu?.nativeElement);
-    this.closeMenu(this.userMenu?.nativeElement);
+    const localeMenu = this.localeMenu?.nativeElement;
+    const userMenu = this.userMenu?.nativeElement;
+    const activeMenu = userMenu?.open ? userMenu : localeMenu?.open ? localeMenu : undefined;
+    this.closeMenu(localeMenu);
+    this.closeMenu(userMenu);
+    this.focusMenuTrigger(activeMenu);
   }
 
   showHideConversations() {
@@ -92,15 +148,14 @@ export class HeaderComponent implements OnDestroy {
   }
 
   cloneComponent() {
+    if (!this.clone) {
+      this.closeClone();
+      return;
+    }
     if (!this.currentComponent) {
       return;
     }
-    this.clone = !this.clone;
-    if (this.clone) {
-      this.componentRef?.destroy();
-      this.container.clear();
-      return;
-    }
+    this.clone = false;
     this.container.clear();
     if (typeof this.currentComponent.getChildComponentFactory === 'function') {
       const componentClass = this.currentComponent.getChildComponentFactory().componentType;
@@ -112,16 +167,35 @@ export class HeaderComponent implements OnDestroy {
     hostElement.classList.add('over-component');
   }
 
+  private closeClone(): void {
+    this.componentRef?.destroy();
+    this.componentRef = undefined;
+    this.container.clear();
+    this.clone = true;
+  }
+
   private closeMenuWhenOutside(menu: HTMLDetailsElement | undefined, target: Node): void {
     if (menu?.open && !menu.contains(target)) {
       this.closeMenu(menu);
     }
   }
 
-  private closeMenu(menu: HTMLDetailsElement | undefined): void {
+  closeMenu(menu: HTMLDetailsElement | undefined, restoreFocus = false): void {
     if (menu) {
       menu.open = false;
+      if (restoreFocus) {
+        this.focusMenuTrigger(menu);
+      }
     }
+  }
+
+  private menuItems(menu: HTMLDetailsElement): HTMLElement[] {
+    return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'))
+      .filter(item => item.getClientRects().length > 0);
+  }
+
+  private focusMenuTrigger(menu: HTMLDetailsElement | undefined): void {
+    menu?.querySelector<HTMLElement>('summary')?.focus();
   }
 
 }

@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.mongo';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         mongo: {
           ...state.mongo,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotMongoError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.mongo,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          mongo: {...state.mongo, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          mongo: {...state.mongo, exists: action.payload.response.exists}
         };
       }
 
       if (!state.mongo) {
-        state = {...state, mongo: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, mongo: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelMongoParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.mongo.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.mongo.settings;
+      const settings = removeEntity(state.mongo.settings, id);
 
       return {
         ...state,
         mongo: {
-          ...state.mongo, settings: {...rest, new: state.mongo.settings.new || []},
+          ...state.mongo, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         mongo: <IsimpleModule>{
-          ...state.mongo, settings: {...state.mongo.settings, [data.id]: data},
+          ...state.mongo, settings: upsertEntity(state.mongo.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewMongoParameter: {
-      const rest = [
-        ...state.mongo.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.mongo.settings);
 
       return {
         ...state,
         mongo: {
-          ...state.mongo, settings: {...state.mongo.settings, new: rest},
+          ...state.mongo, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewMongoParameter: {
-      const rest = [
-        ...state.mongo.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.mongo.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.mongo.settings, action.payload.index);
 
       return {
         ...state,
         mongo: {
-          ...state.mongo, settings: {...state.mongo.settings, new: rest},
+          ...state.mongo, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddMongoParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.mongo.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.mongo.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.mongo.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.mongo.settings, data, action.payload.index);
 
       return {
         ...state,
         mongo: <IsimpleModule>{
-          ...state.mongo, settings: {...state.mongo.settings, [data.id]: data, new: rest},
+          ...state.mongo, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

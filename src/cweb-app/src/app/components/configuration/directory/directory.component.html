@@ -64,13 +64,8 @@
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-    <form class="cpbx-form-panel" (ngSubmit)="onProfileSubmit()">
-      <label class="kv-field">
-        <span class="kv-label">{{ 'common.fields.name' | transloco }}</span>
-        <input class="kv-input" [placeholder]="'configuration.newProfileName' | transloco" required name="name" [(ngModel)]="newProfileName">
-      </label>
-      <button class="kv-button kv-button--primary" type="submit">{{ 'common.actions.submit' | transloco }}</button>
-    </form>
+    <app-add-name-form nameLabel="configuration.profileName" [create]="createProfile"
+      (showList)="selectedIndex = 0" />
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">

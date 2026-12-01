@@ -1,7 +1,7 @@
 import {computed, Component, effect, OnDestroy, OnInit} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
@@ -13,32 +13,32 @@ import {
   SwitchDistributorNode, UpdateDistributorList,
   UpdateDistributorNode
 } from '../../../store/config/distributor/config.actions.distributor';
-import {Idistributor, IdistributorNode, Inode} from '../../../store/config/config.state.struct';
+import {IdistributorNode, Inode} from '../../../store/config/config.state.struct';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
-import {toSignal} from "@angular/core/rxjs-interop";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
 standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-distributor',
   templateUrl: './distributor.component.html',
   styleUrls: ['./distributor.component.css']
 })
 export class DistributorComponent implements OnInit, OnDestroy {
 
-  private configState = toSignal(this.store.pipe(select(selectConfigurationState)), {initialValue: {} as any});
-  public list = computed(() => this.configState().distributor as Idistributor);
-  public loadCounter = computed(() => this.configState().loadCounter || 0);
-  public errorMessage = computed(() => this.configState().distributor?.errorMessage || null);
+  private readonly selectModule = createConfigurationModuleSelector('distributor');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = injectConfigurationLoadCounter();
+  public errorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('distributor'));
   public statusText = computed(() => this.loadCounter() > 0 ? 'Saving…' : null);
   public statusTone = computed(() => this.errorMessage() ? 'danger' : this.loadCounter() > 0 ? 'warning' : 'default');
-  private newItemName: string;
   public selectedIndex: number;
   public expandedLists = [];
 
@@ -51,10 +51,7 @@ export class DistributorComponent implements OnInit, OnDestroy {
     this.selectedIndex = 0;
     effect(() => {
       const errorMessage = this.errorMessage();
-      if (!errorMessage) {
-        this.newItemName = '';
-        this.selectedIndex = 0;
-      } else {
+      if (errorMessage) {
         this._snackBar.open('Error: ' + errorMessage + '!', null, {
           duration: 3000,
           panelClass: ['error-snack'],
@@ -153,9 +150,7 @@ export class DistributorComponent implements OnInit, OnDestroy {
     this.store.dispatch(new AddDistributorNode({id: id, index: index, distributor_node: node}));
   }
 
-  onDistributorListSubmit() {
-    this.store.dispatch(new AddDistributorList({name: this.newItemName}));
-  }
+  readonly createDistributorList = (name: string) => new AddDistributorList({name});
 
   isArray(obj: any): boolean {
     return Array.isArray(obj);

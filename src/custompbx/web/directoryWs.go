@@ -3,6 +3,8 @@ package web
 import (
 	"custompbx/altData"
 	"custompbx/altStruct"
+	"custompbx/cache"
+	"custompbx/db"
 	"custompbx/fsesl"
 	"custompbx/intermediateDB"
 	"custompbx/webStruct"
@@ -12,9 +14,17 @@ import (
 	"strings"
 )
 
+func getDirectoryVariableNames(data *webStruct.MessageData) webStruct.UserResponse {
+	names, err := db.GetDirectoryVariableNames(cache.GetCurrentInstanceId())
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return dataResponse(data.Event, names)
+}
+
 func getDirectoryByParent(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "no id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no id")
 	}
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true, UseValue: true, Value: data.Id}}
 
@@ -23,7 +33,7 @@ func getDirectoryByParent(data *webStruct.MessageData, item interface{}) webStru
 		filter,
 	)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -31,7 +41,7 @@ func getDirectoryByParent(data *webStruct.MessageData, item interface{}) webStru
 
 func getDirectoryByParents(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	if len(data.IntSlice) == 0 {
-		return webStruct.UserResponse{Error: "no id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no id")
 	}
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true, UseValue: true, Value: data.IntSlice, Operand: "IN"}}
 
@@ -40,7 +50,7 @@ func getDirectoryByParents(data *webStruct.MessageData, item interface{}) webStr
 		filter,
 	)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -48,12 +58,12 @@ func getDirectoryByParents(data *webStruct.MessageData, item interface{}) webStr
 
 func getDirectoryById(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "no id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "no id")
 	}
 
 	res, err := intermediateDB.GetByIdArg(item, data.Id)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return webStruct.UserResponse{Data: res, MessageType: data.Event}
@@ -66,12 +76,12 @@ func importDirectory(data *webStruct.MessageData) webStruct.UserResponse {
 
 func ImportXMLDomain(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.File == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	err := fsesl.ParseDirectoryXML(data.File)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	//items := pbxcache.GetDomains()
 
@@ -80,22 +90,22 @@ func ImportXMLDomain(data *webStruct.MessageData) webStruct.UserResponse {
 
 func addNewUser(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong id")
 	}
 
 	if data.Name == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 	domainI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomain{Id: data.Id})
 	if err != nil {
-		return webStruct.UserResponse{Error: "domain not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domain not found")
 	}
 	domain, ok := domainI.(altStruct.DirectoryDomain)
 	if !ok {
-		return webStruct.UserResponse{Error: "profile not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "profile not found")
 	}
 	if data.Bulk > 100 {
-		return webStruct.UserResponse{Error: "to many at once", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "too many at once")
 	}
 	if data.Bulk > 1 {
 		counter := 0
@@ -145,16 +155,16 @@ func addNewUser(data *webStruct.MessageData) webStruct.UserResponse {
 
 	res, err := altData.SetDirectoryDomainUser(domain.Id, data.Name, "", "", "")
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return addNamedItemErrorResponse(data.Event, err)
 	}
 
 	userI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomainUser{Id: res})
 	if err != nil {
-		return webStruct.UserResponse{Error: "user not added", MessageType: data.Event}
+		return operationFailedResponse(data.Event, "user not added")
 	}
 	dUser, ok := userI.(altStruct.DirectoryDomainUser)
 	if !ok {
-		return webStruct.UserResponse{Error: "user not added", MessageType: data.Event}
+		return operationFailedResponse(data.Event, "user not added")
 	}
 
 	item := map[int64]interface{}{dUser.Id: dUser}
@@ -164,24 +174,24 @@ func addNewUser(data *webStruct.MessageData) webStruct.UserResponse {
 
 func ImportXMLDomainUser(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
-		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong id")
 	}
 
 	if data.File == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "empty data")
 	}
 
 	domainI, err := intermediateDB.GetByIdFromDB(&altStruct.DirectoryDomain{Id: data.Id})
 	if err != nil {
-		return webStruct.UserResponse{Error: "domain not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domain not found")
 	}
 	domain, ok := domainI.(altStruct.DirectoryDomain)
 	if !ok {
-		return webStruct.UserResponse{Error: "profile not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "profile not found")
 	}
 	err = fsesl.ParseDirectoryUsersXML(domain.Id, data.File)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 
 	return successResponse(data.Event)

@@ -1,8 +1,10 @@
-import { Component, inject, effect, computed } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, inject, effect, viewChild } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { select, Store } from '@ngrx/store';
-import { AppState, selectDirectoryState, selectSettingsState } from '../../store/app.states';
+import { Store } from '@ngrx/store';
+import {Actions, ofType} from '@ngrx/effects';
+import {filter} from 'rxjs/operators';
+import { AppState } from '../../store/app.states';
 import {
   AddWebUser,
   ClearWebUserAvatar,
@@ -11,6 +13,8 @@ import {
   GetWebUsers,
   RenameWebUser,
   SetSettings,
+  SettingsActionTypes,
+  UpdateSettings,
   SwitchWebUser,
   UpdateWebUserAvatar,
   UpdateWebUserLocale,
@@ -41,9 +45,8 @@ import {
 } from '../../store/settings/settings.actions';
 import {ConfirmationService} from '../../services/confirmation.service';
 import {ToastService} from '../../services/toast.service';
-import { AbstractControl, FormsModule, UntypedFormGroup } from '@angular/forms';
+import { AbstractControl, FormsModule, NgForm } from '@angular/forms';
 import { GetDirectoryDomains, GetDirectoryUsers } from '../../store/directory/directory.actions';
-import { Isettings, IwebUser } from '../../store/settings/settings.reducers';
 import { InnerHeaderComponent } from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
 import {ResizeInputDirective} from "../../directives/resize-input.directive";
@@ -53,10 +56,31 @@ import {IconComponent} from '../icon/icon.component';
 import {SUPPORTED_LOCALES} from '../../i18n/locale.registry';
 import {LocaleService} from '../../i18n/locale.service';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../add-name-form/add-name-form.component';
+import {
+  selectNewWebUsersTemplateParameters,
+  selectNewWebUsersTemplateVariables,
+  selectSettingsData,
+  selectSettingsError,
+  selectVertoWsUris,
+  selectWebGroups,
+  selectWebUsers,
+  selectWebUsersTemplateParameters,
+  selectWebUsersTemplates,
+  selectWebUsersTemplateVariables,
+  selectWssUris,
+} from '../../store/settings/settings.selectors';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {operationMetadata} from '../../services/operation-feedback';
+import {
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryUsers,
+} from '../../store/directory/directory.selectors';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-settings',
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.css']
@@ -69,9 +93,11 @@ export class SettingsComponent {
 
   // Injectable services
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
   private localeService = inject(LocaleService);
+  private readonly connectionsForm = viewChild<NgForm>('sets');
 
   formatDate(value: Date | number | string): string {
     return this.localeService.formatDate(value, {
@@ -83,44 +109,32 @@ export class SettingsComponent {
     });
   }
 
-  // --- NgRx State converted to Signals (toSignal handles subscriptions automatically) ---
+  public readonly loadCounter = this.requestTracker.countSignal('settings');
+  readonly savingConnections = this.requestTracker.countSignal('settings', 'set_settings');
+  public readonly settings = this.store.selectSignal(selectSettingsData);
+  public readonly users = this.store.selectSignal(selectWebUsers);
+  public readonly usersTemplates = this.store.selectSignal(selectWebUsersTemplates);
+  public readonly usersTemplateParameters = this.store.selectSignal(selectWebUsersTemplateParameters);
+  public readonly newParameters = this.store.selectSignal(selectNewWebUsersTemplateParameters);
+  public readonly usersTemplateVariables = this.store.selectSignal(selectWebUsersTemplateVariables);
+  public readonly newVariables = this.store.selectSignal(selectNewWebUsersTemplateVariables);
+  public readonly usersGroups = this.store.selectSignal(selectWebGroups);
+  public readonly wssUris = this.store.selectSignal(selectWssUris);
+  public readonly vertoWsUris = this.store.selectSignal(selectVertoWsUris);
+  public readonly settingsError = this.store.selectSignal(selectSettingsError);
 
-  // Initial value is used to ensure signals always return a value
-  private settingsState = toSignal(this.store.pipe(select(selectSettingsState)), { initialValue: {} as any });
-  private directoryState = toSignal(this.store.pipe(select(selectDirectoryState)), { initialValue: {} as any });
-
-  // --- Computed Signals (Derived State) ---
-  public loadCounter = computed(() => this.settingsState().loadCounter || 0);
-  public settings = computed<Isettings>(() => this.settingsState().settingsData || {} as Isettings);
-  public users = computed<{ [id: number]: IwebUser }>(() => this.settingsState().webUsers || {});
-  public usersTemplates = computed(() => this.settingsState().webUsersTemplates || {});
-  public usersTemplateParameters = computed(() => this.settingsState().webUsersTemplateParameters || {});
-  public newParameters = computed(() => this.settingsState().newWUTPs || {});
-  public usersTemplateVariables = computed(() => this.settingsState().webUsersTemplateVariables || {});
-  public newVariables = computed(() => this.settingsState().newWUTVs || {});
-  public usersGroups = computed(() => this.settingsState().webGroups || {});
-  public wssUris = computed(() => this.settingsState().wssUris || []);
-  public vertoWsUris = computed(() => this.settingsState().vertoWsUris || []);
-  public settingsError = computed(() => this.settingsState().errorMessage || null);
-
-  public directoryDomains = computed(() => this.directoryState().domains || {});
-  // Renamed from private directoryUsers to public directoryUsersSignal for clarity
-  public directoryUsersSignal = computed(() => this.directoryState().users || {});
-  public directoryError = computed(() => this.directoryState().errorMessage || null);
+  public readonly directoryDomains = this.store.selectSignal(selectDirectoryDomains);
+  public readonly directoryUsersSignal = this.store.selectSignal(selectDirectoryUsers);
+  public readonly directoryError = this.store.selectSignal(selectDirectoryError);
 
   // --- Local Component State & Constants ---
   public readonly userLocales = SUPPORTED_LOCALES;
-  public login: string = '';
   public password: string = '';
-  public groupId: 0 = 0;
+  public groupId: number | null = null;
   public acceptFile: 'image/*' = 'image/*';
-  public templateName: string = '';
-  public domainId: number = 0;
-  public newUserFormSent: UntypedFormGroup | null = null; // Stays as a mutable property
+  public domainId: number | null = null;
 
-  // --- Effects for Side Effects (Error Handling, Form Reset) ---
-
-  // Handles errors from the settings state and form reset logic
+  // Handles errors from the settings state
   private settingsSideEffect = effect(() => {
     const settingsError = this.settingsError();
     if (settingsError) {
@@ -128,14 +142,6 @@ export class SettingsComponent {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    }
-
-    // Logic to reset the form after a successful user submission
-    // We observe the users signal to detect changes that likely indicate success.
-    const users = this.users();
-    if (this.newUserFormSent) {
-      this.newUserFormSent.reset();
-      this.newUserFormSent = null;
     }
   });
 
@@ -150,8 +156,13 @@ export class SettingsComponent {
     }
   });
 
-  // Constructor is now clean as dependencies are injected using inject()
-  constructor() { }
+  constructor() {
+    inject(Actions).pipe(
+      ofType<UpdateSettings>(SettingsActionTypes.STORE_SETTINGS),
+      filter(action => operationMetadata(action)?.sourceType === SettingsActionTypes.SET_SETTINGS),
+      takeUntilDestroyed(),
+    ).subscribe(() => this.connectionsForm()?.form.markAsPristine());
+  }
 
   getConnectionsSettings() {
     this.store.dispatch(new GetSettings(null));
@@ -165,15 +176,12 @@ export class SettingsComponent {
     this.store.dispatch(new GetWebUsers(null));
   }
 
-  onSubmit(f: any) {
-    f.form.markAsPristine();
-    this.store.dispatch(new SetSettings(this.settings())); // Accessing signal value with parentheses
+  onSubmit(form: NgForm): void {
+    if (form.invalid || !form.dirty || this.savingConnections()) return;
+    this.store.dispatch(new SetSettings(this.settings()));
   }
 
-  onNewUserSubmit(f: any) {
-    this.newUserFormSent = f.form;
-    this.store.dispatch(new AddWebUser(f.value));
-  }
+  readonly createWebUser = (name: string) => new AddWebUser({login: name, password: this.password, group_id: this.groupId});
 
   updatePassword(id: number, pass: string) {
     this.store.dispatch(new UpdateWebUserPassword({password: pass, id: id}));
@@ -307,11 +315,8 @@ export class SettingsComponent {
     this.store.dispatch(new GetWebDirectoryUsersTemplates(null));
   }
 
-  AddWebUsersTemplates() {
-    this.store.dispatch(
-      new AddWebDirectoryUsersTemplate({data: {name: this.templateName, domain: {id: this.domainId}}})
-    );
-  }
+  readonly createTemplate = (name: string) =>
+    new AddWebDirectoryUsersTemplate({data: {name, domain: {id: this.domainId}}});
 
   delWebUsersTemplates(id: number) {
     this.store.dispatch(new DelWebDirectoryUsersTemplate({id: id}));

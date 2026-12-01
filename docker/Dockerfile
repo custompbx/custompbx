@@ -43,8 +43,28 @@ COPY src/cweb-app/scripts ./scripts
 RUN npm run test:i18n
 RUN npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
+FROM mcr.microsoft.com/playwright:v1.62.1-noble AS frontend-e2e
+WORKDIR /app
+
+ENV CI=1
+
+COPY src/cweb-app/package*.json ./
+RUN npm ci
+
+COPY src/cweb-app/src ./src
+COPY src/cweb-app/e2e ./e2e
+COPY src/custompbx/web/testdata/websocket-contracts.json ./e2e/contracts/websocket-contracts.json
+COPY src/cweb-app/.browserslistrc ./
+COPY src/cweb-app/.postcssrc.json ./
+COPY src/cweb-app/angular.json ./
+COPY src/cweb-app/playwright.config.ts ./
+COPY src/cweb-app/tsconfig.json ./
+COPY src/cweb-app/scripts ./scripts
+
+RUN npm run test:e2e
+
 ### STAGE 2: Build Golang backend ###
-FROM golang:1.25.12 AS backend-base
+FROM golang:1.26.11 AS backend-base
 WORKDIR /app
 
 # Copy go.mod and go.sum
@@ -79,7 +99,7 @@ RUN go test -race ./web ./webStruct ./cfg ./db
 FROM backend-base AS integration-test
 COPY docker/test-config.json /test/config.json
 ENV CUSTOMPBX_CONFIG=/test/config.json
-CMD ["go", "test", "-tags=integration", "./db"]
+CMD ["sh", "-c", "go test -tags=integration ./db && go test -tags=integration ./intermediateDB ./cdrDb && go test -tags=integration ./web"]
 
 FROM backend-base AS backend
 # Copy frontend assets and compile them into the binary.
@@ -92,8 +112,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o cpbx .
 FROM alpine:latest AS release
 WORKDIR /app
 
-# Copy Golang backend from previous stage
-COPY --from=backend /app/cpbx /app/cpbx
+# Keep the executable outside the runtime volume so recreating a container
+# picks up the new binary with the existing configuration.
+COPY --from=backend /app/cpbx /usr/local/bin/cpbx
+RUN ln -s /usr/local/bin/cpbx /app/cpbx
 
 # Set environment variables if necessary
 # ENV ...
@@ -104,4 +126,4 @@ VOLUME ["/app"]
 EXPOSE 8080
 
 # Run the Golang backend
-CMD ["/app/cpbx"]
+CMD ["/usr/local/bin/cpbx"]

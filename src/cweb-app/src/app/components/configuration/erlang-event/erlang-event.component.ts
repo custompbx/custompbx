@@ -1,7 +1,6 @@
-import {Component, inject, computed, OnInit, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Component, inject, OnInit, effect} from '@angular/core';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl} from '@angular/forms';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
@@ -13,8 +12,9 @@ import {
   SwitchErlangEventParameter,
   UpdateErlangEventParameter
 } from '../../../store/config/erlang_event/config.actions.erlang_event'; // Changed path
-import {Iitem, IsimpleModule, State} from '../../../store/config/config.state.struct';
+import {Iitem} from '../../../store/config/config.state.struct';
 import {SimpleConfigPageComponent} from "../simple-config-page/simple-config-page.component";
+import {createConfigurationModuleErrorSelector, createConfigurationModuleSelector, injectConfigurationLoadCounter} from '../../../store/config/config.selectors';
 
 @Component({
   standalone: true,
@@ -31,23 +31,11 @@ export class ErlangEventComponent implements OnInit { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        erlang_event: {} as IsimpleModule, // Initial state set to erlang_event
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().erlang_event); // Accessing erlang_event state
-  public loadCounter = computed(() => this.configState().loadCounter);
-  private lastErrorMessage = computed(() => this.configState().erlang_event?.errorMessage || null); // Accessing erlang_event error message
-
+  // Select only this module so unrelated configuration events do not rerender the page.
+  private readonly selectModule = createConfigurationModuleSelector('erlang_event');
+  public list = this.store.selectSignal(this.selectModule);
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('erlang_event'));
   // --- Local Component State ---
   public selectedIndex: number = 0;
   public globalSettingsDispatchers: object;

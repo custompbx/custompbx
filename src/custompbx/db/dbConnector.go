@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
@@ -18,27 +19,83 @@ func DBConnect() {
 	dbinfo := fmt.Sprintf("user=%s password=%s dbname=%s host=%s port=%s fallback_application_name=%s sslmode=disable",
 		cfg.CustomPbx.Db.User, cfg.CustomPbx.Db.Pass, cfg.CustomPbx.Db.Name, cfg.CustomPbx.Db.Host, strconv.Itoa(cfg.CustomPbx.Db.Port), cfg.AppName)
 	db, err = sql.Open("postgres", dbinfo)
-	if err != nil || db == nil || db.Ping() != nil {
-		daemonCache.State.DatabaseConnection = false
-		daemonCache.State.DataBaseError = err
+	if err != nil || db == nil {
+		daemonCache.SetDatabase(false, err)
+		return
+	}
+	if err = db.Ping(); err != nil {
+		daemonCache.SetDatabase(false, err)
 		return
 	}
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(25)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
-	daemonCache.State.DatabaseConnection = true
+	daemonCache.SetDatabase(true, nil)
 }
 
 func StartDB() {
 	DBConnect()
+	failures := 0
 	for {
-		if daemonCache.State.DatabaseConnection {
+		if daemonCache.DatabaseConnected() {
 			return
 		}
-		log.Println("Failed to connect to the database. Retrying in 5 seconds...")
-		time.Sleep(5 * time.Second)
+		delay := databaseRetryDelay(failures)
+		log.Printf("Failed to connect to the database. Retrying in %s...", delay)
+		time.Sleep(delay)
+		failures++
 		DBConnect()
+	}
+}
+
+const databaseRetryMaximum = 30 * time.Second
+
+func databaseRetryDelay(failures int) time.Duration {
+	if failures < 0 {
+		failures = 0
+	}
+	delay := time.Second
+	for i := 0; i < failures && delay < databaseRetryMaximum; i++ {
+		delay *= 2
+		if delay >= databaseRetryMaximum {
+			return databaseRetryMaximum
+		}
+	}
+	return delay
+}
+
+// Monitor keeps the exported dependency state synchronized with database/sql's
+// automatic reconnect behavior. Notifications are emitted only for actual
+// transitions, avoiding periodic WebSocket noise.
+func Monitor(ctx context.Context, interval time.Duration, notify func(*mainStruct.DaemonState)) {
+	monitorDatabase(ctx, interval, Ping, notify)
+}
+
+func monitorDatabase(ctx context.Context, interval time.Duration, check func(context.Context) error, notify func(*mainStruct.DaemonState)) {
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	last := daemonCache.DatabaseConnected()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			err := check(pingCtx)
+			cancel()
+			connected := err == nil
+			daemonCache.SetDatabase(connected, err)
+			if connected != last {
+				last = connected
+				if notify != nil {
+					notify(daemonCache.Snapshot())
+				}
+			}
+		}
 	}
 }
 
@@ -113,4 +170,13 @@ func UpdateFSInstanceDescription(id int64, description string) error {
 
 func GetDB() *sql.DB {
 	return db
+}
+
+// Ping verifies the live database connection without exposing the configured
+// connection string to callers or logs.
+func Ping(ctx context.Context) error {
+	if db == nil {
+		return fmt.Errorf("database is not initialized")
+	}
+	return db.PingContext(ctx)
 }

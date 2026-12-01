@@ -1,17 +1,12 @@
 import {
-  Component, effect,
-  ElementRef, EventEmitter, HostListener, inject, Output,
-  ViewChild, signal, computed, DestroyRef, Signal
+  AfterViewInit, Component, computed, DestroyRef, effect,
+  ElementRef, EventEmitter, HostListener, inject, OnDestroy, Output,
+  signal, ViewChild
 } from '@angular/core';
-import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {debounceTime, distinctUntilChanged, filter, map, Subject, Subscription} from 'rxjs';
-import {select, Store} from '@ngrx/store';
-import {
-  AppState,
-  selectConversations, selectDirectoryState,
-  selectPhoneState,
-  selectSettingsState
-} from '../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../store/app.states';
 import {ToastService} from '../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {StoreCommand} from '../../store/phone/phone.actions';
@@ -32,12 +27,34 @@ import {StartPhone, ToggleShowPhone} from '../../store/header/header.actions';
 import {GetDirectoryUsers} from '../../store/directory/directory.actions';
 import {CommonModule} from "@angular/common";
 import {FormsModule} from "@angular/forms";
-import {IwebUser} from "../../store/settings/settings.reducers";
 import {FormatTimerPipe} from "../../pipes/format-timer.pipe";
 import {LoadingBarComponent} from '../loading-bar/loading-bar.component';
 import {IconComponent} from '../icon/icon.component';
 import {LocaleService} from '../../i18n/locale.service';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {
+  selectSettingsError,
+  selectWebUsers,
+} from '../../store/settings/settings.selectors';
+import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {
+  selectPhoneIsRunning,
+  selectPhoneStatus,
+  selectPhoneTimer,
+  selectPhoneUserName,
+} from '../../store/phone/phone.selectors';
+import {
+  selectConversationCalls,
+  selectConversationError,
+  selectConversationEventData,
+  selectConversationMessages,
+  selectConversationScrollDown,
+} from '../../store/conversations/conversations.selectors';
+import {
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryUsers,
+} from '../../store/directory/directory.selectors';
 
 const scrollTop = 64;
 
@@ -48,51 +65,47 @@ const scrollTop = 64;
   templateUrl: './conversations.component.html',
   styleUrls: ['./conversations.component.css']
 })
-export class ConversationsComponent {
+export class ConversationsComponent implements AfterViewInit, OnDestroy {
 
   @ViewChild('scrollContainer') scrollContainer!: ElementRef<HTMLElement>;
+  @ViewChild('conversationDialog') conversationDialog!: ElementRef<HTMLElement>;
   @Output() closeConversations = new EventEmitter<void>();
 
   // Injectable services
   private userService = inject(UserService);
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
   private ws = inject(WsDataService);
   private destroyRef = inject(DestroyRef);
   private localeService = inject(LocaleService);
 
-  // NgRx State converted to Signals
-  private webUsersState = toSignal(this.store.pipe(select(selectSettingsState)), {initialValue: {} as any});
-  private phoneState = toSignal(this.store.pipe(select(selectPhoneState)), {initialValue: {} as any});
-  private conversationsState = toSignal(this.store.pipe(select(selectConversations)), {initialValue: {} as any});
-  private directoryState = toSignal(this.store.pipe(select(selectDirectoryState)), {initialValue: {} as any});
-
-  // Derived/Computed Signals
   public user = this.userService.userSignal; // Already a signal
-  public userList: Signal<{ [id: number]: IwebUser }> = computed(() => this.webUsersState().webUsers || {});
-  public loadCounter = computed(() => this.webUsersState().loadCounter || 0);
-  public webUsersErrorMessage = computed(() => this.webUsersState().errorMessage);
+  public readonly userList = this.store.selectSignal(selectWebUsers);
+  public readonly loadCounter = this.requestTracker.countSignal('settings');
+  public readonly webUsersErrorMessage = this.store.selectSignal(selectSettingsError);
 
   // Phone State
-  public phoneStatus = computed(() => this.phoneState().phoneStatus?.isRunning || false);
-  public phoneUser = computed(() => this.phoneState().phoneCreds?.user_name || '');
-  public isRegistered = computed(() => this.phoneState().phoneStatus?.registered || false);
-  public totalTime = computed(() => this.phoneState().timer || 0);
-  public inCall = computed(() => this.phoneState().phoneStatus?.inCall || false);
-  public isRinging = computed(() => this.phoneState().phoneStatus?.status === 'ringing');
+  private readonly phoneStatusState = this.store.selectSignal(selectPhoneStatus);
+  public readonly phoneStatus = this.store.selectSignal(selectPhoneIsRunning);
+  public readonly phoneUser = this.store.selectSignal(selectPhoneUserName);
+  public readonly totalTime = this.store.selectSignal(selectPhoneTimer);
+  public isRegistered = computed(() => this.phoneStatusState()?.registered || false);
+  public inCall = computed(() => this.phoneStatusState()?.inCall || false);
+  public isRinging = computed(() => this.phoneStatusState()?.status === 'ringing');
 
   // Conversations State
-  public messagesSignal = computed(() => this.conversationsState().conversations || {});
-  public callsSignal = computed(() => this.conversationsState().calls || {});
-  public conversationsErrorMessage = computed(() => this.conversationsState().errorMessage);
-  public scrollDown = computed(() => this.conversationsState().scrollDown || false);
-  private eventData = computed(() => this.conversationsState().event?.data);
+  public readonly messagesSignal = this.store.selectSignal(selectConversationMessages);
+  public readonly callsSignal = this.store.selectSignal(selectConversationCalls);
+  public readonly conversationsErrorMessage = this.store.selectSignal(selectConversationError);
+  public readonly scrollDown = this.store.selectSignal(selectConversationScrollDown);
+  private readonly eventData = this.store.selectSignal(selectConversationEventData);
 
   // Directory State
-  public directoryDomains = computed(() => this.directoryState().domains || {});
-  private directoryUsersSignal = computed(() => this.directoryState().users || {});
-  public directoryErrorMessage = computed(() => this.directoryState().errorMessage);
+  public readonly directoryDomains = this.store.selectSignal(selectDirectoryDomains);
+  private readonly directoryUsersSignal = this.store.selectSignal(selectDirectoryUsers);
+  public readonly directoryErrorMessage = this.store.selectSignal(selectDirectoryError);
 
   // Component State (Now converted to Signals)
   public currentChat = signal<number | null>(null);
@@ -112,6 +125,7 @@ export class ConversationsComponent {
   private previousScrollItemIndex: number | null = null;
   private wheelEvent$ = new Subject<WheelEvent>();
   private wheelSubscription: Subscription;
+  private readonly previouslyFocused = document.activeElement as HTMLElement | null;
 
   // Effects for Side Effects and Derived UI Updates
   private menuUpdateEffect = effect(() => {
@@ -255,6 +269,61 @@ export class ConversationsComponent {
       .subscribe();
   }
 
+  ngAfterViewInit(): void {
+    queueMicrotask(() => this.dialogFocusableElements()[0]?.focus());
+  }
+
+  ngOnDestroy(): void {
+    if (this.previouslyFocused?.isConnected) {
+      this.previouslyFocused.focus();
+    }
+  }
+
+  requestClose(): void {
+    this.closeConversations.emit();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  handleDialogKeydown(event: KeyboardEvent): void {
+    if (document.querySelector('[role="alertdialog"]')) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.requestClose();
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+
+    const focusable = this.dialogFocusableElements();
+    if (!focusable.length) {
+      event.preventDefault();
+      this.conversationDialog?.nativeElement.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private dialogFocusableElements(): HTMLElement[] {
+    const dialog = this.conversationDialog?.nativeElement;
+    if (!dialog) {
+      return [];
+    }
+    return Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(element => !element.hasAttribute('hidden') && element.getAttribute('aria-hidden') !== 'true');
+  }
+
   private setupWebSocketAndInitialData() {
     const persistentActions = [new GetWebUsers(null).type, StoreGetNewConversationMessage.type];
 
@@ -266,7 +335,7 @@ export class ConversationsComponent {
       }
     };
 
-    this.ws.websocketService.status.pipe(
+    this.ws.status.pipe(
       distinctUntilChanged(),
       filter(connected => connected),
       takeUntilDestroyed(this.destroyRef)
@@ -317,7 +386,10 @@ export class ConversationsComponent {
     if (!sipUser) {
       return;
     }
-    const domainName = this.directoryDomains()[sipUser.parent.id]?.name;
+    const domainName = sipUser.parent?.id ? this.directoryDomains()[sipUser.parent.id]?.name : '';
+    if (!domainName) {
+      return;
+    }
     const fullName = sipUser.name + '@' + domainName;
 
     this.store.dispatch(SendConversationPrivateCall({id: currentChatId!}));

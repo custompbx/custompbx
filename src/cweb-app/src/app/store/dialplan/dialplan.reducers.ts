@@ -1,10 +1,10 @@
 import {DialplanActionTypes, All} from './dialplan.actions';
+import {reconcileEntityList, reconcileEntityRecord, reconcileValue} from '../entity-state';
 
 export interface State {
   contexts: Icontexts;
   debug: Idebug;
   staticDialplan: boolean;
-  loadCounter: number;
   errorMessage: string | null;
 }
 
@@ -74,9 +74,10 @@ export interface Icondition {
   regexes: Array<Iregex>;
   actions: Array<Iaction>;
   antiactions: Array<Iantiaction>;
-  newRegexes: Array<Iregex>;
-  newActions: Array<Iaction>;
-  newAntiactions: Array<Iantiaction>;
+  // Keep draft indices stable while add requests are in flight.
+  newRegexes: Array<Iregex | null>;
+  newActions: Array<Iaction | null>;
+  newAntiactions: Array<Iantiaction | null>;
   new: Array<object>;
   break?: DialplanBreak;
 }
@@ -122,7 +123,6 @@ export const initialState: State = {
   contexts: <Icontexts>null,
   debug: <Idebug>{},
   staticDialplan: false,
-  loadCounter: 0,
   errorMessage: '',
 };
 
@@ -131,13 +131,8 @@ export function reducer(state = initialState, action: All): State {
     case DialplanActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: state.loadCounter >= 0 ? state.loadCounter - 1 : 0,
         // errorMessage: 'Cant get data from server',
       };
-    }
-
-    case DialplanActionTypes.REDUCE_LOAD_COUNTER: {
-      return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
     }
 
     case DialplanActionTypes.SWITCH_DIALPLAN_STATIC:
@@ -178,7 +173,7 @@ export function reducer(state = initialState, action: All): State {
     case DialplanActionTypes.GET_EXTENSIONS: {
       return {
         ...state,
-        errorMessage: null, loadCounter: state.loadCounter + 1
+        errorMessage: null
       };
     }
 
@@ -186,9 +181,8 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_contexts'];
       return {
         ...state,
-        contexts: {...data, },
+        contexts: action.payload.response.error ? state.contexts : reconcileEntityRecord(state.contexts, data || {}),
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -201,7 +195,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.contexts, ...data,
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -209,7 +202,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.response.id;
       if (!state.contexts[id]) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -222,17 +215,17 @@ export function reducer(state = initialState, action: All): State {
           ...rest,
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case DialplanActionTypes.STORE_MOVE_EXTENSION:
     case DialplanActionTypes.STORE_GET_EXTENSIONS: {
       const id = action.payload.response.id;
-      const data = action.payload.response['dialplan_extensions'];
-      if (!state.contexts[id] || !Array.isArray(data)) {
+      const response = action.payload.response;
+      const data = response['dialplan_extensions'] === null ? [] : response['dialplan_extensions'];
+      if (response.error || !state.contexts?.[id] || !Array.isArray(data)) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -247,13 +240,19 @@ export function reducer(state = initialState, action: All): State {
         return 0;
       });
 
+      const reconciledExtensions = reconcileEntityList(state.contexts[id].extensions, extensions);
+      const context = reconcileValue(
+        state.contexts[id],
+        {...state.contexts[id], extensions: reconciledExtensions},
+      );
+      const contexts = context === state.contexts[id]
+        ? state.contexts
+        : {...state.contexts, [id]: context};
+
       return {
         ...state,
-        contexts: {
-          ...state.contexts, [id]: {...state.contexts[id], extensions},
-        },
+        contexts,
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -262,7 +261,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_extensions'];
       if (!state.contexts[id] || !Array.isArray(data)) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -274,7 +273,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.contexts, [id]: {...state.contexts[id], extensions: [...extensions, ...data]},
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -284,7 +282,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_extensions'];
       if (!state.contexts[id] || !Array.isArray(data) || data.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -302,7 +300,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -311,7 +308,7 @@ export function reducer(state = initialState, action: All): State {
       const extenId = action.payload.response['affected_id'];
       if (!state.contexts[id]) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -326,7 +323,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -336,27 +332,29 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_conditions'];
       if (!data) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const ids = Object.keys(data);
       if (ids.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const id = ids[0];
 
-      if (!state.contexts[contextId] || !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(data[id])) {
+      const items = data[id] === null ? [] : data[id];
+      if (action.payload.response.error || !state.contexts?.[contextId] ||
+        !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(items)) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
 
-      const conditions = (<Array<Icondition>>[...data[id]])
+      const conditions = (<Array<Icondition>>[...items])
         .sort(function (a, b) {
         if (a.position > b.position) {
           return 1;
@@ -368,20 +366,27 @@ export function reducer(state = initialState, action: All): State {
         });
 
       const extensions = <Array<Iextension>>state.contexts[contextId].extensions.map(exten => {
-        return exten.id === Number(id) ? {...exten, conditions} : exten;
+        return exten.id === Number(id)
+          ? reconcileValue(exten, {
+              ...exten,
+              conditions: reconcileEntityList(exten.conditions, conditions),
+            })
+          : exten;
       });
+
+      const reconciledExtensions = reconcileValue(state.contexts[contextId].extensions, extensions);
+      const context = reconcileValue(state.contexts[contextId], {
+        ...state.contexts[contextId],
+        extensions: reconciledExtensions,
+      });
+      const contexts = context === state.contexts[contextId]
+        ? state.contexts
+        : {...state.contexts, [contextId]: context};
 
       return {
         ...state,
-        contexts: {
-          ...state.contexts,
-          [contextId]: {
-            ...state.contexts[contextId],
-            extensions: extensions
-          },
-        },
+        contexts,
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -390,14 +395,14 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_conditions'];
       if (!data) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const ids = Object.keys(data);
       if (ids.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -405,7 +410,7 @@ export function reducer(state = initialState, action: All): State {
 
       if (!state.contexts[contextId] || !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(data[id])) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -432,7 +437,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -442,14 +446,14 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_conditions'];
       if (!data) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const ids = Object.keys(data);
       if (ids.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -458,7 +462,7 @@ export function reducer(state = initialState, action: All): State {
         !Array.isArray(state.contexts[contextId].extensions) ||
         !Array.isArray(data[id]) || data[id].length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -482,7 +486,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -491,21 +494,21 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_conditions'];
       if (!data) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const ids = Object.keys(data);
       if (ids.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const id = ids[0];
       if (!state.contexts[contextId] || !Array.isArray(state.contexts[contextId].extensions) || !Array.isArray(data[id])) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -525,7 +528,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -546,7 +548,7 @@ export function reducer(state = initialState, action: All): State {
     case DialplanActionTypes.STORE_EXTENSIONS_DETAILS: {
       if (action.payload.response.error) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error,
         };
       }
@@ -555,21 +557,21 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response['dialplan_details'];
       if (!data) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const ids = Object.keys(data);
       if (ids.length === 0) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
       const id = ids[0];
       if (!state.contexts[contextId] || !Array.isArray(state.contexts[contextId].extensions)) {
         return {
-          ...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
+          ...state,
           errorMessage: action.payload.response.error || null,
         };
       }
@@ -616,7 +618,6 @@ export function reducer(state = initialState, action: All): State {
           },
         },
         errorMessage: action.payload.response.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -642,6 +643,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_REGEX: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,
@@ -689,6 +691,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_ACTION: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,
@@ -736,6 +739,7 @@ export function reducer(state = initialState, action: All): State {
     }
 
     case DialplanActionTypes.DELETE_NEW_ANTIACTION: {
+      if (!state.contexts?.[action.payload.contextId]?.extensions) return state;
       const extensions = <Array<Iextension>>state.contexts[action.payload.contextId].extensions.map(exten => {
         return exten.id === Number(action.payload.extensionId) ? {
           ...exten,
@@ -774,7 +778,6 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         debug: {...data},
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         errorMessage: action.payload.response.error || null,
       };
     }
@@ -790,7 +793,6 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         staticDialplan: noProceed,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         errorMessage: action.payload.response.error || null,
       };
     }
@@ -799,7 +801,6 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         debug: {log: [], enabled: state.debug.enabled},
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         errorMessage: null,
       };
     }

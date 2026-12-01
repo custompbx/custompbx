@@ -9,10 +9,8 @@ import {State as configState} from './config/config.state.struct';
 import * as dialplan from './dialplan/dialplan.reducers';
 import * as dataFlow from './dataFlow/dataFlow.reducers';
 import * as cdr from './cdr/cdr.reducers';
-import * as logs from './logs/logs.reducers';
 import * as phone from './phone/phone.reducers';
 import * as fscli from './fscli/fscli.reducers';
-import * as hep from './hep/hep.reducers';
 import * as conversations from './conversations/conversations.reducer';
 import * as header from './header/header.reducer';
 import {createFeatureSelector, createSelector} from '@ngrx/store';
@@ -26,10 +24,8 @@ export interface AppState {
   dialplan: dialplan.State;
   dataFlow: dataFlow.State;
   cdr: cdr.State;
-  logs: logs.State;
   phone: phone.State;
   fscli: fscli.State;
-  hep: hep.State;
   instances: instances.State;
   globalVariables: globalVariables.State;
   conversations: conversations.State;
@@ -45,10 +41,8 @@ export const reducers = {
   dialplan: dialplan.reducer,
   dataFlow: dataFlow.reducer,
   cdr: cdr.reducer,
-  logs: logs.reducer,
   phone: phone.reducer,
   fscli: fscli.reducer,
-  hep: hep.reducer,
   instances: instances.reducer,
   globalVariables: globalVariables.reducer,
   conversations: conversations.reducer,
@@ -65,10 +59,8 @@ export const selectConfigurationState = createSelector(selectState, (state: AppS
 export const selectDialplanState = createSelector(selectState, (state: AppState) => state.dialplan);
 export const selectDataFlowState = createSelector(selectState, (state: AppState) => state.dataFlow);
 export const selectCDRState = createSelector(selectState, (state: AppState) => state.cdr);
-export const selectLogsState = createSelector(selectState, (state: AppState) => state.logs);
 export const selectPhoneState = createSelector(selectState, (state: AppState) => state.phone);
 export const selectFSCLIState = createSelector(selectState, (state: AppState) => state.fscli);
-export const selectHEPState = createSelector(selectState, (state: AppState) => state.hep);
 export const selectInstancesState = createSelector(selectState, (state: AppState) => state.instances);
 export const selectGlobalVariablesState = createSelector(selectState, (state: AppState) => state.globalVariables);
 export const selectConversations = createSelector(selectState, (state: AppState) => state.conversations);

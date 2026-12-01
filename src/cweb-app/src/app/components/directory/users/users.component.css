@@ -21,6 +21,24 @@
   margin-bottom: 1rem;
 }
 
+.directory-search {
+  align-items: flex-end;
+}
+
+.directory-search__count {
+  align-self: center;
+  color: var(--cpbx-muted);
+  font-size: .875rem;
+}
+
+.directory-search-empty {
+  margin-block-end: 1rem;
+}
+
+.directory-domain-section[hidden] {
+  display: none;
+}
+
 .directory-user-details {
   display: flex;
   flex-direction: column;
@@ -78,4 +96,20 @@
   .directory-user-settings {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+details.directory-user-actions {
+  margin: var(--cpbx-space-4);
+}
+
+details.directory-user-actions > summary {
+  color: var(--cpbx-primary);
+  cursor: pointer;
+}
+
+.directory-user-actions__controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cpbx-space-3);
+  padding-block-start: var(--cpbx-space-3);
 }

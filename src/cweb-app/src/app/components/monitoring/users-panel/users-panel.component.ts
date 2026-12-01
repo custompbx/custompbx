@@ -1,9 +1,8 @@
 import {Component, computed, effect, inject, OnDestroy, OnInit, signal} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Observable, Subscription} from 'rxjs';
-import {Idetails, Iusers, State as DirectoryState} from '../../../store/directory/directory.reducers';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState, selectDirectoryState, selectPhoneState} from '../../../store/app.states';
+import {Iusers} from '../../../store/directory/directory.reducers';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {StoreCommand} from '../../../store/phone/phone.actions';
@@ -15,14 +14,25 @@ import {
 import {FormsModule} from "@angular/forms";
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {FormatTimerPipe} from "../../../pipes/format-timer.pipe";
-import {toSignal} from "@angular/core/rxjs-interop";
-import {State as PhoneState} from "../../../store/phone/phone.reducers";
-import {State as ConfigState} from "../../../store/config/config.state.struct";
+import {
+  selectDirectoryAdditionalData,
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryUserDetails,
+  selectDirectoryUsers,
+} from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
+import {selectPhoneIsRunning, selectPhoneUserName} from '../../../store/phone/phone.selectors';
+import {selectCallcenter, selectConfigurationError} from '../../../store/config/config.selectors';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 
+interface UserStatusTimer {
+  status: string;
+  startedAt: number;
+}
 
 @Component({
 standalone: true,
@@ -33,10 +43,6 @@ standalone: true,
 })
 export class UsersPanelComponent implements OnInit, OnDestroy {
 
-  public users: Observable<any>;
-  public users$: Subscription;
-  public webUsers: Observable<any>;
-  public webUsers$: Subscription;
   public selectedIndex = 0;
   private lastErrorMessage: string;
   public timersIntervalUpdater: any;
@@ -48,13 +54,8 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
     'Enabled'
   ];
   public chosenUserStatuses: Array<string> = [];
-  public phone: Observable<any>;
-  public phone$: Subscription;
-
   public agentsListEnabled: boolean;
   public agentsListOnly: boolean;
-  public config: Observable<any>;
-  public config$: Subscription;
 
   public queueIds: Array<string> = [];
   public agentStatuses: Array<string> = [
@@ -65,38 +66,23 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   public chosenAgentStatuses: Array<string> = [];
 
   private store = inject(Store<AppState>);
+  private requestTracker = inject(WsRequestTrackerService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    { initialValue: {} as DirectoryState }
-  );
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  private configurationError = this.store.selectSignal(selectConfigurationError);
+  private callcenter = this.store.selectSignal(selectCallcenter);
 
-  private phoneState = toSignal(
-    this.store.pipe(select(selectPhoneState)),
-    { initialValue: { phoneStatus: { isRunning: false }, phoneCreds: null } as PhoneState }
-  );
-
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    { initialValue: { callcenter: null, errorMessage: null } as ConfigState }
-  );
-
-  // Directly exposed state data
-  public list = computed(() => this.directoryState().domains);
-  public userList = computed(() => this.directoryState().users);
-  public listDetails = computed(() => this.directoryState().userDetails);
-  public additionalData = computed(() => this.directoryState().additionalData);
-  public loadCounter = computed(() => this.directoryState().loadCounter);
-
-  // Phone state
-  public phoneStatus = computed(() => this.phoneState().phoneStatus.isRunning);
-  public phoneUser = computed(() => this.phoneState().phoneCreds?.user_name || '');
-
-  // Config/Callcenter state
-  public queuesList = computed(() => this.configState().callcenter?.queues || {});
-  public agentsList = computed(() => this.configState().callcenter?.agents?.list || {});
+  public list = this.store.selectSignal(selectDirectoryDomains);
+  public userList = this.store.selectSignal(selectDirectoryUsers);
+  public listDetails = this.store.selectSignal(selectDirectoryUserDetails);
+  public additionalData = this.store.selectSignal(selectDirectoryAdditionalData);
+  public loadCounter = this.requestTracker.countSignal('directory');
+  public phoneStatus = this.store.selectSignal(selectPhoneIsRunning);
+  public phoneUser = this.store.selectSignal(selectPhoneUserName);
+  public queuesList = computed(() => this.callcenter().queues || {});
+  public agentsList = computed(() => this.callcenter().agents?.list || {});
 
   public agentsListByName = computed<{[name: string]: object}>(() => {
     const agents = this.agentsList();
@@ -110,10 +96,47 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   });
   // 1. Dedicated Signal to act as a change trigger
   private refreshTrigger = signal(0);
+  private readonly userStatusTimers = new Map<number, UserStatusTimer>();
+
   userActionTimer(user: Iusers): number {
     this.refreshTrigger();
-    const callDate = Number(user['call_date'] || 0);
-    return callDate ? Math.max(0, Math.floor(Date.now() / 1000) - callDate) : 0;
+    const now = Math.floor(Date.now() / 1000);
+    const userId = Number(user['id']);
+    const status = this.getUserStatusKey(user);
+    const currentTimer = this.userStatusTimers.get(userId);
+
+    if (!currentTimer || currentTimer.status !== status) {
+      const callDate = Number(user['call_date'] || 0);
+      const startedAt = currentTimer
+        ? now
+        : this.initialUserStatusStartedAt(status, callDate, now);
+
+      this.userStatusTimers.set(userId, {status, startedAt});
+      return Math.max(0, now - startedAt);
+    }
+
+    return Math.max(0, now - currentTimer.startedAt);
+  }
+
+  private initialUserStatusStartedAt(status: string, callDate: number, now: number): number {
+    const isActiveCall = status === 'ringing' || status === 'talking';
+    return isActiveCall && callDate > 0 && callDate <= now ? callDate : now;
+  }
+
+  private getUserStatusKey(user: Iusers | object): string {
+    if (user['talking']) {
+      return 'talking';
+    }
+    if (user['in_call']) {
+      return 'ringing';
+    }
+    if (!user['enabled']) {
+      return 'disabled';
+    }
+    if (user['sip_register'] || user['verto_register']) {
+      return 'idle';
+    }
+    return 'away';
   }
 
   agentActionTimer(agent: any): number {
@@ -125,7 +148,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
 
 
   public tiersList = computed<{[name: string]: Array<object>}>(() => {
-    const tiers = this.configState().callcenter?.tiers?.list;
+    const tiers = this.callcenter().tiers?.list;
     const result: {[name: string]: Array<object>} = {};
     if (tiers) {
       Object.keys(tiers).forEach(key => {
@@ -156,7 +179,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   // --- Side Effect (Snackbar Logic) ---
   // Use effect() to handle side effects (snackbars) whenever an error changes.
   private directoryErrorEffect = effect(() => {
-    const directoryError = this.directoryState().errorMessage;
+    const directoryError = this.directoryError();
     if (directoryError) {
       this._snackBar.open('Error: ' + directoryError + '!', null, {
         duration: 3000,
@@ -166,7 +189,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   });
 
   private configErrorEffect = effect(() => {
-    const configError = this.configState().errorMessage;
+    const configError = this.configurationError();
     if (configError) {
       this._snackBar.open('Error: ' + configError + '!', null, {
         duration: 3000,
@@ -186,7 +209,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
       clearInterval(this.timersIntervalUpdater);
       this.timersIntervalUpdater = null;
     }
-    // Subscriptions (users$, phone$, config$) removed by toSignal
+    // Store-backed signals require no manual subscription cleanup.
     if (this.route.snapshot?.data?.reconnectUpdater) {
       this.route.snapshot.data.reconnectUpdater.unsubscribe();
     }
@@ -213,15 +236,14 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   }
 
   getUserStatus(user: object): string {
-    switch (true) {
-      case user['talking']:
+    switch (this.getUserStatusKey(user)) {
+      case 'talking':
         return 'talking';
-      case user['in_call']:
+      case 'ringing':
         return 'ringing';
-      case !user['enabled']:
+      case 'disabled':
         return 'user is disabled';
-      case user['sip_register']:
-      case user['verto_register']:
+      case 'idle':
         return 'Idle';
       default:
         return 'away';

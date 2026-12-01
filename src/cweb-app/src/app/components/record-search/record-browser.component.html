@@ -1,0 +1,40 @@
+<div class="record-workspace">
+  <section class="page-section record-workspace__card" [attr.aria-label]="'common.tabs.search' | transloco">
+    <app-record-search [mode]="mode()" [availableFields]="availableFields()" [loading]="query().loading()"
+      [result]="result()" [failed]="query().failed()" [hasAdvancedFilters]="advanced.active()"
+      (search)="search($event, advanced)" (reset)="advanced.reset(); search([], advanced)"
+      (retry)="query().retry()" (removeFilters)="advanced.removeApplied($event); query().removeFilters($event)" />
+    <app-record-advanced #advanced [columns]="columns()" />
+  </section>
+
+  <section class="page-section record-workspace__card" [attr.aria-label]="'recordsUx.results' | transloco">
+    <header class="record-workspace__bar">
+      <div class="record-workspace__actions">
+        <h2 class="cpbx-card__title">{{'recordsUx.results' | transloco}}</h2>
+        @if (result()) {
+          <span class="status-badge">{{query().total()}}</span>
+        }
+      </div>
+      @if (query().rows().length) {
+        <div class="record-workspace__actions"><ng-content select="[record-options]" /></div>
+      }
+    </header>
+
+    @if (query().rows().length) {
+      <ng-content select="[record-table]" />
+    } @else if (!query().loading() && !query().failed()) {
+      <div class="record-workspace__empty">
+        <app-icon name="search" />
+        <span>{{(result() ? 'ui.noRecords' : 'recordsUx.startSearch') | transloco}}</span>
+      </div>
+    }
+
+    @if (result(); as page) {
+      @if (query().total() > 0) {
+        <app-paginator [length]="query().total()" [pageIndex]="page.page.pageIndex" [pageSize]="page.page.pageSize"
+          [pageSizeOptions]="pageSizes()" [loading]="query().loading()" [showFirstLastButtons]="mode() === 'logs'"
+          (page)="query().changePage($event)" />
+      }
+    }
+  </section>
+</div>

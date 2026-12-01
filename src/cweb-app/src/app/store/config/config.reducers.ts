@@ -265,7 +265,6 @@ export function reducer(state = initialState, action: any): State {
     case ConfigActionTypes.UPDATE_FAILURE: {
       return {
         ...state,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
         // errorMessage: 'Cant get data from server',
       };
     }
@@ -283,7 +282,7 @@ export function reducer(state = initialState, action: any): State {
     case ConfigActionTypes.IMPORT_ALL_MODULES: {
       return {
         ...state,
-        errorMessage: '', loadCounter: state.loadCounter + 1
+        errorMessage: ''
       };
     }
 
@@ -291,10 +290,12 @@ export function reducer(state = initialState, action: any): State {
       return {
         ...state,
         errorMessage: action.payload.error || '',
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
+    case ConfigActionTypes.STORE_IMPORT_MODULE:
+    case ConfigActionTypes.STORE_FROM_SCRATCH_MODULE:
+    case ConfigActionTypes.STORE_IMPORT_ALL_MODULES:
     case ConfigActionTypes.StoreImportXMLModuleConfig:
     case ConfigActionTypes.StoreTruncateModuleConfig:
     case ConfigActionTypes.STORE_SWITCH_MODULE:
@@ -403,7 +404,6 @@ export function reducer(state = initialState, action: any): State {
           voicemail: action.payload.response.modules.voicemail !== null ?
             {...state.voicemail, ...action.payload.response.modules.voicemail} : null,
           errorMessage: '',
-          loadCounter: 0,
         };
       }
       if (action.payload.response.module) {
@@ -460,10 +460,9 @@ export function reducer(state = initialState, action: any): State {
           post_load_modules: {...state.post_load_modules, ...action.payload.response.module.post_load_modules},
           voicemail: {...state.voicemail, ...action.payload.response.module.voicemail},
           errorMessage: '',
-          loadCounter: 0,
         };
       }
-      return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+      return {...state};
     }
 
     default: {
@@ -475,13 +474,11 @@ export function reducer(state = initialState, action: any): State {
 export function increaseStateLoadField(state: State): State {
   return {
     ...state,
-    loadCounter: state.loadCounter + 1,
   };
 }
 export function decreaseStateLoadField(state: State): State {
   return {
     ...state,
-    loadCounter: Math.max(state.loadCounter - 1, 0),
   };
 }
 export function updateStateItem<State>(fieldName: keyof State, fieldValue: State[keyof State], state: State): State {

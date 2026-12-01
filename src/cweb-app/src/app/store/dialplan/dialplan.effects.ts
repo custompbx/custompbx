@@ -68,12 +68,13 @@ import {
   StoreDeleteRegex,
   SwitchRegex,
   StoreSwitchRegex,
+  UpdateRegex,
+  StoreUpdateRegex,
   DeleteNewAction,
   DeleteNewAntiaction,
   DeleteNewRegex,
   SwitchExtensionContinue,
   StoreSwitchExtensionContinue,
-  ReduceLoadCounter,
   SwitchDialplanDebug,
   StoreSwitchDialplanDebug,
   DialplanDebug,
@@ -82,8 +83,9 @@ import {
   StoreDialplanSettings,
   StoreSwitchDialplanStatic, SwitchDialplanStatic,
 } from './dialplan.actions';
-import {catchError, concatMap, map, mergeMap, switchMap} from 'rxjs/operators';
+import {catchError, concatMap, filter, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../services/ws-data.service';
+import {DialplanRequestState} from '../../services/dialplan-request-state.service';
 
 @Injectable({
   providedIn: 'root'
@@ -93,6 +95,7 @@ export class DialplanEffects {
   constructor(
     private actions: Actions,
     private ws: WsDataService,
+    private draftRequests: DialplanRequestState,
   ) {
   }
 
@@ -102,10 +105,7 @@ export class DialplanEffects {
       map((action: GetContexts) => action),
       switchMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
-            concatMap((response) => [
-              new GetContexts(null),
-              new ReduceLoadCounter(),
-            ]),
+            map(() => new GetContexts(null)),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));
@@ -119,8 +119,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.GET_CONTEXTS),
       map((action: GetContexts) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('contexts')),
+      mergeMap(action => {
         return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('contexts'),
             map((response) => {
               return new StoreGetContexts({response});
             }),
@@ -137,8 +139,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_CONTEXT),
       map((action: AddContext) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('context')),
+      mergeMap(action => {
         return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('context'),
             map((response) => {
               return new StoreAddContext({response});
             }),
@@ -209,8 +213,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.GET_CONDITIONS),
       map((action: GetConditions) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('conditions', action.payload.id)),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('conditions', action.payload.id),
             map((response) => {
               return new StoreGetConditions({response});
             }),
@@ -227,8 +233,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_CONDITION),
       map((action: AddCondition) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('addCondition', action.payload.id)),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('addCondition', action.payload.id),
             map((response) => {
               return new StoreAddCondition({response});
             }),
@@ -281,8 +289,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.GET_EXTENSIONS),
       map((action: GetExtensions) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('extensions', action.payload.id)),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('extensions', action.payload.id),
             map((response) => {
               return new StoreGetExtensions({response});
             }),
@@ -299,8 +309,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_EXTENSION),
       map((action: AddExtension) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('extension', action.payload.id)),
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('extension', action.payload.id),
             map((response) => {
               return new StoreAddExtension({response});
             }),
@@ -389,8 +401,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.GET_EXTENSION_DETAILS),
       map((action: GetExtensionDetails) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('details', action.payload.id)),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('details', action.payload.id),
             map((response) => {
               return new StoreGetExtensionDetails({response});
             }),
@@ -407,17 +421,19 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_ACTION),
       map((action: AddAction) => action),
-      switchMap(action => {
+      filter(({payload}) => this.draftRequests.begin('action', payload.id, payload.index)),
+      concatMap(action => {
           return this.ws.universalSender(action.type, {id: action.payload.id, action: action.payload.action}).pipe(
-            mergeMap(response => [
-              new StoreAddAction({response: response}),
-              new DeleteNewAction({
+            this.draftRequests.track('action', action.payload.id, action.payload.index),
+            mergeMap(response => {
+              const update = new StoreAddAction({response});
+              return response.error ? [update] : [update, new DeleteNewAction({
                 contextId: action.payload.contextId,
                 extensionId: action.payload.extensionId,
                 conditionId: action.payload.id,
                 index: action.payload.index,
-              }),
-            ]),
+              })];
+            }),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));
@@ -467,17 +483,19 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_ANTIACTION),
       map((action: AddAntiaction) => action),
-      switchMap(action => {
+      filter(({payload}) => this.draftRequests.begin('antiaction', payload.id, payload.index)),
+      concatMap(action => {
         return this.ws.universalSender(action.type, {id: action.payload.id, antiaction: action.payload.antiaction}).pipe(
-          mergeMap(response => [
-            new StoreAddAntiaction({response: response}),
-            new DeleteNewAntiaction({
+          this.draftRequests.track('antiaction', action.payload.id, action.payload.index),
+          mergeMap(response => {
+            const update = new StoreAddAntiaction({response});
+            return response.error ? [update] : [update, new DeleteNewAntiaction({
               contextId: action.payload.contextId,
               extensionId: action.payload.extensionId,
               conditionId: action.payload.id,
               index: action.payload.index,
-            }),
-          ]),
+            })];
+          }),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));
@@ -527,8 +545,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.UPDATE_ACTION),
       map((action: UpdateAction) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('action', action.payload.action.id)),
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('action', action.payload.action.id),
             map((response) => {
               return new StoreUpdateAction({response});
             }),
@@ -545,8 +565,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.UPDATE_ANTIACTION),
       map((action: UpdateAntiaction) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('antiaction', action.payload.antiaction.id)),
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('antiaction', action.payload.antiaction.id),
             map((response) => {
               return new StoreUpdateAntiaction({response});
             }),
@@ -653,8 +675,10 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.UPDATE_CONDITION),
       map((action: UpdateCondition) => action),
-      switchMap(action => {
+      filter(action => this.draftRequests.begin('condition', action.payload.condition.id)),
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
+            this.draftRequests.track('condition', action.payload.condition.id),
             map((response) => {
               return new StoreUpdateCondition({response});
             }),
@@ -671,17 +695,19 @@ export class DialplanEffects {
     return this.actions.pipe(
       ofType(DialplanActionTypes.ADD_REGEX),
       map((action: AddRegex) => action),
-      switchMap(action => {
-        return this.ws.universalSender(action.type, {id: action.payload.id, action: action.payload.action}).pipe(
-          mergeMap(response => [
-            new StoreAddRegex({response: response}),
-            new DeleteNewRegex({
+      filter(({payload}) => this.draftRequests.begin('regex', payload.id, payload.index)),
+      concatMap(action => {
+        return this.ws.universalSender(action.type, {id: action.payload.id, regex: action.payload.regex}).pipe(
+          this.draftRequests.track('regex', action.payload.id, action.payload.index),
+          mergeMap(response => {
+            const update = new StoreAddRegex({response});
+            return response.error ? [update] : [update, new DeleteNewRegex({
               contextId: action.payload.contextId,
               extensionId: action.payload.extensionId,
               conditionId: action.payload.id,
               index: action.payload.index,
-            }),
-          ]),
+            })];
+          }),
             catchError((error) => {
               console.log(error);
               return of(new Failure({error: error}));
@@ -709,23 +735,17 @@ export class DialplanEffects {
       ));
   });
 
-  SwitchRegex: Observable<any> = createEffect(() => {
-    return this.actions.pipe(
-      ofType(DialplanActionTypes.SWITCH_EXTENSION),
-      map((action: SwitchRegex) => action),
-      switchMap(action => {
-          return this.ws.universalSender(action.type, action.payload).pipe(
-            map((response) => {
-              return new StoreSwitchRegex({response});
-            }),
-            catchError((error) => {
-              console.log(error);
-              return of(new Failure({error: error}));
-            }),
-          );
-        }
-      ));
-  });
+  ChangeRegex = createEffect(() => this.actions.pipe(
+    ofType<UpdateRegex | SwitchRegex>(DialplanActionTypes.UPDATE_REGEX, DialplanActionTypes.SWITCH_REGEX),
+    filter(action => this.draftRequests.begin('regex', action.payload.regex.id)),
+    concatMap(action => this.ws.universalSender(action.type, action.payload).pipe(
+      this.draftRequests.track('regex', action.payload.regex.id),
+      map(response => action.type === DialplanActionTypes.UPDATE_REGEX
+        ? new StoreUpdateRegex({response})
+        : new StoreSwitchRegex({response})),
+      catchError(error => of(new Failure({error}))),
+    )),
+  ));
 
   DialplanDebug: Observable<any> = createEffect(() => {
     return this.actions.pipe(

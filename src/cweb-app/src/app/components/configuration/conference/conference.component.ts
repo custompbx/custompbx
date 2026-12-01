@@ -1,14 +1,19 @@
-import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, computed, effect} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, effect} from '@angular/core';
 import { CommonModule } from "@angular/common";
-import { toSignal } from '@angular/core/rxjs-interop'; // Import for signal conversion
-import {Iconference, Iitem, State} from '../../../store/config/config.state.struct';
-import { select, Store } from '@ngrx/store';
-import { AppState, selectConfigurationState } from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import { Store } from '@ngrx/store';
+import { AppState } from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import { AbstractControl, FormsModule } from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
 import { ActivatedRoute } from '@angular/router';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {
   AddConferenceProfile,
   AddConferenceProfileParameter,
@@ -80,7 +85,7 @@ import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directiv
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-conference',
   templateUrl: './conference.component.html',
   styleUrls: ['./conference.component.css'],
@@ -94,33 +99,12 @@ export class ConferenceComponent implements OnInit, OnDestroy {
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        conference: {} as Iconference, // Initial value structure adjusted
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from Signals ---
-  // Replaces: public list: Iconference;
-  public list = computed(() => this.configState().conference);
-
-  // Replaces: public loadCounter: number;
-  public loadCounter = computed(() => this.configState().loadCounter);
-
-  // Replaces: private lastErrorMessage: string;
-  private lastErrorMessage = computed(() => this.configState().conference?.errorMessage || null);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('conference'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('conference'));
 
   // --- Local Component State (Variables) ---
   // These properties are kept as standard class properties as they manage form input or simple indices.
-  public newProfileName: string = '';
-  public newControlGroupName: string = '';
-  public newChatPermissionName: string = '';
   private newGroupName: string = '';
   public selectedIndex: number = 0;
   public mainSectionIndex: number = 0;
@@ -147,8 +131,6 @@ export class ConferenceComponent implements OnInit, OnDestroy {
   public layoutGroupDispatchers: object = {};
   public toCopylayoutImage: number = 0;
   public toCopylayoutGroup: number = 0;
-  public newLayoutName: string = '';
-  public newLayoutGroupName: string = '';
 
   private errorEffect = effect(() => {
     const errorMessage = this.lastErrorMessage();
@@ -368,13 +350,9 @@ export class ConferenceComponent implements OnInit, OnDestroy {
     this.store.dispatch(new StoreDropNewConferenceProfileParameter({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddConferenceProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddConferenceProfile({name});
 
-  onControlGroupSubmit() {
-    this.store.dispatch(new AddConferenceCallerControlGroup({name: this.newControlGroupName}));
-  }
+  readonly createControlGroup = (name: string) => new AddConferenceCallerControlGroup({name});
 
   checkDirty(condition: AbstractControl): boolean {
     if (condition) {
@@ -524,9 +502,7 @@ export class ConferenceComponent implements OnInit, OnDestroy {
     this.store.dispatch(new StoreDropNewConferenceChatPermissionUser({id: parentId, index: index}));
   }
 
-  onChatPermissionSubmit() {
-    this.store.dispatch(new AddConferenceChatPermission({name: this.newChatPermissionName}));
-  }
+  readonly createChatPermission = (name: string) => new AddConferenceChatPermission({name});
 
   pasteChatPermissionUsers(to: number) {
     this.store.dispatch(new StorePasteConferenceChatPermissionUsers({from_id: this.toCopyUser, to_id: to}));
@@ -641,13 +617,9 @@ export class ConferenceComponent implements OnInit, OnDestroy {
     this.store.dispatch(StorePasteConferenceLayoutGroupLayout({from_id: this.toCopylayoutGroup, to_id: to}));
   }
 
-  onLayoutSubmit() {
-    this.store.dispatch(AddConferenceLayout({name: this.newLayoutName}));
-  }
+  readonly createLayout = (name: string) => AddConferenceLayout({name});
 
-  onLayoutGroupSubmit() {
-    this.store.dispatch(AddConferenceLayoutGroup({name: this.newLayoutGroupName}));
-  }
+  readonly createLayoutGroup = (name: string) => AddConferenceLayoutGroup({name});
 
   openBottomSheetLayout(id, newName, oldName, action): void {
     const config = {

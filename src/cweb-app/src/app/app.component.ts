@@ -1,4 +1,4 @@
-import {Component, DestroyRef, inject} from '@angular/core';
+import {Component, DestroyRef, ElementRef, HostListener, inject} from '@angular/core';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {filter} from 'rxjs/operators';
@@ -12,13 +12,19 @@ import {ConversationsComponent} from "./components/conversations/conversations.c
 import {ToastContainerComponent} from './components/toast-container/toast-container.component';
 import {ConfirmationDialogComponent} from './components/confirmation-dialog/confirmation-dialog.component';
 import {IconSpriteService} from './services/icon-sprite.service';
-import {WsDataService} from './services/ws-data.service';
+import {IMessage, WsDataService} from './services/ws-data.service';
 import {ToastService} from './services/toast.service';
 import {LocaleService} from './i18n/locale.service';
+import {WsErrorMessageService} from './services/ws-error-message.service';
+import {TranslocoPipe} from '@jsverse/transloco';
+
+export function isUncorrelatedWsError(message: IMessage): boolean {
+  return !message?.request_id && typeof message?.error === 'string' && message.error.length > 0;
+}
 
 @Component({
   standalone: true,
-  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent],
+  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent, TranslocoPipe],
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.css']
@@ -32,6 +38,7 @@ export class AppComponent {
   public readonly compact = this.viewport.compactNavigation;
 
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor(
     private router: Router,
@@ -41,6 +48,7 @@ export class AppComponent {
     wsData: WsDataService,
     toast: ToastService,
     locale: LocaleService,
+    errorMessages: WsErrorMessageService,
   ) {
     iconSprite.load();
     router.events
@@ -54,12 +62,16 @@ export class AppComponent {
           if (this.compact()) this.menuOpen = false;
       });
 
-    wsData.proceedMessageType('none')
+    wsData.failures
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(message => toast.error(errorMessages.message(message)));
+
+    wsData.observePush('none')
       .pipe(
-        filter(message => typeof message?.error === 'string' && message.error.length > 0),
+        filter(isUncorrelatedWsError),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(message => toast.error(message.error));
+      .subscribe(message => toast.error(errorMessages.message(message)));
   }
 
   onRouterOutletActivate(event: unknown): void {
@@ -72,6 +84,14 @@ export class AppComponent {
 
   toggleNavigation(): void {
     this.menuOpen = !this.menuOpen;
+  }
+
+  @HostListener('document:keydown.escape')
+  closeCompactNavigation(): void {
+    if (this.compact() && this.menuOpen) {
+      this.menuOpen = false;
+      this.host.nativeElement.querySelector<HTMLElement>('[aria-controls="primary-navigation"]')?.focus();
+    }
   }
 
 }

@@ -1,0 +1,38 @@
+<input #editor cdkOverlayOrigin #origin="cdkOverlayOrigin" class="cpbx-input" [id]="fieldId()"
+  autocomplete="off" spellcheck="false" [required]="required()" [disabled]="isDisabled()" [readOnly]="readOnly()"
+  [ngModel]="value()" (ngModelChange)="type($event)" [ngModelOptions]="{standalone: true}"
+  [attr.role]="options() !== null ? 'combobox' : null" [attr.aria-autocomplete]="options() !== null ? 'list' : null"
+  [attr.aria-describedby]="descriptionId()"
+  [attr.aria-expanded]="options() !== null ? isOpen() : null" [attr.aria-controls]="isOpen() ? listboxId : null"
+  [attr.aria-activedescendant]="isOpen() && activeOption() ? optionId(activeOption()!) : null"
+  (focus)="open()" (click)="open()" (blur)="blur()" (keydown)="keydown($event)">
+
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="isOpen()"
+  [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8">
+  <div class="suggestions-menu">
+    @if (status() === 'loading') {
+      <div class="suggestions-menu__status" role="status">{{ 'common.loading' | transloco }}</div>
+    } @else if (status() === 'failed') {
+      <div class="suggestions-menu__status" role="status">{{ unavailableKey() | transloco }}</div>
+    } @else if (!suggestions().length) {
+      <div class="suggestions-menu__status" role="status">{{ 'dialplanUx.noMatches' | transloco }}</div>
+    }
+    <div class="suggestions-menu__options" role="listbox" [id]="listboxId" [attr.aria-label]="labelKey() | transloco">
+      @for (option of suggestions(); track option.name) {
+        <div class="suggestions-menu__option" role="option" [id]="optionId(option)"
+          [attr.aria-selected]="activeOption() === option" (mousedown)="$event.preventDefault()" (click)="choose(option.name)">
+          <span class="suggestions-menu__name">{{ option.name }}</span>
+          @if (option.module) {
+            <span class="suggestions-menu__module">{{ option.module }}</span>
+          }
+          @if (option.description) {
+            <span class="suggestions-menu__description">{{ option.description }}</span>
+          }
+          @if (option.syntax) {
+            <code class="suggestions-menu__syntax" dir="ltr">{{ option.syntax }}</code>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</ng-template>

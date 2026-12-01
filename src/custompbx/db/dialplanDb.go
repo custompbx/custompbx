@@ -154,9 +154,17 @@ func SetContext(name string, instanceId int64) (int64, error) {
 }
 
 func SetContextExtension(contextId int64, name, extContinue string) (int64, int64, error) {
+	return insertContextExtension(db, contextId, name, extContinue)
+}
+
+type dialplanRowWriter interface {
+	QueryRow(query string, args ...interface{}) *sql.Row
+}
+
+func insertContextExtension(writer dialplanRowWriter, contextId int64, name, extContinue string) (int64, int64, error) {
 	var id int64
 	var position int64
-	err := db.QueryRow(`INSERT INTO dialplan_extensions(context_id, name, continue, position)
+	err := writer.QueryRow(`INSERT INTO dialplan_extensions(context_id, name, continue, position)
 							values($1, $2, $3, (SELECT COALESCE((SELECT position + 1 FROM dialplan_extensions WHERE context_id = $1 ORDER BY position DESC LIMIT 1), 1))) returning id, position;`,
 		contextId, name, extContinue).Scan(&id, &position)
 	if err != nil {
@@ -186,14 +194,24 @@ func SetExtensionCondition(
 	dst,
 	regex string,
 ) (int64, int64, error) {
+	return insertExtensionCondition(db, extensionId, &mainStruct.Condition{
+		Break: conditionBreak, Field: field, Expression: expression, Hour: hour, Mday: mday, Mon: mon, Mweek: mweek, Wday: wday,
+		DateTime: dateTime, TimeOfDay: timeOfDay, Year: year, Minute: minute, Week: week, Yday: yday, Minday: minday,
+		TzOffset: tzOffset, Dst: dst, Regex: regex,
+	})
+}
+
+func insertExtensionCondition(writer dialplanRowWriter, extensionID int64, condition *mainStruct.Condition) (int64, int64, error) {
 	var id int64
 	var position int64
-	err := db.QueryRow(`INSERT INTO dialplan_conditions(extension_id, break, field, expression, hour, mday, mon, mweek, wday,
+	err := writer.QueryRow(`INSERT INTO dialplan_conditions(extension_id, break, field, expression, hour, mday, mon, mweek, wday,
 		date_time, time_of_day, year, minute, week, yday, minday, tz_offset, dst, regex, position)
 							values($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
 							       (SELECT COALESCE((SELECT position + 1 FROM dialplan_conditions WHERE extension_id = $1 ORDER BY position DESC LIMIT 1), 1))) returning id, position;`,
-		extensionId, conditionBreak, field, expression, hour, mday, mon, mweek, wday, dateTime,
-		timeOfDay, year, minute, week, yday, minday, tzOffset, dst, regex).Scan(&id, &position)
+		extensionID, condition.Break, condition.Field, condition.Expression, condition.Hour, condition.Mday,
+		condition.Mon, condition.Mweek, condition.Wday, condition.DateTime, condition.TimeOfDay, condition.Year,
+		condition.Minute, condition.Week, condition.Yday, condition.Minday, condition.TzOffset, condition.Dst,
+		condition.Regex).Scan(&id, &position)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -201,10 +219,14 @@ func SetExtensionCondition(
 }
 
 func SetConditionRegex(extensionId int64, field, expr string) (int64, error) {
+	return insertConditionRegex(db, extensionId, field, expr)
+}
+
+func insertConditionRegex(writer dialplanRowWriter, conditionID int64, field, expr string) (int64, error) {
 	var id int64
-	err := db.QueryRow(`INSERT INTO dialplan_regexes(condition_id, field, expression)
+	err := writer.QueryRow(`INSERT INTO dialplan_regexes(condition_id, field, expression)
 							values($1, $2, $3) returning id;`,
-		extensionId, field, expr).Scan(&id)
+		conditionID, field, expr).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -212,11 +234,15 @@ func SetConditionRegex(extensionId int64, field, expr string) (int64, error) {
 }
 
 func SetConditionAction(extensionId int64, application, data string, inline bool) (int64, int64, error) {
+	return insertConditionAction(db, extensionId, application, data, inline)
+}
+
+func insertConditionAction(writer dialplanRowWriter, conditionID int64, application, data string, inline bool) (int64, int64, error) {
 	var id int64
 	var position int64
-	err := db.QueryRow(`INSERT INTO dialplan_actions(condition_id, application, data, inline, position)
+	err := writer.QueryRow(`INSERT INTO dialplan_actions(condition_id, application, data, inline, position)
 							values($1, $2, $3, $4, (SELECT COALESCE((SELECT position + 1 FROM dialplan_actions WHERE condition_id = $1 ORDER BY position DESC LIMIT 1), 1))) returning id, position;`,
-		extensionId, application, data, inline).Scan(&id, &position)
+		conditionID, application, data, inline).Scan(&id, &position)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -224,11 +250,15 @@ func SetConditionAction(extensionId int64, application, data string, inline bool
 }
 
 func SetConditionAntiAction(extensionId int64, application, data string) (int64, int64, error) {
+	return insertConditionAntiAction(db, extensionId, application, data)
+}
+
+func insertConditionAntiAction(writer dialplanRowWriter, conditionID int64, application, data string) (int64, int64, error) {
 	var id int64
 	var position int64
-	err := db.QueryRow(`INSERT INTO dialplan_antiactions(condition_id, application, data, position)
+	err := writer.QueryRow(`INSERT INTO dialplan_antiactions(condition_id, application, data, position)
 							values($1, $2, $3, (SELECT COALESCE((SELECT position + 1 FROM dialplan_antiactions WHERE condition_id = $1 ORDER BY position DESC LIMIT 1), 1))) returning id, position;`,
-		extensionId, application, data).Scan(&id, &position)
+		conditionID, application, data).Scan(&id, &position)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -714,7 +744,7 @@ func UpdateContextAntiAction(id int64, application, data string) bool {
 }
 
 func SwitchContextRegex(id int64, switcher bool) bool {
-	_, err := db.Exec(`UPDATE dialplan_regexes SET field = $2 WHERE id = $1;`, id, switcher)
+	_, err := db.Exec(`UPDATE dialplan_regexes SET enabled = $2 WHERE id = $1;`, id, switcher)
 	if err != nil {
 		return false
 	}
@@ -795,7 +825,7 @@ func SetDialplanSettings(dialplan *mainStruct.Dialplans, name, value string, ins
 		return errors.New("no param name")
 	}
 	var enabled bool
-	err := db.QueryRow(`INSERT INTO dialplan_settings(name, value, instance_id) VALUES($1, $2) ON CONFLICT(name, instance_id) DO UPDATE SET value = $2 RETURNING enabled;`,
+	err := db.QueryRow(`INSERT INTO dialplan_settings(name, value, instance_id) VALUES($1, $2, $3) ON CONFLICT(name, instance_id) DO UPDATE SET value = EXCLUDED.value RETURNING enabled;`,
 		name, value, instanceId,
 	).Scan(&enabled)
 	if err != nil {

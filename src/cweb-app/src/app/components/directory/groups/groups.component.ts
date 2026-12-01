@@ -1,9 +1,7 @@
-import {Component, OnDestroy, inject, signal, computed, effect} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-
+import {Component, OnDestroy, inject, computed, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {select, Store} from '@ngrx/store';
-import {AppState, selectDirectoryState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {
   GetDirectoryGroupUsers,
   AddNewDirectoryGroup,
@@ -19,15 +17,23 @@ import {ToastService} from '../../../services/toast.service';
 import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
-import {State} from "../../../store/directory/directory.reducers";
+import {
+  selectDirectoryDomains,
+  selectDirectoryError,
+  selectDirectoryGroups,
+  selectDirectoryGroupUsers,
+  selectDirectoryUsers,
+} from '../../../store/directory/directory.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {IconComponent} from '../../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, RouterLink, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, RouterLink, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-groups',
   templateUrl: './groups.component.html',
   styleUrls: ['./groups.component.css']
@@ -39,33 +45,18 @@ export class GroupsComponent implements OnDestroy {
   private confirmation = inject(ConfirmationService);
   private route = inject(ActivatedRoute);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
   private i18n = inject(TranslocoService);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private directoryState = toSignal(
-    this.store.pipe(select(selectDirectoryState)),
-    {
-      initialValue: {
-        domains: {},
-        groupNames: {},
-        groupUsers: {},
-        users: {},
-        errorMessage: null,
-        loadCounter: 0
-      } as State
-    }
-  );
-
-  // --- Computed State for Template Access ---
-  public list = computed(() => this.directoryState().domains || {}); // domains
-  protected groupList = computed(() => this.directoryState().groupNames || {});
-  public listGroupUsers = computed(() => this.directoryState().groupUsers || {});
-  public listDomainUsers = computed(() => this.directoryState().users || {});
-  public loadCounter = computed(() => this.directoryState().loadCounter || 0);
+  private directoryError = this.store.selectSignal(selectDirectoryError);
+  public list = this.store.selectSignal(selectDirectoryDomains);
+  protected groupList = this.store.selectSignal(selectDirectoryGroups);
+  public listGroupUsers = this.store.selectSignal(selectDirectoryGroupUsers);
+  public listDomainUsers = this.store.selectSignal(selectDirectoryUsers);
+  public loadCounter = this.requestTracker.countSignal('directory');
 
   // --- Local State as Signals/Properties ---
-  public newGroupName = signal('');
-  public domainId: number;
+  public domainId: number | null = null;
   public selectedIndex: number = 0;
   public opened: boolean = false; // Initialize boolean properties
 
@@ -99,24 +90,18 @@ export class GroupsComponent implements OnDestroy {
   });
 
   private groupEffect =  effect(() => {
-    const users = this.directoryState();
-    const lastErrorMessage = users.errorMessage;
+    const lastErrorMessage = this.directoryError();
 
     if (lastErrorMessage) {
       this._snackBar.open('Error: ' + lastErrorMessage + '!', null, {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // If the error message clears, reset the new group name input and selected index
-      this.newGroupName.set('');
-      // This is simplified, as complex index/domain resets are often better handled by routing/user input
-      this.selectedIndex = this.selectedIndex === 1 ? 0 : this.selectedIndex;
     }
   });
 
   ngOnDestroy() {
-    // toSignal handles users$.unsubscribe() automatically.
+    // Store-backed signals require no manual subscription cleanup.
     if (this.route.snapshot?.data?.reconnectUpdater) {
       this.route.snapshot.data.reconnectUpdater.unsubscribe();
     }
@@ -142,9 +127,7 @@ export class GroupsComponent implements OnDestroy {
     this.store.dispatch(new DeleteDirectoryGroupUser({id: Number(id)}));
   }
 
-  onGroupSubmit() {
-    this.store.dispatch(new AddNewDirectoryGroup({userName: this.newGroupName(), domainId: Number(this.domainId)}));
-  }
+  readonly createGroup = (name: string) => new AddNewDirectoryGroup({name, id: Number(this.domainId)});
 
   checkDirty(condition: AbstractControl<any, any>): boolean {
     if (condition) {

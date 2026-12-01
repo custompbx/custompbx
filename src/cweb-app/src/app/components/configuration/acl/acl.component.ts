@@ -1,9 +1,8 @@
-import {ChangeDetectionStrategy, Component, inject, signal, computed, effect, OnInit} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, inject, signal, effect, OnInit} from '@angular/core';
 
 import {DragDropModule} from '@angular/cdk/drag-drop';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
@@ -20,7 +19,12 @@ import {
   UpdateAclListDefault,
   UpdateAclNode
 } from '../../../store/config/acl/config.actions.acl';
-import {Iacl, Inode, State} from '../../../store/config/config.state.struct';
+import {Inode} from '../../../store/config/config.state.struct';
+import {
+  createConfigurationModuleSelector,
+  selectConfigurationError,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {CdkDragDrop} from '@angular/cdk/drag-drop';
@@ -29,12 +33,13 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {resolvePositionedReorder} from '../../../utils/reorder';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 
 @Component({
   standalone: true,
-  imports: [DragDropModule, FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, ResizeInputDirective, CpbxSelectDirective, DisclosureComponent, TranslocoPipe],
+  imports: [DragDropModule, FormsModule, ConfigPageShellComponent, CpbxTabPanelDirective, ResizeInputDirective, CpbxSelectDirective, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-acl',
   templateUrl: './acl.component.html',
   styleUrls: ['./acl.component.css'],
@@ -48,26 +53,12 @@ export class AclComponent { // Removed OnDestroy
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
 
-  // --- Reactive State from NgRx using toSignal ---
-  private configState = toSignal(
-    this.store.pipe(select(selectConfigurationState)),
-    {
-      initialValue: {
-        acl: {} as Iacl,
-        errorMessage: null,
-        loadCounter: 0,
-      } as State
-    }
-  );
-
-  // --- Computed/Derived State from NgRx State ---
-  public list = computed(() => this.configState().acl);
-  public loadCounter = computed(() => this.configState().loadCounter);
-  public lastErrorMessage = computed(() => this.configState().errorMessage);
+  public list = this.store.selectSignal(createConfigurationModuleSelector('acl'));
+  public loadCounter = injectConfigurationLoadCounter();
+  public lastErrorMessage = this.store.selectSignal(selectConfigurationError);
 
 
   // --- Local Component State as Signals/Properties ---
-  public newItemName: string = ''; // Kept as property for two-way binding
   public selectedIndex: number = 0; // Kept as property for binding
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
   readonly mainTabKeys = ['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename'];
@@ -177,13 +168,7 @@ export class AclComponent { // Removed OnDestroy
     this.store.dispatch(AddAclNode({id: id, index: index, node: node}));
   }
 
-  onAclListSubmit() {
-    const name = this.newItemName.trim();
-    if (name) {
-      this.store.dispatch(AddAclList({name: name, default: this.defaultBehavior}));
-      this.newItemName = ''; // Clear input field
-    }
-  }
+  readonly createAclList = (name: string) => AddAclList({name, default: this.defaultBehavior});
 
   isArray(obj: any): boolean {
     return Array.isArray(obj);

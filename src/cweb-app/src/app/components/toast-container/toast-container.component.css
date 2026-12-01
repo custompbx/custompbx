@@ -41,6 +41,11 @@
   width: 2rem;
 }
 .toast__close:hover { background: var(--cpbx-surface-muted); color: var(--cpbx-text); }
+.toast__close:focus-visible {
+  box-shadow: 0 0 0 3px rgba(57, 73, 171, .22);
+  color: var(--cpbx-text);
+  outline: 0;
+}
 
 @media (max-width: 640px) {
   :host { left: 1rem; right: 1rem; top: 4.5rem; }

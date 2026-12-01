@@ -10,19 +10,43 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 type eventHandler func(*webStruct.MessageData) webStruct.UserResponse
 type contextEventHandler func(*webStruct.MessageData, *webStruct.WsContext) webStruct.UserResponse
 type accessGroups func() []int
+
+type authorizationPolicy string
+
+const (
+	policyAdminOnly     authorizationPolicy = "admin_only"
+	policyAdminManager  authorizationPolicy = "admin_manager"
+	policyAuthenticated authorizationPolicy = "authenticated"
+	policyCustom        authorizationPolicy = "custom"
+)
+
 type registeredEvent struct {
 	handler contextEventHandler
 	groups  accessGroups
+	policy  authorizationPolicy
 }
 
 type handlerRegistry struct {
-	mx     sync.RWMutex
-	events map[string]registeredEvent
+	mx       sync.RWMutex
+	events   map[string]registeredEvent
+	requests atomic.Uint64
+	failures atomic.Uint64
+	denied   atomic.Uint64
+	latency  atomic.Uint64
+}
+
+type RegistryMetrics struct {
+	Requests            uint64  `json:"requests"`
+	Failures            uint64  `json:"failures"`
+	AuthorizationDenied uint64  `json:"authorization_denied"`
+	TotalHandlerTimeMS  float64 `json:"total_handler_time_ms"`
 }
 
 func newHandlerRegistry() *handlerRegistry {
@@ -47,21 +71,84 @@ func (r *handlerRegistry) RegisterWithContext(name string, handler contextEventH
 	if _, exists := r.events[name]; exists {
 		return fmt.Errorf("event %q already registered", name)
 	}
-	r.events[name] = registeredEvent{handler: handler, groups: groups}
+	r.events[name] = registeredEvent{handler: handler, groups: groups, policy: classifyAuthorizationPolicy(groups())}
 	return nil
 }
 
+func classifyAuthorizationPolicy(groups []int) authorizationPolicy {
+	wanted := make(map[int]struct{}, len(groups))
+	for _, group := range groups {
+		wanted[group] = struct{}{}
+	}
+	hasExactGroups := func(expected ...int) bool {
+		if len(wanted) != len(expected) {
+			return false
+		}
+		for _, group := range expected {
+			if _, ok := wanted[group]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+
+	switch {
+	case hasExactGroups(mainStruct.GetAdminId()):
+		return policyAdminOnly
+	case hasExactGroups(mainStruct.GetAdminId(), mainStruct.GetManagerId()):
+		return policyAdminManager
+	case hasExactGroups(mainStruct.GetAdminId(), mainStruct.GetManagerId(), mainStruct.GetUserId()):
+		return policyAuthenticated
+	default:
+		return policyCustom
+	}
+}
+
 func (r *handlerRegistry) Dispatch(data *webStruct.MessageData, wsContext *webStruct.WsContext) (webStruct.UserResponse, bool) {
+	if data == nil {
+		return webStruct.UserResponse{}, false
+	}
 	r.mx.RLock()
 	event, ok := r.events[data.Event]
 	r.mx.RUnlock()
 	if !ok {
 		return webStruct.UserResponse{}, false
 	}
+	started := time.Now()
+	r.requests.Add(1)
+	defer func() { r.latency.Add(uint64(time.Since(started))) }()
 	if resp := checkAccessGroup(data, event.groups()); resp != nil {
+		r.denied.Add(1)
 		return *resp, true
 	}
-	return event.handler(data, wsContext), true
+	response := correlateEventResponse(data.Event, event.handler(data, wsContext))
+	if response.Error != "" {
+		r.failures.Add(1)
+	}
+	return response, true
+}
+
+func (r *handlerRegistry) Metrics() RegistryMetrics {
+	return RegistryMetrics{
+		Requests:            r.requests.Load(),
+		Failures:            r.failures.Load(),
+		AuthorizationDenied: r.denied.Load(),
+		TotalHandlerTimeMS:  float64(r.latency.Load()) / float64(time.Millisecond),
+	}
+}
+
+// correlateEventResponse makes every registered operation terminal and
+// attributable to the request that produced it. Individual handlers may omit
+// MessageType (or return the historical generic "none" on an error); clients
+// must still be able to clear the loading state for the original operation.
+func correlateEventResponse(event string, response webStruct.UserResponse) webStruct.UserResponse {
+	if response.MessageType == "" || (response.Error != "" && response.MessageType == "none") {
+		response.MessageType = event
+	}
+	if response.Error != "" && response.ErrorCode == "" {
+		response.ErrorCode, response.Retryable = classifyOperationError(response.Error)
+	}
+	return response
 }
 
 func (r *handlerRegistry) Has(name string) bool {
@@ -69,6 +156,16 @@ func (r *handlerRegistry) Has(name string) bool {
 	defer r.mx.RUnlock()
 	_, ok := r.events[name]
 	return ok
+}
+
+func (r *handlerRegistry) Policy(name string) (authorizationPolicy, bool) {
+	r.mx.RLock()
+	defer r.mx.RUnlock()
+	event, ok := r.events[name]
+	if !ok {
+		return "", false
+	}
+	return event.policy, true
 }
 
 func (r *handlerRegistry) EventNames() []string {
@@ -148,7 +245,7 @@ func unsubscribe(data *webStruct.MessageData, wsContext *webStruct.WsContext) we
 
 func updateSettings(data *webStruct.MessageData) webStruct.UserResponse {
 	if err := data.Payload.Web.NormalizeAndValidateOrigins(); err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: "settings"}
+		return invalidRequestResponse("settings", err.Error())
 	}
 	data.Payload.Web.Route = normalizeRoute(data.Payload.Web.Route)
 	data.Payload.XMLCurl.Route = normalizeRoute(data.Payload.XMLCurl.Route)
@@ -196,6 +293,7 @@ func registerCoreSystemEvents(r *handlerRegistry, overrides map[string]eventHand
 	mustRegister(r, eventGetLogs, registeredHandler(eventGetLogs, GetLogs, overrides), adminOnly)
 	mustRegister(r, eventGetPhoneCreds, registeredHandler(eventGetPhoneCreds, getPhoneCreds, overrides), adminOnly)
 	mustRegister(r, eventSendFSCLICommand, registeredHandler(eventSendFSCLICommand, runCLICommand, overrides), adminOnly)
+	mustRegisterAdmin(r, eventGetFSCLICommands, getFSCLICommands, overrides)
 	mustRegister(r, eventRealFSCLIConnect, registeredHandler(eventRealFSCLIConnect, RealFSCLIConnect, overrides), adminOnly)
 	mustRegister(r, eventRealFSCLICommand, registeredHandler(eventRealFSCLICommand, RealFSCLICommand, overrides), adminOnly)
 }
@@ -243,6 +341,7 @@ func registerCoreDirectoryTemplateEvents(r *handlerRegistry, overrides map[strin
 
 func registerCoreDirectoryDomainEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegisterAdmin(r, eventDirDomainsGet, getDirectoryDomains, overrides)
+	mustRegisterAdmin(r, eventDirVariableNamesGet, getDirectoryVariableNames, overrides)
 	mustRegisterAdmin(r, eventDirImport, importDirectory, overrides)
 	mustRegisterAdmin(r, eventDirDomainImportXML, importDirectoryXMLDomain, overrides)
 	mustRegisterAdmin(r, eventDirDomainAdd, addDirectoryDomain, overrides)
@@ -391,7 +490,7 @@ func getDirectoryUsers(data *webStruct.MessageData) webStruct.UserResponse {
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomain{}, adminOnly())
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	var ids []int64
 	for _, d := range domains {
@@ -405,7 +504,7 @@ func getDirectoryUsers(data *webStruct.MessageData) webStruct.UserResponse {
 	resp2 := getUserForConfig(data, getDirectoryByParents, &altStruct.DirectoryDomainUser{}, adminOnly())
 	users, ok := resp2.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "users not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "users not found")
 	}
 	directoryCache := cache.GetDirectoryCache()
 	for k, u := range users {
@@ -427,7 +526,7 @@ func getDirectoryUserDetails(data *webStruct.MessageData) webStruct.UserResponse
 	userMsg := getUserForConfig(data, getDirectoryById, &altStruct.DirectoryDomainUser{}, adminOnly())
 	user, ok := userMsg.Data.(altStruct.DirectoryDomainUser)
 	if !ok {
-		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "user not found")
 	}
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUserParameter{}, adminOnly())
 	resp2 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUserVariable{}, adminOnly())
@@ -471,7 +570,7 @@ func updateDirectoryUserVariable(data *webStruct.MessageData) webStruct.UserResp
 func updateDirectoryUserCache(data *webStruct.MessageData) webStruct.UserResponse {
 	cacheValue, err := strconv.ParseUint(data.Value, 10, 32)
 	if err != nil {
-		return webStruct.UserResponse{Error: "wrong data", MessageType: data.Event}
+		return invalidRequestResponse(data.Event, "wrong data")
 	}
 	return getUserForConfig(data, updateConfig, struct {
 		S interface{}
@@ -538,7 +637,7 @@ func getDirectoryGroups(data *webStruct.MessageData) webStruct.UserResponse {
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomain{}, adminOnly())
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	var ids []int64
 	for _, d := range domains {
@@ -560,7 +659,7 @@ func getDirectoryGroupUsers(data *webStruct.MessageData) webStruct.UserResponse 
 	resp0 := getUserForConfig(data, getDirectoryById, &altStruct.DirectoryDomainGroup{}, adminOnly())
 	group, ok := resp0.Data.(altStruct.DirectoryDomainGroup)
 	if !ok || group.Id == 0 || group.Parent.Id == 0 {
-		return webStruct.UserResponse{Error: "group not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "group not found")
 	}
 	resp1 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainGroupUser{}, adminOnly())
 	data.Id = group.Parent.Id
@@ -600,7 +699,7 @@ func getDirectoryUserGateways(data *webStruct.MessageData) webStruct.UserRespons
 	data.Id = 0
 	domains, ok := resp1.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "domains not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "domains not found")
 	}
 	for _, d := range domains {
 		domain, ok := d.(altStruct.DirectoryDomain)
@@ -613,7 +712,7 @@ func getDirectoryUserGateways(data *webStruct.MessageData) webStruct.UserRespons
 	resp2 := getUserForConfig(data, getDirectoryByParent, &altStruct.DirectoryDomainUser{}, adminOnly())
 	users, ok := resp2.Data.(map[int64]interface{})
 	if !ok {
-		return webStruct.UserResponse{Error: "users not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "users not found")
 	}
 	var ids []int64
 	for _, u := range users {
@@ -702,6 +801,7 @@ func updateDirectoryUserGatewayName(data *webStruct.MessageData) webStruct.UserR
 
 func registerCoreModuleEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegisterAdmin(r, webStruct.GetModules, GetConfModules, overrides)
+	mustRegisterAdmin(r, eventConfigAvailableModulesGet, getAvailableModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleReload, reloadConfModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleUnload, unloadConfModules, overrides)
 	mustRegisterAdmin(r, eventConfigModuleLoad, loadConfModules, overrides)
@@ -716,24 +816,30 @@ func registerCoreModuleEvents(r *handlerRegistry, overrides map[string]eventHand
 
 func autoloadModule(data *webStruct.MessageData) webStruct.UserResponse {
 	res, err := intermediateDB.GetByIdFromDB(&altStruct.ConfigurationsList{Id: data.Id})
-	if err != nil || res == nil {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	if res == nil {
+		return notFoundResponse(data.Event, "module not found")
 	}
 	module, ok := res.(altStruct.ConfigurationsList)
 	if !ok {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "module not found")
 	}
 	module.Module = mainStruct.GetModuleNameByConfName(module.Name)
 	result, err := intermediateDB.GetByValue(&altStruct.ConfigPostLoadModule{Name: module.Module, Parent: getConfParent(altData.GetConfNameByStruct(&altStruct.ConfigPostLoadModule{}))}, map[string]bool{"Parent": true, "Name": true})
-	if err != nil || module.Module == "" {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+	if module.Module == "" {
+		return notFoundResponse(data.Event, "module not found")
+	}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, err)
 	}
 	if len(result) == 0 {
 		return getUserForConfig(data, setConfig, &altStruct.ConfigPostLoadModule{Name: module.Module, Enabled: true, Parent: getConfParent(altData.GetConfNameByStruct(&altStruct.ConfigPostLoadModule{}))}, adminOnly())
 	}
 	postloadMod, ok := result[0].(altStruct.ConfigPostLoadModule)
 	if !ok {
-		return webStruct.UserResponse{Error: "module not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "module not found")
 	}
 	return getUserForConfig(data, updateConfig, struct {
 		S interface{}
@@ -754,7 +860,9 @@ func registerCoreDialplanEvents(r *handlerRegistry, overrides map[string]eventHa
 	mustRegister(r, eventSwitchDialplanNoProceed, registeredHandler(eventSwitchDialplanNoProceed, SwitchDialplanNoProceed, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetSettings, registeredHandler(eventDialplanGetSettings, DialplanGetSettings, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetContexts, registeredHandler(eventDialplanGetContexts, getDialplanContexts, overrides), adminOnly)
+	mustRegister(r, eventDialplanGetApplications, registeredHandler(eventDialplanGetApplications, getDialplanApplications, overrides), adminOnly)
 	mustRegister(r, eventDialplanImport, registeredHandler(eventDialplanImport, importDialplan, overrides), adminOnly)
+	mustRegister(r, eventDialplanImportXML, registeredHandler(eventDialplanImportXML, importDialplanXML, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetExtensions, registeredHandler(eventDialplanGetExtensions, getDialplanExtensions, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetConditions, registeredHandler(eventDialplanGetConditions, getDialplanConditions, overrides), adminOnly)
 	mustRegister(r, eventDialplanGetExtDetails, registeredHandler(eventDialplanGetExtDetails, getDialplanExtenDetails, overrides), adminOnly)
@@ -788,24 +896,27 @@ func registerCoreDialplanEvents(r *handlerRegistry, overrides map[string]eventHa
 }
 
 func registerCoreAuthTokenEvents(r *handlerRegistry, overrides map[string]eventHandler) {
-	mustRegister(r, eventRelogin, registeredHandler(eventRelogin, checkRelogin, overrides), adminOnly)
-	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, logoutAndClearSubscriptions, overrides), adminOnly)
+	mustRegister(r, eventRelogin, registeredHandler(eventRelogin, checkRelogin, overrides), onlyAdminManagerAndUserGroup)
+	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, logoutAndClearSubscriptions, overrides), onlyAdminManagerAndUserGroup)
 	mustRegister(r, "AddUserToken", registeredHandler("AddUserToken", createAPIToken, overrides), adminOnly)
 	mustRegister(r, "GetUserTokens", registeredHandler("GetUserTokens", GetUserTokens, overrides), adminOnly)
-	mustRegister(r, "UserGetOwnTokens", registeredHandler("UserGetOwnTokens", UserGetOwnTokens, overrides), adminOnly)
-	mustRegister(r, "RemoveUserToken", registeredHandler("RemoveUserToken", RemoveUserToken, overrides), adminOnly)
+	mustRegister(r, "UserGetOwnTokens", registeredHandler("UserGetOwnTokens", UserGetOwnTokens, overrides), onlyAdminManagerAndUserGroup)
+	mustRegister(r, "RemoveUserToken", registeredHandler("RemoveUserToken", RemoveUserToken, overrides), onlyAdminManagerAndUserGroup)
 }
 
 func registerCoreDebugEvents(r *handlerRegistry, overrides map[string]eventHandler) {
+	mustRegisterAdmin(r, eventDialplanTraceStart, startDialplanTrace, overrides)
+	mustRegisterAdmin(r, eventDialplanTraceGet, getDialplanTrace, overrides)
+	mustRegisterAdmin(r, eventDialplanTraceStop, stopDialplanTrace, overrides)
 	mustRegister(r, webStruct.DialplanDebug, registeredHandler(webStruct.DialplanDebug, getDialplanDebug, overrides), adminOnly)
 	mustRegister(r, webStruct.SubscribeHepPackages, registeredHandler(webStruct.SubscribeHepPackages, getDialplanDebug, overrides), adminOnly)
 	mustRegister(r, eventSwitchDialplanDebug, registeredHandler(eventSwitchDialplanDebug, switchDialplanDebug, overrides), adminOnly)
 }
 
 func registerCoreSubscriptionEvents(r *handlerRegistry) {
-	mustRegisterContext(r, eventSubscriptionList, replaceSubscriptions, adminOnly)
-	mustRegisterContext(r, eventPersistentSubscription, addPersistentSubscriptions, adminOnly)
-	mustRegisterContext(r, webStruct.Unsubscribe, unsubscribe, adminOnly)
+	mustRegisterContext(r, eventSubscriptionList, replaceSubscriptions, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, eventPersistentSubscription, addPersistentSubscriptions, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, webStruct.Unsubscribe, unsubscribe, onlyAdminManagerAndUserGroup)
 }
 
 var coreEvents = buildCoreEvents(nil)

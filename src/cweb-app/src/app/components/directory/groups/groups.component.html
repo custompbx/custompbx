@@ -18,12 +18,12 @@
     [tabKeys]="['common.tabs.list', 'common.tabs.add', 'common.tabs.deleteRename']"
     [(selectedIndex)]="selectedIndex"></app-tab-nav>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
-      @for (domain of list() | keyvalue; track domain) {
+      @for (domain of list() | keyvalue; track domain.key) {
         <div class="directory-domain-section">
           <section class="cpbx-card">
             <header class="cpbx-card__header"><p class="cpbx-card__subtitle">{{'directory.domainLabel' | transloco: {name: domain.value.name} }}</p></header>
             <div class="cpbx-card__content">
-              @for (group of onlyValuesByParent(groupList(), Number(domain.key)); track group) {
+              @for (group of onlyValuesByParent(groupList(), Number(domain.key)); track group.id) {
                 <app-disclosure (opened)="getDetails(group.id)" (closed)="clearDetails(group.id)">
                   <span disclosureTitle>{{group.name}}</span>
                   <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
@@ -32,7 +32,7 @@
                     {{manageGroup[group.id] ? ('common.actions.done' | transloco) : ('common.actions.manage' | transloco)}}
                   </button>
                   <div class="group-user-grid">
-                    @for (gUser of onlyValuesByParent(listGroupUsers(), group.id); track gUser) {
+                    @for (gUser of onlyValuesByParent(listGroupUsers(), group.id); track gUser.id) {
                       <div class="group-user-card group-user-card--bound">
                         <div class="group-user-main">
                           <app-icon class="icon-spacer" name="face"></app-icon>
@@ -43,7 +43,7 @@
                         }
                       </div>
                     }
-                    @for (user of onlyValuesByParent(listDomainUsers(), Number(domain.key)); track user) {
+                    @for (user of onlyValuesByParent(listDomainUsers(), Number(domain.key)); track user.id) {
                       @if (bound()[group.id] && !bound()[group.id][user.id] && manageGroup[group.id]) {
                         <div class="group-user-card group-user-card--available">
                           <div class="group-user-main">
@@ -63,23 +63,20 @@
       }
     </div>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-      <form class="cpbx-form-panel" (ngSubmit)="onGroupSubmit()">
+      <app-add-name-form #groupAdd nameLabel="directory.newGroupName" [create]="createGroup"
+        [disabled]="!domainId"
+        (showList)="selectedIndex = 0">
         <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.domain' | transloco}}</span>
-<select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
-<option [ngValue]="null" disabled hidden>{{'common.fields.domain' | transloco}}</option>
-            <option>--</option>
-            @for (domain of list() | keyvalue; track domain) {
-              <option [ngValue]="domain.key">{{domain.value.name}}</option>
+          <span class="cpbx-label">{{ 'common.fields.domain' | transloco }}</span>
+          <select class="cpbx-select" [attr.aria-label]="'common.fields.domain' | transloco" [ngModelOptions]="{standalone: true}"
+            [(ngModel)]="domainId" [disabled]="groupAdd.busy()">
+            <option [ngValue]="null" disabled>{{ 'common.fields.domain' | transloco }}</option>
+            @for (domain of list() | keyvalue; track domain.key) {
+              <option [ngValue]="domain.key">{{ domain.value.name }}</option>
             }
-        </select>
-</label>
-      <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'directory.newGroupName' | transloco" required name="name" [ngModel]="newGroupName()" (ngModelChange)="newGroupName.set($event)" class="cpbx-input">
-</label>
-      <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-    </form>
+          </select>
+        </label>
+      </app-add-name-form>
   </div>
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">
     <form class="cpbx-form-panel cpbx-form-panel--stack" #deleteForm="ngForm">
@@ -88,12 +85,12 @@
 <select class="cpbx-select" required name="domainId" [(ngModel)]="domainId">
 <option [ngValue]="null" disabled hidden>{{'common.fields.domain' | transloco}}</option>
           <option>--</option>
-          @for (domain of list() | keyvalue; track domain) {
+          @for (domain of list() | keyvalue; track domain.key) {
             <option [ngValue]="domain.key">{{domain.value.name}}</option>
           }
       </select>
 </label>
-    @for (group of onlyValuesByParent(groupList(), domainId); track group) {
+    @for (group of onlyValuesByParent(groupList(), domainId); track group.id) {
       <div class="cpbx-edit-row">
         <label class="cpbx-field cpbx-field--md">
 <span class="cpbx-label">{{'common.fields.groupName' | transloco}}</span>

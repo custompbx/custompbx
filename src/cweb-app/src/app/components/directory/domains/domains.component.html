@@ -54,6 +54,7 @@
                     [toCopy]="toCopy"
                     [store]="store"
                     [dispatchers]="domainVarDispatchers"
+                    [nameSuggestions]="variableNames.directory()" (nameSuggestionsOpened)="variableNames.load()"
                     >
                   </app-key-value-pad>
                 </section>
@@ -65,13 +66,8 @@
     }
   </div>
 <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-    <form class="cpbx-form-panel" (ngSubmit)="onDomainSubmit()">
-      <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{'common.fields.name' | transloco}}</span>
-<input [placeholder]="'directory.newDomainName' | transloco" required name="name" [ngModel]="newDomainName()" (ngModelChange)="newDomainName.set($event)" class="cpbx-input">
-</label>
-      <button class="cpbx-button cpbx-button--primary" type="submit">{{'common.actions.submit' | transloco}}</button>
-    </form>
+    <app-add-name-form nameLabel="directory.newDomainName" [create]="createDomain"
+      (showList)="selectedIndex = 0" />
     <section class="cpbx-card"><div class="cpbx-card__content">
         <button class="switch-button spacer-bottom cpbx-button cpbx-button--secondary"
           [disabled]="!XMLBody"

@@ -8,6 +8,7 @@ import {
   State
 } from '../config.state.struct';
 import {getParentId} from '../config.reducers';
+import {mergeEntityRecord} from '../../entity-state';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -41,13 +42,12 @@ export function reducer(state = initialState, action: All): State {
         callcenter: {
           ...state.callcenter,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreSendCallcenterCommand: {
       return {
         ...state,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -58,7 +58,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -67,23 +66,21 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
 
       return {
         ...state,
         callcenter: {
-          ...state.callcenter, queues: {...state.callcenter?.queues, ...data},
+          ...state.callcenter, queues: mergeEntityRecord(state.callcenter?.queues, data),
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -91,7 +88,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreAddCallcenterQueue: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -100,7 +97,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, queues: {...state.callcenter?.queues, [data.id]: data},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -108,7 +104,7 @@ export function reducer(state = initialState, action: All): State {
       const id = action.payload.response.data?.id || 0;
       const queue = state.callcenter?.queues[id];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.callcenter?.queues;
@@ -119,7 +115,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, queues: {...rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -141,14 +136,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...state.callcenter?.settings, [data.id]: data, new: rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelCallcenterSettings: {
       const id = action.payload.response.data?.id || 0;
       if (!state.callcenter?.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.callcenter?.settings;
@@ -159,7 +153,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...rest, new: state.callcenter?.settings.new || []},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -172,7 +165,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...state.callcenter?.settings, ...data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -180,7 +172,7 @@ export function reducer(state = initialState, action: All): State {
     case ConfigActionTypes.StoreUpdateCallcenterSettings: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -189,7 +181,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...state.callcenter?.settings, [data.id]: data},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -205,7 +196,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...state.callcenter?.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -222,7 +212,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, settings: {...state.callcenter?.settings, new: rest},
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -230,11 +219,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const queue = state.callcenter?.queues[parentId];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...queue.parameters.new || []];
 
@@ -255,7 +244,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -302,11 +290,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const queue = state.callcenter?.queues[parentId];
       if (!queue || !queue.parameters[data.id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = queue.parameters;
@@ -320,7 +308,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -328,11 +315,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const queue = state.callcenter?.queues[parentId];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -344,7 +331,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -353,11 +339,11 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
       const parentId = getParentId(data);
       if (parentId === 0) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const queue = state.callcenter?.queues[parentId];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -369,14 +355,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewCallcenterQueueParam: {
       const queue = state.callcenter?.queues[action.payload.id];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...queue.parameters?.new || [],
@@ -391,14 +376,13 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewCallcenterQueueParam: {
       const queue = state.callcenter?.queues[action.payload.id];
       if (!queue) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       const rest = [
         ...queue.parameters.new.slice(0, action.payload.index),
@@ -415,7 +399,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -427,13 +410,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const agents = state.callcenter?.agents || {table: [], list: {}, total: 0};
       const tiers = state.callcenter?.tiers || {table: [], list: {}, total: 0};
@@ -447,7 +429,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -457,13 +438,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const agents = state.callcenter?.agents || {table: [], list: {}, total: 0};
 
@@ -482,7 +462,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -490,7 +469,7 @@ export function reducer(state = initialState, action: All): State {
       const data = action.payload.response.data || {};
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const agents = state.callcenter?.agents || {table: [], list: {}, total: 0};
       let total = agents.total || 0;
@@ -502,7 +481,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -510,7 +488,7 @@ export function reducer(state = initialState, action: All): State {
       const id: number = action.payload.response?.data?.id || 0;
       const agent = state.callcenter?.agents?.table || [];
       if (!agent) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = state.callcenter?.agents?.table || [];
       if (id) {
@@ -524,14 +502,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, agents: {...state.callcenter?.agents, table: [...rest]},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreUpdateCallcenterAgent: {
       const data = action.payload.response.data || {};
       if (!data || !data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const field = action.payload?.payload?.param?.name;
@@ -565,7 +542,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -575,13 +551,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const tiers = state.callcenter?.tiers || {table: [], list: {}, total: 0};
 
@@ -596,18 +571,17 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddCallcenterTier: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const tiers = state.callcenter?.tiers || {table: [], list: {}, total: 0};
       let total = tiers.total || 0;
@@ -619,7 +593,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -627,7 +600,7 @@ export function reducer(state = initialState, action: All): State {
       const id: number = action.payload.response?.data?.id || 0;
       const tier = state.callcenter?.tiers?.table || [];
       if (!tier) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = state.callcenter?.tiers?.table || [];
       if (id) {
@@ -641,14 +614,13 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, tiers: {...state.callcenter?.tiers, table: [...rest]},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreUpdateCallcenterTier: {
       const data = action.payload.response.data;
       if (!data || !data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const field = action.payload?.payload?.param?.name;
@@ -682,7 +654,6 @@ export function reducer(state = initialState, action: All): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -691,13 +662,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const agents = state.callcenter?.agents || {list: {}, table: [], total: 0};
 
@@ -709,7 +679,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -718,13 +687,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const tiers = state.callcenter?.tiers || {list: {}, table: [], total: 0};
 
@@ -736,7 +704,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -746,13 +713,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          callcenter: {...state.callcenter, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          callcenter: {...state.callcenter, exists: action.payload.response.exists}
         };
       }
 
       if (!state.callcenter) {
-        state = {...state, callcenter: <Icallcenter>{}, loadCounter: 0};
+        state = {...state, callcenter: <Icallcenter>{}};
       }
       const tiers = state.callcenter?.members || {table: [], list: {}, total: 0};
 
@@ -763,7 +729,6 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -771,7 +736,7 @@ export function reducer(state = initialState, action: All): State {
       const uuid: string = action.payload.response.uuid;
       const tier = state.callcenter?.members.table || [];
       if (!tier) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = state.callcenter?.members.table || [];
       if (uuid) {
@@ -785,7 +750,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.callcenter, members: {...state.callcenter?.members, table: [...rest]},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -794,7 +758,7 @@ export function reducer(state = initialState, action: All): State {
       const fieldName = action.payload.fieldName;
       const rowId = action.payload.rowId;
       if (!tableName || !fieldName || !rowId) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       return {
         ...state,

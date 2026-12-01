@@ -32,6 +32,7 @@ func PostAPIRequest(w http.ResponseWriter, r *http.Request) {
 	msg.Data.Trim()
 	msg.Data.Event = msg.Event
 	msg.Data.Context = webStruct.CreateWsContext(nil)
+	msg.Data.RequestContext = r.Context()
 
 	// find user by token
 	user, _ := messageUserLookup(msg.Data)

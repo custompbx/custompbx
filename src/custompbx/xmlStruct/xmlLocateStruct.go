@@ -17,6 +17,7 @@ type Action struct {
 	Attrphrase      string   `xml:"phrase,attr,omitempty"  json:",omitempty"`
 	Attrtype        string   `xml:"type,attr,omitempty"  json:",omitempty"`
 	Attrinline      string   `xml:"inline,attr,omitempty"  json:",omitempty"`
+	Text            string   `xml:",chardata" json:"-"`
 	string          string
 }
 
@@ -63,6 +64,7 @@ type AntiAction struct {
 	XMLName         xml.Name `xml:"anti-action,omitempty" json:"anti-action,omitempty"`
 	Attrapplication string   `xml:"application,attr"  json:",omitempty"`
 	Attrdata        string   `xml:"data,attr"  json:",omitempty"`
+	Text            string   `xml:",chardata" json:"-"`
 }
 
 type Api struct {

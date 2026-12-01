@@ -10,8 +10,9 @@ let nextDisclosureId = 0;
     class: 'cpbx-disclosure-host',
   },
   template: `
-    <section class="cpbx-disclosure" [class.is-open]="expanded()">
+    <section class="cpbx-disclosure" [class.is-open]="expanded()" [class.is-compact]="compact()">
       <button
+        [id]="triggerId"
         type="button"
         class="cpbx-disclosure__trigger"
         [attr.aria-controls]="contentId"
@@ -28,7 +29,11 @@ let nextDisclosureId = 0;
       </button>
 
       @if (expanded()) {
-        <div class="cpbx-disclosure__content" [id]="contentId">
+        <div
+          class="cpbx-disclosure__content"
+          [id]="contentId"
+          role="region"
+          [attr.aria-labelledby]="triggerId">
           <ng-content />
         </div>
       }
@@ -82,6 +87,7 @@ let nextDisclosureId = 0;
     .cpbx-disclosure__title {
       font-weight: 500;
       min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .cpbx-disclosure__description {
@@ -109,6 +115,16 @@ let nextDisclosureId = 0;
       padding: 1.5rem;
     }
 
+    .is-compact > .cpbx-disclosure__trigger {
+      gap: .625rem;
+      grid-template-columns: minmax(0, 1fr) auto 1rem;
+      min-height: 2.75rem;
+      padding: .5rem .75rem;
+    }
+
+    .is-compact > .cpbx-disclosure__trigger > .cpbx-disclosure__description { font-size: .8rem; }
+    .is-compact > .cpbx-disclosure__content { padding: .75rem; }
+
     @media (max-width: 720px) {
       .cpbx-disclosure__trigger {
         grid-template-columns: minmax(0, 1fr) 1.5rem;
@@ -119,6 +135,10 @@ let nextDisclosureId = 0;
         display: none;
       }
 
+      .is-compact > .cpbx-disclosure__trigger {
+        grid-template-columns: minmax(0, 1fr) 1rem;
+      }
+
       .cpbx-disclosure__content {
         padding: 1rem;
       }
@@ -127,9 +147,11 @@ let nextDisclosureId = 0;
 })
 export class DisclosureComponent {
   readonly expanded = model(false);
+  readonly compact = input(false);
   readonly disabled = input(false);
   readonly opened = output<void>();
   readonly closed = output<void>();
+  readonly triggerId = `cpbx-disclosure-trigger-${nextDisclosureId}`;
   readonly contentId = `cpbx-disclosure-content-${nextDisclosureId++}`;
 
   toggle(): void {

@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.cdr_mongodb';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         cdr_mongodb: {
           ...state.cdr_mongodb,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotCdrMongodbError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.cdr_mongodb,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          cdr_mongodb: {...state.cdr_mongodb, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          cdr_mongodb: {...state.cdr_mongodb, exists: action.payload.response.exists}
         };
       }
 
       if (!state.cdr_mongodb) {
-        state = {...state, cdr_mongodb: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, cdr_mongodb: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelCdrMongodbParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.cdr_mongodb.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.cdr_mongodb.settings;
+      const settings = removeEntity(state.cdr_mongodb.settings, id);
 
       return {
         ...state,
         cdr_mongodb: {
-          ...state.cdr_mongodb, settings: {...rest, new: state.cdr_mongodb.settings.new || []},
+          ...state.cdr_mongodb, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         cdr_mongodb: <IsimpleModule>{
-          ...state.cdr_mongodb, settings: {...state.cdr_mongodb.settings, [data.id]: data},
+          ...state.cdr_mongodb, settings: upsertEntity(state.cdr_mongodb.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewCdrMongodbParameter: {
-      const rest = [
-        ...state.cdr_mongodb.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.cdr_mongodb.settings);
 
       return {
         ...state,
         cdr_mongodb: {
-          ...state.cdr_mongodb, settings: {...state.cdr_mongodb.settings, new: rest},
+          ...state.cdr_mongodb, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewCdrMongodbParameter: {
-      const rest = [
-        ...state.cdr_mongodb.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.cdr_mongodb.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.cdr_mongodb.settings, action.payload.index);
 
       return {
         ...state,
         cdr_mongodb: {
-          ...state.cdr_mongodb, settings: {...state.cdr_mongodb.settings, new: rest},
+          ...state.cdr_mongodb, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddCdrMongodbParameter: {
       const data = action.payload.response.data;
-      let rest = [...state.cdr_mongodb.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.cdr_mongodb.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.cdr_mongodb.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.cdr_mongodb.settings, data, action.payload.index);
 
       return {
         ...state,
         cdr_mongodb: <IsimpleModule>{
-          ...state.cdr_mongodb, settings: {...state.cdr_mongodb.settings, [data.id]: data, new: rest},
+          ...state.cdr_mongodb, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

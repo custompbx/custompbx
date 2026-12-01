@@ -9,7 +9,7 @@ import (
 const (
 	WebRTCLibVerto   = "verto"
 	WebRTCLibSipJs   = "sipjs"
-	Version          = "0.3.1"
+	Version          = "0.4.0"
 	NoProceedName    = "NoProceed"
 	CustomPBXVersion = "custompbx_version"
 )
@@ -273,16 +273,32 @@ func (w *WebUsers) Rename(oldName, newName string) {
 type Dashboard struct {
 	*DashboardData
 	*FSMetrics
+	Services      *DashboardServices `json:"services,omitempty"`
+	SofiaSnapshot bool               `json:"sofia_snapshot,omitempty"`
 }
 
 type DashboardData struct {
-	Timestamp      time.Time      `json:"timestamp"`
-	Hostname       string         `json:"hostname,omitempty"`
-	OS             string         `json:"os,omitempty"`
-	Platform       string         `json:"platform,omitempty"`
-	CPUModel       string         `json:"cpu_model,omitempty"`
-	CPUFrequency   float64        `json:"cpu_frequency,omitempty"`
-	DynamicMetrics DynamicMetrics `json:"dynamic_metrics"`
+	Timestamp      time.Time         `json:"timestamp"`
+	Hostname       string            `json:"hostname,omitempty"`
+	OS             string            `json:"os,omitempty"`
+	Platform       string            `json:"platform,omitempty"`
+	CPUModel       string            `json:"cpu_model,omitempty"`
+	CPUFrequency   float64           `json:"cpu_frequency,omitempty"`
+	DynamicMetrics DynamicMetrics    `json:"dynamic_metrics"`
+	CustomPBX      *CustomPBXMetrics `json:"custompbx,omitempty"`
+}
+
+type CustomPBXMetrics struct {
+	Version       string   `json:"version"`
+	UptimeSeconds uint64   `json:"uptime_seconds"`
+	CPUPercent    *float64 `json:"cpu_percent,omitempty"`
+	RSSBytes      *uint64  `json:"rss_bytes,omitempty"`
+	Goroutines    int      `json:"goroutines"`
+}
+
+type DashboardServices struct {
+	PostgreSQL bool `json:"postgresql"`
+	ESL        bool `json:"esl"`
 }
 
 type DynamicMetrics struct {
@@ -296,15 +312,27 @@ type DynamicMetrics struct {
 }
 
 type FSMetrics struct {
-	DomainSipRegs   map[string]int `json:"domain_sip_regs,omitempty"`
-	DomainVertoRegs map[string]int `json:"domain_verto_regs,omitempty"`
-	CallsCounter    map[string]int `json:"calls_counter,omitempty"`
-	SofiaProfiles   interface{}    `json:"sofia_profiles,omitempty"`
-	SofiaGateways   interface{}    `json:"sofia_gateways,omitempty"`
+	DomainSipRegs   *map[string]int    `json:"domain_sip_regs,omitempty"`
+	DomainVertoRegs map[string]int     `json:"domain_verto_regs,omitempty"`
+	CallsCounter    map[string]int     `json:"calls_counter,omitempty"`
+	SofiaProfiles   interface{}        `json:"sofia_profiles,omitempty"`
+	SofiaGateways   interface{}        `json:"sofia_gateways,omitempty"`
+	FreeSWITCH      *FreeSWITCHMetrics `json:"freeswitch,omitempty"`
 }
 
-func NewDashboard() *Dashboard {
-	return &Dashboard{&DashboardData{}, &FSMetrics{}}
+type FreeSWITCHMetrics struct {
+	HeartbeatAt          *time.Time `json:"heartbeat_at,omitempty"`
+	Hostname             string     `json:"hostname,omitempty"`
+	Version              string     `json:"version,omitempty"`
+	UptimeSeconds        *uint64    `json:"uptime_seconds,omitempty"`
+	Sessions             *uint64    `json:"sessions,omitempty"`
+	SessionLimit         *uint64    `json:"session_limit,omitempty"`
+	SessionsPeakFiveMin  *uint64    `json:"sessions_peak_five_min,omitempty"`
+	SessionsSinceStart   *uint64    `json:"sessions_since_start,omitempty"`
+	SessionsPerSecond    *uint64    `json:"sessions_per_second,omitempty"`
+	SessionsPerSecLimit  *uint64    `json:"sessions_per_sec_limit,omitempty"`
+	SessionsPerSecPeak5m *uint64    `json:"sessions_per_sec_peak_five_min,omitempty"`
+	IdleCPU              *float64   `json:"idle_cpu,omitempty"`
 }
 
 // PBX

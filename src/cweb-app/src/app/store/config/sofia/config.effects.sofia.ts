@@ -1,3 +1,4 @@
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 import {Injectable} from '@angular/core';
 import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {Observable, of} from 'rxjs';
@@ -64,7 +65,7 @@ import {
   UpdateSofiaProfileGatewayParam, UpdateSofiaProfileGatewayVar,
   UpdateSofiaProfileParam,
 } from './config.actions.sofia';
-import {catchError, concatMap, map, switchMap} from 'rxjs/operators';
+import {catchError, concatMap, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
 import {Failure} from '../config.actions';
 
@@ -146,7 +147,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_GLOBAL_SETTING),
       map((action: UpdateSofiaGlobalSettings) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -230,7 +231,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_PARAM),
       map((action: UpdateSofiaProfileParam) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -335,7 +336,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_GATEWAY_PARAM),
       map((action: UpdateSofiaProfileGatewayParam) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -420,7 +421,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_GATEWAY_VAR),
       map((action: UpdateSofiaProfileGatewayVar) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -525,7 +526,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_DOMAIN),
       map((action: UpdateSofiaProfileDomain) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -630,7 +631,7 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.UPDATE_SOFIA_PROFILE_ALIAS),
       map((action: UpdateSofiaProfileAlias) => action),
-      switchMap(action => {
+      concatMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
@@ -714,11 +715,11 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.ADD_SOFIA_PROFILE),
       map((action: AddSofiaProfile) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotSofiaError({error: response.error});
+                return new StoreGotSofiaError({error: creationErrorForStore(response)});
               }
               return new StoreAddSofiaProfile({response});
             }),
@@ -735,11 +736,11 @@ export class ConfigEffectsSofia {
     return this.actions.pipe(
       ofType(ConfigActionTypes.ADD_SOFIA_PROFILE_GATEWAY),
       map((action: AddSofiaProfileGateway) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotSofiaError({error: response.error});
+                return new StoreGotSofiaError({error: creationErrorForStore(response)});
               }
               return new StoreAddSofiaProfileGateway({response});
             }),

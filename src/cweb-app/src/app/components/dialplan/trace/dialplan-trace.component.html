@@ -1,0 +1,93 @@
+<section class="cpbx-form-panel cpbx-form-panel--stack trace-panel">
+  <h3>{{ 'dialplanTrace.title' | transloco }}</h3>
+  <p>{{ 'dialplanTrace.help' | transloco }}</p>
+  <form class="trace-controls" (ngSubmit)="start()">
+    <label class="cpbx-field cpbx-field--md">
+      <span class="cpbx-label">{{ 'dialplanTrace.from' | transloco }}</span>
+      <input class="cpbx-input" name="from" [ngModel]="from()" (ngModelChange)="from.set($event)"
+        [readOnly]="!ready() || active() || busy()" maxlength="128" autocomplete="off">
+    </label>
+    <label class="cpbx-field cpbx-field--md">
+      <span class="cpbx-label">{{ 'dialplanTrace.to' | transloco }}</span>
+      <input class="cpbx-input" name="to" [ngModel]="to()" (ngModelChange)="to.set($event)"
+        [readOnly]="!ready() || active() || busy()" maxlength="128" autocomplete="off">
+    </label>
+    @if (active()) {
+      <button type="button" class="cpbx-button cpbx-button--secondary" [disabled]="busy()" (click)="stop()">
+        {{ 'dialplanTrace.stop' | transloco }}
+      </button>
+    } @else {
+      <button type="submit" class="cpbx-button cpbx-button--primary" [disabled]="!canStart()">
+        {{ 'dialplanTrace.start' | transloco }}
+      </button>
+    }
+  </form>
+
+  @if (error()) {
+    <div class="trace-controls">
+      <span class="form-field-error" role="status">{{ 'feedback.errorWithDetail' | transloco:{message: error()} }}</span>
+      <button type="button" class="cpbx-button cpbx-button--secondary" (click)="refresh()">{{ 'dialplanTrace.refresh' | transloco }}</button>
+    </div>
+  }
+  <div class="trace-status" role="status">
+    @if (!ready() && !error()) {
+      {{ 'common.loading' | transloco }}
+    } @else if (trace().state !== 'idle') {
+      {{ 'dialplanTrace.' + trace().state | transloco }}
+    }
+  </div>
+
+  @if (trace().call; as call) {
+    <dl class="trace-summary">
+      <div><dt>{{ 'dialplanTrace.from' | transloco }}</dt><dd>{{ call.from || '—' }}</dd></div>
+      <div><dt>{{ 'dialplanTrace.to' | transloco }}</dt><dd>{{ call.to || '—' }}</dd></div>
+      <div><dt>{{ 'dialplanTrace.lookup' | transloco }}</dt><dd>{{ call.context || '—' }}</dd></div>
+      <div><dt>{{ 'dialplanTrace.mode' | transloco }}</dt><dd>{{ 'dialplanTrace.' + trace().mode | transloco }}</dd></div>
+      <div class="trace-uuid"><dt>{{ 'dialplanTrace.uuid' | transloco }}</dt><dd><code>{{ call.uuid }}</code></dd></div>
+      @if (trace().cause) {
+        <div><dt>{{ 'dialplanTrace.cause' | transloco }}</dt><dd><code>{{ trace().cause }}</code></dd></div>
+      }
+    </dl>
+
+    @for (group of stepGroups(); track group.label) {
+      <h4>{{ group.label | transloco }}</h4>
+      <ol class="trace-timeline" role="list" [attr.aria-label]="group.label | transloco">
+        @for (step of group.steps; track $index) {
+          <li class="trace-step" [attr.data-outcome]="step.outcome || step.kind">
+            <div class="trace-step__heading">
+              @if (step.kind !== 'execute') { <strong>{{ 'dialplanTrace.' + step.kind | transloco }}</strong> }
+              @if (step.kind === 'lookup') { <small>{{ 'dialplanTrace.' + step.source | transloco }}</small> }
+              @if (step.outcome) { <span class="trace-outcome">{{ 'dialplanTrace.' + step.outcome | transloco }}</span> }
+              @if (step.extension || step.context) { <code>{{ step.extension || step.context }}</code> }
+              @if (step.condition_id) { <small>#{{ step.condition_id }}</small> }
+            </div>
+            @if (step.field) {
+              <code class="trace-value">{{ step.field }}@if (step.expression) {<span dir="ltr">({{ step.value }}) ~ /{{ step.expression }}/</span>}</code>
+            }
+            @if (step.application) {
+              <code class="trace-value" dir="ltr">{{ step.application }}({{ step.data }})</code>
+            }
+            @if (step.detail) {
+              @if (step.detail === 'stacked') {
+                <span>{{ 'dialplanTrace.stacked' | transloco }}</span>
+              } @else {
+                <code class="trace-value">{{ step.detail }}</code>
+              }
+            }
+          </li>
+        }
+      </ol>
+    }
+
+    @if (staticConditionsMissing()) { <p>{{ 'dialplanTrace.noStaticConditions' | transloco }}</p> }
+    @if (trace().truncated) { <p>{{ 'dialplanTrace.truncated' | transloco }}</p> }
+    @if (rawLogs().length) {
+      <details>
+        <summary>{{ 'dialplanTrace.rawLogs' | transloco }}</summary>
+        <ol class="trace-logs">
+          @for (step of rawLogs(); track $index) { <li><code>{{ step.detail }}</code></li> }
+        </ol>
+      </details>
+    }
+  }
+</section>

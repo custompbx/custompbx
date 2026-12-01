@@ -1,9 +1,13 @@
-import {Component, inject, computed, effect, DestroyRef} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {Component, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
-import {Ivoicemail, Iitem, State} from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Iitem} from '../../../store/config/config.state.struct';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
+import {
+  createConfigurationModuleErrorSelector,
+  createConfigurationModuleSelector,
+  injectConfigurationLoadCounter,
+} from '../../../store/config/config.selectors';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {ConfirmationService} from '../../../services/confirmation.service';
 import {ToastService} from '../../../services/toast.service';
@@ -30,12 +34,13 @@ import {InnerHeaderComponent} from "../../inner-header/inner-header.component";
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ModuleNotExistsBannerComponent} from "../module-not-exists-banner/module-not-exists-banner.component";
 import {KeyValuePad2Component} from "../../key-value-pad-2/key-value-pad-2.component";
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ModuleNotExistsBannerComponent, KeyValuePad2Component, TabNavComponent, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-voicemail',
   templateUrl: './voicemail.component.html',
   styleUrls: ['./voicemail.component.css']
@@ -46,15 +51,10 @@ export class VoicemailComponent {
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  // Assuming a structure similar to the previous component's state
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
+  public list = this.store.selectSignal(createConfigurationModuleSelector('voicemail'));
+  public loadCounter = injectConfigurationLoadCounter();
+  private lastErrorMessage = this.store.selectSignal(createConfigurationModuleErrorSelector('voicemail'));
 
-  public list = computed(() => this.configsSignal().voicemail || {} as Ivoicemail);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
-
-  public newProfileName: string = '';
   public selectedIndex: number = 0;
   public toCopyProfile: number = 0;
   public globalSettingsDispatchers: object;
@@ -68,9 +68,6 @@ export class VoicemailComponent {
         duration: 3000,
         panelClass: ['error-snack'],
       });
-    } else {
-      // Logic from ngOnInit subscription: Reset profile name
-      this.newProfileName = '';
     }
   });
 
@@ -166,9 +163,7 @@ export class VoicemailComponent {
     this.store.dispatch(new StoreDropNewVoicemailProfileParameter({id: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddVoicemailProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddVoicemailProfile({name});
 
   checkDirty(condition: AbstractControl | null): boolean {
     if (condition) {

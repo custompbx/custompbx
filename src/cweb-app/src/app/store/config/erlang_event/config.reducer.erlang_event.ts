@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.erlang_event';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         erlang_event: {
           ...state.erlang_event,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotErlangEventError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.erlang_event,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          erlang_event: {...state.erlang_event, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          erlang_event: {...state.erlang_event, exists: action.payload.response.exists}
         };
       }
 
       if (!state.erlang_event) {
-        state = {...state, erlang_event: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, erlang_event: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelErlangEventParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.erlang_event.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.erlang_event.settings;
+      const settings = removeEntity(state.erlang_event.settings, id);
 
       return {
         ...state,
         erlang_event: {
-          ...state.erlang_event, settings: {...rest, new: state.erlang_event.settings.new || []},
+          ...state.erlang_event, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         erlang_event: <IsimpleModule>{
-          ...state.erlang_event, settings: {...state.erlang_event.settings, [data.id]: data},
+          ...state.erlang_event, settings: upsertEntity(state.erlang_event.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewErlangEventParameter: {
-      const rest = [
-        ...state.erlang_event.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.erlang_event.settings);
 
       return {
         ...state,
         erlang_event: {
-          ...state.erlang_event, settings: {...state.erlang_event.settings, new: rest},
+          ...state.erlang_event, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewErlangEventParameter: {
-      const rest = [
-        ...state.erlang_event.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.erlang_event.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.erlang_event.settings, action.payload.index);
 
       return {
         ...state,
         erlang_event: {
-          ...state.erlang_event, settings: {...state.erlang_event.settings, new: rest},
+          ...state.erlang_event, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddErlangEventParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.erlang_event.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.erlang_event.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.erlang_event.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.erlang_event.settings, data, action.payload.index);
 
       return {
         ...state,
         erlang_event: <IsimpleModule>{
-          ...state.erlang_event, settings: {...state.erlang_event.settings, [data.id]: data, new: rest},
+          ...state.erlang_event, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

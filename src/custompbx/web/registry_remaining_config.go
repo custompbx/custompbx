@@ -288,11 +288,11 @@ func importCallcenterAgentsAndTiers(data *webStruct.MessageData) webStruct.UserR
 func addCallcenterTier(data *webStruct.MessageData) webStruct.UserResponse {
 	queueI, err := intermediateDB.GetByIdArg(&altStruct.ConfigCallcenterQueue{}, data.Id)
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return dependencyErrorResponse(data.Event, err)
 	}
 	queue, ok := queueI.(altStruct.ConfigCallcenterQueue)
 	if !ok {
-		return webStruct.UserResponse{Error: "queue not found", MessageType: data.Event}
+		return notFoundResponse(data.Event, "queue not found")
 	}
 	return getUserForConfig(data, setConfig, &altStruct.Tier{Queue: queue.Name, Agent: data.Name, State: "Ready", Position: 1, Level: 1}, adminOnly())
 }
@@ -300,7 +300,7 @@ func addCallcenterTier(data *webStruct.MessageData) webStruct.UserResponse {
 func updateCallcenterAgent(data *webStruct.MessageData) webStruct.UserResponse {
 	payload, err := callcenterDynamicUpdatePayload(data, &altStruct.Agent{Id: data.Param.Id})
 	if err != "" {
-		return webStruct.UserResponse{Error: err, MessageType: data.Event}
+		return invalidRequestResponse(data.Event, err)
 	}
 	return getUserForConfig(data, updateConfig, payload, adminOnly())
 }
@@ -308,7 +308,7 @@ func updateCallcenterAgent(data *webStruct.MessageData) webStruct.UserResponse {
 func updateCallcenterTier(data *webStruct.MessageData) webStruct.UserResponse {
 	payload, err := callcenterDynamicUpdatePayload(data, &altStruct.Tier{Id: data.Param.Id})
 	if err != "" {
-		return webStruct.UserResponse{Error: err, MessageType: data.Event}
+		return invalidRequestResponse(data.Event, err)
 	}
 	return getUserForConfig(data, updateConfig, payload, adminOnly())
 }

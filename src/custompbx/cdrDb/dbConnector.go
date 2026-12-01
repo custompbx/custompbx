@@ -10,18 +10,22 @@ import (
 	"custompbx/mainStruct"
 	"custompbx/webcache"
 	"errors"
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"strings"
+	"sync"
 )
 
-var db *pgx.Conn
+var poolMu sync.Mutex
+var cdrPool *pgxpool.Pool
 
-func StartDB() {
-	dbInfo := ""
-	if daemonCache.State.CdrDatabaseConnection {
-		return
+func getCDRPool(ctx context.Context) *pgxpool.Pool {
+	poolMu.Lock()
+	defer poolMu.Unlock()
+	if cdrPool != nil {
+		return cdrPool
 	}
+	dbInfo := ""
 	moduleName := webcache.GetWebSetting(webcache.CdrModule)
 
 	var mod *altStruct.ConfigurationsList
@@ -55,27 +59,25 @@ func StartDB() {
 	}
 
 	if dbInfo == "" {
-		daemonCache.State.CdrDatabaseConnection = false
-		daemonCache.State.CdrDataBaseError = errors.New("no config for cdr module " + moduleName)
-		return
+		daemonCache.SetCDR(false, errors.New("no config for cdr module "+moduleName))
+		return nil
 	}
 	dbInfo = strings.Replace(dbInfo, "hostaddr=", "host=", 1)
 	dbInfo = strings.Replace(dbInfo, "pgsql://", "", 1)
 
-	conn, err := pgx.Connect(context.Background(), dbInfo)
-	// if err != nil || conn == nil || conn.Ping() != nil {
-	if err != nil || conn == nil {
-		daemonCache.State.CdrDatabaseConnection = false
-		daemonCache.State.CdrDataBaseError = err
-		log.Println(err)
-
-		return
+	pool, err := pgxpool.New(ctx, dbInfo)
+	if err == nil {
+		err = pool.Ping(ctx)
 	}
-	/*
-		conn.SetMaxOpenConns(20)
-		conn.SetMaxIdleConns(3)
-		conn.SetConnMaxLifetime(time.Hour)*/
-
-	db = conn
-	daemonCache.State.CdrDatabaseConnection = true
+	if err != nil {
+		if pool != nil {
+			pool.Close()
+		}
+		daemonCache.SetCDR(false, err)
+		log.Println(err)
+		return nil
+	}
+	cdrPool = pool
+	daemonCache.SetCDR(true, nil)
+	return pool
 }

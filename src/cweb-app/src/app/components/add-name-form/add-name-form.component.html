@@ -1,0 +1,89 @@
+<form #form class="add-form" (ngSubmit)="submit()">
+  <div class="add-form__scope">
+    <ng-content />
+  </div>
+
+  <div class="add-form__heading">
+    <label class="cpbx-field" [attr.for]="editorId">
+      <span class="cpbx-label">{{ (listMode() ? 'createUx.names' : nameLabel()) | transloco }}</span>
+    </label>
+    @if (allowList()) {
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="busy()" (click)="toggleMode()">
+        {{ (listMode() ? 'createUx.singleItem' : 'createUx.pasteList') | transloco }}
+      </button>
+    }
+  </div>
+
+  <div class="add-form__editor">
+    @if (listMode()) {
+      <textarea #editor class="cpbx-input" [id]="editorId"
+        [placeholder]="'createUx.onePerLine' | transloco"
+        rows="5" autocomplete="off" spellcheck="false" [readOnly]="busy()"
+        [ngModel]="listDraft()" (ngModelChange)="listDraft.set($event)" name="names"></textarea>
+      @if (suggestions() !== null && batchSuggestionLabel()) {
+        <label class="cpbx-field add-form__batch-suggestion">
+          <span class="cpbx-label">{{ batchSuggestionLabel() | transloco }}</span>
+          <app-name-autocomplete [labelKey]="batchSuggestionLabel()" [options]="batchSuggestions()"
+            [status]="suggestionsStatus()" [unavailableKey]="suggestionsUnavailableKey()" [readOnly]="busy()"
+            [(value)]="batchLookup" (opened)="suggestionsOpened.emit()"
+            (picked)="appendSuggestion($event)" (enter)="appendSuggestion(batchLookup(), $event)" />
+        </label>
+      }
+    } @else if (suggestions() !== null) {
+      <app-name-autocomplete #suggestionEditor [inputId]="editorId" [labelKey]="nameLabel()"
+        [options]="suggestions()" [status]="suggestionsStatus()" [unavailableKey]="suggestionsUnavailableKey()"
+        [readOnly]="busy()" [(value)]="singleDraft" (opened)="suggestionsOpened.emit()" (enter)="submitOnEnter($event)" />
+    } @else {
+      <input #editor class="cpbx-input" [id]="editorId"
+        autocomplete="off" spellcheck="false" [readOnly]="busy()"
+        [ngModel]="singleDraft()" (ngModelChange)="singleDraft.set($event)"
+        (keydown.enter)="submitOnEnter($event)" name="name">
+    }
+  </div>
+
+  <div class="add-form__actions">
+    <button type="submit" class="cpbx-button cpbx-button--primary"
+      [disabled]="disabled() || busy() || !count()">
+      @if (busy()) {
+        {{ 'dialplanUx.saving' | transloco }}
+      } @else if (listMode() || count() > 1) {
+        {{ 'createUx.addCount' | transloco:{count: count()} }}
+      } @else {
+        {{ 'common.actions.add' | transloco }}
+      }
+    </button>
+    @if (!busy() && total()) {
+      <button type="button" class="cpbx-button cpbx-button--secondary" (click)="showList.emit()">
+        {{ 'createUx.showList' | transloco }}
+      </button>
+    }
+  </div>
+
+  <div role="status" aria-atomic="true"
+    [class.add-form__result]="total()"
+    [class.add-form__result--busy]="busy()"
+    [class.add-form__result--success]="!busy() && added() && added() === total()"
+    [class.add-form__result--error]="!busy() && added() < total()">
+    @if (busy() && total() > 1) {
+      {{ 'createUx.savingCount' | transloco:{added: added(), total: total()} }}
+    } @else if (busy()) {
+      {{ 'dialplanUx.saving' | transloco }}
+    } @else if (total()) {
+      @if (total() === 1 && added() === 1) {
+        <span>{{ 'createUx.addedName' | transloco:{name: lastName()} }}</span>
+      } @else if (total() > 1) {
+        <span>{{ 'createUx.addedCount' | transloco:{added: added(), total: total()} }}</span>
+      }
+      @if (failures().length) {
+        <ul>
+          @for (failure of failures(); track $index) {
+            <li><strong>{{ failure.name }}</strong> · {{ failure.unconfirmed
+              ? ('createUx.unconfirmed' | transloco)
+              : (failure.message || ('common.lastOperationFailed' | transloco)) }}</li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</form>

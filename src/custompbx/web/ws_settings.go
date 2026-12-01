@@ -24,7 +24,7 @@ func setSettings(data *webStruct.MessageData) webStruct.UserResponse {
 		data.Payload.Web.Route == "" ||
 		data.Payload.XMLCurl.Host == "" || data.Payload.XMLCurl.Port == 0 ||
 		data.Payload.XMLCurl.Route == "" {
-		return webStruct.UserResponse{Error: "empty data", MessageType: "settings"}
+		return invalidRequestResponse("settings", "empty data")
 	}
 	cfg.CustomPbx.Fs.Esl = data.Payload.Fs.Esl
 	cfg.CustomPbx.Db = data.Payload.Db
@@ -33,7 +33,7 @@ func setSettings(data *webStruct.MessageData) webStruct.UserResponse {
 	conf, err := cfg.WD(cfg.CustomPbx)
 	if err != nil {
 		cfg.RD()
-		return webStruct.UserResponse{Error: "can't save", MessageType: "settings"}
+		return dependencyErrorResponse("settings", err)
 	}
 
 	return webStruct.UserResponse{Settings: &conf, MessageType: "settings"}

@@ -500,6 +500,7 @@ export const routes: Routes = [
     path: 'dialplan/contexts',
     title: 'dialplan/contexts',
     canActivate: [AuthGuard],
+    canDeactivate: [component => component.confirmLeave()],
     loadComponent: () => import('./components/dialplan/contexts/contexts.component').then(m => m.ContextsComponent),
     resolve: {reconnectUpdater: GetDialplanContextsDataService}
   },

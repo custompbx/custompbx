@@ -1,0 +1,79 @@
+<details class="record-advanced" #advanced>
+  <summary>{{'ui.advancedFilters' | transloco}}</summary>
+  <div class="record-advanced__forms">
+    <form (ngSubmit)="save()">
+      <label class="cpbx-field">
+        <span class="cpbx-label">{{'ui.field' | transloco}}</span>
+        <select class="cpbx-select" name="field" [(ngModel)]="draft.field">
+          <option value="" disabled>—</option>
+          @for (column of columns(); track column) {
+            <option [value]="column">{{column}}</option>
+          }
+        </select>
+      </label>
+      <label class="cpbx-field record-advanced__operator">
+        <span class="cpbx-label">{{'ui.operand' | transloco}}</span>
+        <select class="cpbx-select" name="operand" [(ngModel)]="draft.operand" [disabled]="!draft.field">
+          <option value="" disabled>—</option>
+          @for (operator of operators; track operator) {
+            <option [value]="operator">{{operator}}</option>
+          }
+        </select>
+      </label>
+      <label class="cpbx-field">
+        <span class="cpbx-label">{{'ui.value' | transloco}}</span>
+        <input class="cpbx-input" name="value" [(ngModel)]="draft.field_value" [disabled]="!draft.operand" required>
+      </label>
+      <div class="record-workspace__actions">
+        <button class="cpbx-button cpbx-button--secondary" type="submit" [disabled]="!draft.field || !draft.operand || !draft.field_value.trim()">
+          {{(edited() ? 'common.actions.save' : 'ui.addFilter') | transloco}}
+        </button>
+        @if (edited()) {
+          <button class="cpbx-button cpbx-button--secondary" type="button" (click)="cancel()">
+            {{'common.actions.cancel' | transloco}}
+          </button>
+        }
+      </div>
+    </form>
+    <form (ngSubmit)="addSort()">
+      <label class="cpbx-field">
+        <span class="cpbx-label">{{'ui.sortField' | transloco}}</span>
+        <select class="cpbx-select" name="sort" [(ngModel)]="sortField">
+          <option value="" disabled>—</option>
+          @for (column of columns(); track column) {
+            <option [value]="column" [disabled]="order().fields.includes(column)">{{column}}</option>
+          }
+        </select>
+      </label>
+      <label class="cpbx-checkbox">
+        <input class="cpbx-checkbox__input" type="checkbox" name="descending" [ngModel]="order().desc"
+          (ngModelChange)="setDescending($event)" [disabled]="!sortField && !order().fields.length">
+        <span>{{'ui.descending' | transloco}}</span>
+      </label>
+      <button class="cpbx-button cpbx-button--secondary" type="submit" [disabled]="!sortField">
+        {{'ui.addSorting' | transloco}}
+      </button>
+    </form>
+  </div>
+</details>
+
+@if (active()) {
+  <div class="cpbx-chip-list record-advanced__chips">
+    @for (filter of filters(); track filter) {
+      @let label = filter.field + ' ' + filter.operand + ' ' + filter.field_value;
+      <span class="cpbx-chip">
+        <button type="button" class="cpbx-chip__label" (click)="advanced.open = true; edit(filter)"
+          [title]="'ui.editFilter' | transloco"><bdi>{{label}}</bdi></button>
+        <button type="button" class="cpbx-chip__remove" (click)="remove(filter)"
+          [attr.aria-label]="'workspaceUx.removeFilter' | transloco: {filter: label}">×</button>
+      </span>
+    }
+    @if (order().fields.length) {
+      <span class="cpbx-chip cpbx-chip--sort">
+        <bdi>{{order().fields.join(', ')}} · {{order().desc ? 'DESC' : 'ASC'}}</bdi>
+        <button type="button" class="cpbx-chip__remove" (click)="clearSort()"
+          [attr.aria-label]="'recordsUx.clearSorting' | transloco">×</button>
+      </span>
+    }
+  </div>
+}

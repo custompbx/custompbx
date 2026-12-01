@@ -14,8 +14,9 @@ import {
   StoreGotPostLoadModuleError,
   AddPostLoadModule, GetPostLoadModules, StoreGetPostLoadModules,
 } from './config.actions.PostLoadModules';
-import {catchError, map, switchMap} from 'rxjs/operators';
+import {catchError, map, mergeMap, switchMap} from 'rxjs/operators';
 import {WsDataService} from '../../../services/ws-data.service';
+import {creationErrorForStore} from '../../../services/creation-requests.service';
 
 @Injectable({
   providedIn: 'root'
@@ -95,11 +96,11 @@ export class ConfigEffectsPostLoadModules {
     return this.actions.pipe(
       ofType(ConfigActionTypes.AddPostLoadModule),
       map((action: AddPostLoadModule) => action),
-      switchMap(action => {
+      mergeMap(action => {
           return this.ws.universalSender(action.type, action.payload).pipe(
             map((response) => {
               if (response.error) {
-                return new StoreGotPostLoadModuleError({error: response.error});
+                return new StoreGotPostLoadModuleError({error: creationErrorForStore(response)});
               }
               return new StoreAddPostLoadModule({response: response, index: action.payload.index});
             }),

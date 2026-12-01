@@ -1,5 +1,6 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.cepstral';
 
 export function reducer(state = initialState, action: All): State {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         cepstral: {
           ...state.cepstral,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotCepstralError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.cepstral,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          cepstral: {...state.cepstral, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          cepstral: {...state.cepstral, exists: action.payload.response.exists}
         };
       }
 
       if (!state.cepstral) {
-        state = {...state, cepstral: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, cepstral: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelCepstralParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.cepstral.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.cepstral.settings;
 
       return {
         ...state,
         cepstral: {
-          ...state.cepstral, settings: {...rest, new: state.cepstral.settings.new || []},
+          ...state.cepstral, settings: removeEntity(state.cepstral.settings, id),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +73,40 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         cepstral: <IsimpleModule>{
-          ...state.cepstral, settings: {...state.cepstral.settings, [data.id]: data},
+          ...state.cepstral, settings: upsertEntity(state.cepstral.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewCepstralParameter: {
-      const rest = [
-        ...state.cepstral.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         cepstral: {
-          ...state.cepstral, settings: {...state.cepstral.settings, new: rest},
+          ...state.cepstral, settings: appendDraft(state.cepstral.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewCepstralParameter: {
-      const rest = [
-        ...state.cepstral.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.cepstral.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         cepstral: {
-          ...state.cepstral, settings: {...state.cepstral.settings, new: rest},
+          ...state.cepstral, settings: dropDraft(state.cepstral.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddCepstralParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.cepstral.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.cepstral.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.cepstral.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         cepstral: <IsimpleModule>{
-          ...state.cepstral, settings: {...state.cepstral.settings, [data.id]: data, new: rest},
+          ...state.cepstral, settings: commitDraft(state.cepstral.settings, data, action.payload.index),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

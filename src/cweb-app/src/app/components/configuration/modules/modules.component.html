@@ -1,7 +1,7 @@
 <app-inner-header name="Modules" translationKey="navigation.modules" [loadCounter]="loadCounter()"></app-inner-header>
 <app-tab-nav ariaLabel="Module sections" ariaLabelKey="configuration.moduleSections"
-  [tabs]="['List', 'Import from XML', 'Truncate']" [tabKeys]="['common.tabs.list', 'configuration.importFromXml', 'configuration.truncate']"
-  [(selectedIndex)]="selectedTab"></app-tab-nav>
+  [tabs]="tabs" [tabKeys]="tabKeys"
+  [(selectedIndex)]="selectedTab" (selectedIndexChange)="tabChanged($event)"></app-tab-nav>
 <div class="cpbx-tab-panel" [hidden]="selectedTab() !== 0">
     <section class="cpbx-card">
       <div class="cpbx-card__content">
@@ -37,20 +37,20 @@
                       {{ 'modules.config' | transloco }}
                     </button>
                     <button class="module-action cpbx-button cpbx-button--secondary"
-                      [disabled]="!module.value || !module.value.id || !module.value.loaded"
+                      [disabled]="busy() || !module.value || !module.value.id || !module.value.loaded"
                       (click)="reloadModule(module.value.id)">
                       {{ 'modules.reload' | transloco }}
                     </button>
                   @if (module.value && module.value.loaded) {
                       <button class="module-action module-action--danger cpbx-button cpbx-button--danger"
-                        [disabled]="!module.value || !module.value.id || module.value.unloadable"
+                        [disabled]="busy() || !module.value || !module.value.id || module.value.unloadable"
                         (click)="unloadModule(module.value.id)">
                         {{ 'modules.unload' | transloco }}
                       </button>
                   }
                   @if (!module.value || !module.value.loaded) {
                       <button class="module-action cpbx-button cpbx-button--secondary"
-                        [disabled]="!module.value || !module.value.id || module.value.unloadable"
+                        [disabled]="busy() || !module.value || !module.value.id || module.value.unloadable"
                         (click)="loadModule(module.value.id)">
                         {{ 'modules.load' | transloco }}
                       </button>
@@ -58,34 +58,26 @@
                   </div>
                   <div class="module-action-group" aria-label="Configuration actions">
                   @if (!module.value || !module.value.id) {
-                      <button class="module-action cpbx-button cpbx-button--primary" disabled>{{ 'common.actions.enable' | transloco }}</button>
+                      <button type="button" class="module-action cpbx-button cpbx-button--primary" (click)="prepareModule(module.key)">{{ 'moduleAddUx.addConfigurations' | transloco }}</button>
                   }
                   @if (module.value && module.value.id && !module.value.enabled) {
                       <button class="module-action cpbx-button cpbx-button--primary"
-                        (click)="switchModule(module.value.id, module.value.enabled)">
+                        [disabled]="busy()" (click)="switchModule(module.value.id, module.value.enabled)">
                         {{ 'common.actions.enable' | transloco }}
                       </button>
                   }
                   @if (module.value && module.value.id && module.value.enabled) {
                       <button class="module-action cpbx-button cpbx-button--secondary"
-                        (click)="switchModule(module.value.id, module.value.enabled)">
+                        [disabled]="busy()" (click)="switchModule(module.value.id, module.value.enabled)">
                         {{ 'common.actions.disable' | transloco }}
                       </button>
                   }
-                    <button class="module-action cpbx-button cpbx-button--secondary"
-                      [disabled]="module.value && module.value.id" (click)="createConfigModule(module.key)">
-                      {{ 'modules.fromScratch' | transloco }}
-                    </button>
-                    <button class="module-action cpbx-button cpbx-button--secondary"
-                      [disabled]="module.value && module.value.id" (click)="importConfigModule(module.key)">
-                      {{ 'modules.importFromFs' | transloco }}
-                    </button>
                   </div>
                   <div class="module-action-group" aria-label="Autoload actions">
                     @if (autoload()['mod_'+module.key] && autoload()['mod_'+module.key].enabled) {
                       <button class="module-action cpbx-button cpbx-button--primary"
                         (click)="autoLoadModule(module.value.id)"
-                        [disabled]="!(module.value && module.value.id)"
+                        [disabled]="busy() || !(module.value && module.value.id)"
                         >
                         {{ 'modules.autoload' | transloco }}
                       </button>
@@ -93,7 +85,7 @@
                     @if (!autoload()['mod_'+module.key] || !autoload()['mod_'+module.key].enabled) {
                       <button class="module-action cpbx-button cpbx-button--secondary"
                         (click)="autoLoadModule(module.value.id)"
-                        [disabled]="!(module.value && module.value.id)"
+                        [disabled]="busy() || !(module.value && module.value.id)"
                         >
                         {{ 'modules.autoload' | transloco }}
                       </button>
@@ -103,40 +95,151 @@
               </div>
             }
           }
-          <div class="total">
-            <button class="module-bulk-action cpbx-button cpbx-button--primary"
-              (click)="importConfigAllModules()">
-              {{ 'modules.importAllFromFs' | transloco }}
-            </button>
-          </div>
         </article>
       </div>
     </section>
   </div>
 <div class="cpbx-tab-panel" [hidden]="selectedTab() !== 1">
-    <section class="cpbx-card">
-      <div class="cpbx-card__content">
-        <button class="switch-button modules-import-button cpbx-button cpbx-button--secondary"
-          [disabled]="!XMLBody()"
-          (click)="ImportXMLModuleConfig()"
-          >
-          {{'common.actions.import' | transloco}}
-        </button>
-        <app-disclosure (opened)="initEditor()">
-            <span disclosureTitle>
-              {{'common.xmlEditor' | transloco}}
-            </span>
-            <span disclosureDescription>
-              {{'common.clickDetails' | transloco}}
-            </span>
-          @if (editorInited) {
-            <app-code-editor [(content)]="XMLBody"></app-code-editor>
-          }
-        </app-disclosure>
+  <section class="module-workflow">
+    <div class="module-workflow__toolbar">
+      <label class="cpbx-field">
+        <span class="cpbx-label">{{ 'moduleAddUx.searchModules' | transloco }}</span>
+        <input type="search" class="cpbx-input" [ngModel]="moduleSearch()" (ngModelChange)="moduleSearch.set($event)">
+      </label>
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="busy() || !selectableCandidates().length" (click)="selectVisible()">
+        {{ 'moduleAddUx.selectVisible' | transloco }}
+      </button>
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="busy() || !selectedModules().length" (click)="clearSelection()">
+        {{ 'common.actions.reset' | transloco }}
+      </button>
+    </div>
+    @if (visibleCandidates().length) {
+      <div class="module-choices">
+        @for (name of visibleCandidates(); track name) {
+          <label class="module-choice">
+            <input type="checkbox" [checked]="selection().has(name)" [disabled]="busy() || savedModules().has(name) || !!list()[name]?.id"
+              (change)="toggleModule(name, $any($event.target).checked)">
+            <span>{{ name }}</span>
+            @if (savedModules().has(name)) {
+              <span aria-hidden="true" class="module-badge module-badge--success">{{ 'modules.config' | transloco }}</span>
+            }
+          </label>
+        }
       </div>
-    </section>
-  </div>
+    } @else {
+      <p>{{ (candidates().length ? 'common.noMatchingItems' : 'moduleAddUx.noMissingConfigurations') | transloco }}</p>
+    }
+    <div class="module-workflow__actions">
+      <span class="module-selection">{{ 'moduleAddUx.selectedCount' | transloco:{count: selectedModules().length} }}</span>
+      <button type="button" class="cpbx-button cpbx-button--primary"
+        [disabled]="busy() || !selectedModules().length" (click)="submitConfigs('scratch')">
+        {{ (batchBusy() && configMode() === 'scratch' ? 'dialplanUx.saving' : 'moduleAddUx.createEmpty') | transloco }}
+      </button>
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="busy() || !selectedModules().length" (click)="submitConfigs('freeswitch')">
+        {{ (batchBusy() && configMode() === 'freeswitch' ? 'dialplanUx.saving' : 'modules.importFromFs') | transloco }}
+      </button>
+    </div>
+    <div role="status" aria-atomic="true" [class.module-feedback]="total()"
+      [class.module-feedback--pending]="batchBusy()"
+      [class.module-feedback--error]="total() && !batchBusy() && savedCount() < total()">
+      @if (total()) {
+        {{ (batchBusy() ? 'createUx.savingCount' : configMode() === 'scratch' ? 'createUx.addedCount' : 'moduleAddUx.importedOf') |
+          transloco:{added: savedCount(), total: total()} }}
+      }
+      @for (result of results(); track result.name) {
+        @if (result.error) {
+          <div><strong>{{ result.name }}</strong> · {{ result.unconfirmed ? ('createUx.unconfirmed' | transloco) : result.error }}</div>
+        }
+      }
+    </div>
+    @if (total() && !batchBusy()) {
+      <div class="module-workflow__actions">
+        <button type="button" class="cpbx-button cpbx-button--secondary" (click)="selectedTab.set(0)">
+          {{ 'createUx.showList' | transloco }}
+        </button>
+      </div>
+    }
+  </section>
+  <section class="module-workflow">
+    <div class="module-workflow__actions">
+      <button type="button" class="cpbx-button cpbx-button--secondary" [disabled]="busy()" (click)="importConfigAllModules()">
+        {{ (allBusy() ? 'dialplanUx.saving' : 'modules.importAllFromFs') | transloco }}
+      </button>
+    </div>
+    <ng-container *ngTemplateOutlet="importStatus; context: {$implicit: allReply(), pending: allBusy()}" />
+  </section>
+</div>
 <div class="cpbx-tab-panel" [hidden]="selectedTab() !== 2">
+  <form class="module-workflow module-workflow--xml" (ngSubmit)="importXml()">
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{ 'dialplanUx.xmlFile' | transloco }}</span>
+      <input type="file" class="cpbx-input" accept=".xml,text/xml,application/xml" [disabled]="busy() || xmlReading()"
+        (change)="readXml($any($event.target))">
+    </label>
+    <label class="cpbx-field">
+      <span class="cpbx-label">{{ 'common.xmlEditor' | transloco }}</span>
+      <textarea class="cpbx-input" rows="12" name="configXml" spellcheck="false" [readOnly]="xmlBusy() || xmlReading()"
+        [ngModel]="xmlBody()" (ngModelChange)="setXml($event)"></textarea>
+    </label>
+    <div class="module-workflow__actions">
+      <button class="cpbx-button cpbx-button--primary" type="submit"
+        [disabled]="busy() || xmlReading() || xmlOversize() || !!xmlErrorKey() || !xmlBody().trim()">
+        {{ (xmlBusy() ? 'dialplanUx.saving' : 'common.actions.import') | transloco }}
+      </button>
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="busy() || xmlReading() || xmlOversize() || !xmlBody().trim()" (click)="formatXml()">
+        {{ 'ui.beautifyContent' | transloco }}
+      </button>
+      @if (xmlReply() && !xmlBusy()) {
+        <button type="button" class="cpbx-button cpbx-button--secondary" (click)="selectedTab.set(0)">
+          {{ 'createUx.showList' | transloco }}
+        </button>
+      }
+    </div>
+    @if (xmlErrorKey() || xmlOversize()) {
+      <div role="alert" class="module-feedback module-feedback--error">
+        {{ (xmlErrorKey() || 'dialplanUx.xmlTooLarge') | transloco }}
+      </div>
+    }
+    <ng-container *ngTemplateOutlet="importStatus; context: {$implicit: xmlReply(), pending: xmlBusy() || xmlReading()}" />
+  </form>
+</div>
+<div class="cpbx-tab-panel" [hidden]="selectedTab() !== availableTab">
+  <section class="module-workflow">
+    <div class="module-workflow__toolbar">
+      <label class="cpbx-field">
+        <span class="cpbx-label">{{ 'moduleAddUx.searchModules' | transloco }}</span>
+        <input type="search" class="cpbx-input" [ngModel]="availableSearch()" (ngModelChange)="availableSearch.set($event)">
+      </label>
+      <button type="button" class="cpbx-button cpbx-button--secondary"
+        [disabled]="available.status() === 'loading'" (click)="available.load(true)">
+        {{ 'moduleAddUx.refreshCatalog' | transloco }}
+      </button>
+    </div>
+    <div role="status" class="module-selection">
+      @switch (available.status()) {
+        @case ('loading') { {{ 'common.loading' | transloco }} }
+        @case ('failed') { {{ 'moduleAddUx.catalogUnavailable' | transloco }} }
+        @case ('loaded') {
+          {{ 'common.itemsShown' | transloco:{visible: filteredAvailable().length, total: available.modules().length} }}
+        }
+      }
+    </div>
+    @if (filteredAvailable().length) {
+      <ul class="module-choices module-available-list">
+        @for (name of filteredAvailable(); track name) {
+          <li class="module-choice"><code>{{ name }}</code></li>
+        }
+      </ul>
+    } @else if (available.status() === 'loaded') {
+      <p>{{ (availableSearch().trim() ? 'common.noMatchingItems' : 'common.noItemsYet') | transloco }}</p>
+    }
+  </section>
+</div>
+<div class="cpbx-tab-panel" [hidden]="selectedTab() !== 4">
     <section class="cpbx-card">
       <div class="cpbx-card__content">
         <article class="modules-list modules-list--truncate">
@@ -148,7 +251,7 @@
                 </div>
                 <div class="module-actions">
                     <button class="module-action module-action--danger cpbx-button cpbx-button--danger"
-                      [disabled]="!module.value || !module.value.id"
+                      [disabled]="busy() || !module.value || !module.value.id"
                       (click)="openBottomSheetModule(module.value.id, module.key, 'delete')">
                       {{ 'configuration.truncate' | transloco }}
                     </button>
@@ -160,3 +263,22 @@
       </div>
     </section>
   </div>
+
+<ng-template #importStatus let-reply let-pending="pending">
+  <div role="status" aria-atomic="true" [class.module-feedback]="pending || reply"
+    [class.module-feedback--pending]="pending"
+    [class.module-feedback--error]="reply?.error">
+    @if (pending) {
+      {{ 'dialplanUx.saving' | transloco }}
+    } @else if (reply) {
+      @if (reply.total !== undefined && (!reply.error || reply.total > 0)) {
+        <div>{{ 'moduleAddUx.importedCount' | transloco:{count: reply.total} }}</div>
+      } @else if (!reply.error) {
+        <div>{{ 'feedback.importCompleted' | transloco }}</div>
+      }
+      @if (reply.error) {
+        <div>{{ isUnconfirmed(reply) ? ('createUx.unconfirmed' | transloco) : reply.error }}</div>
+      }
+    }
+  </div>
+</ng-template>

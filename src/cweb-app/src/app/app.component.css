@@ -34,18 +34,14 @@
   padding-inline: 8px;
 }
 .app-main {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  min-height: calc(100vh - 64px);
+  min-height: calc(100dvh - 64px);
 }
 
 .app-main > router-outlet {
   display: none;
-}
-
-.app-main > :not(router-outlet) {
-  display: block;
-  min-height: 0;
 }
 
 .nav-backdrop { display: none; }

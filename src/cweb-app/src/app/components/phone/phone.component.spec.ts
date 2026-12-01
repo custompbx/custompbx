@@ -22,4 +22,13 @@ describe('PhoneComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('announces phone connection status without stealing focus', () => {
+    const region = fixture.nativeElement.querySelector('[role="region"]') as HTMLElement;
+    const status = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
+
+    expect(region.getAttribute('aria-label')).toBe('phone.title');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.getAttribute('aria-atomic')).toBe('true');
+  });
 });

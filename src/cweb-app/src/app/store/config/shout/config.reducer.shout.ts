@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.shout';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         shout: {
           ...state.shout,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotShoutError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.shout,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          shout: {...state.shout, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          shout: {...state.shout, exists: action.payload.response.exists}
         };
       }
 
       if (!state.shout) {
-        state = {...state, shout: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, shout: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelShoutParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.shout.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.shout.settings;
+      const settings = removeEntity(state.shout.settings, id);
 
       return {
         ...state,
         shout: {
-          ...state.shout, settings: {...rest, new: state.shout.settings.new || []},
+          ...state.shout, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         shout: <IsimpleModule>{
-          ...state.shout, settings: {...state.shout.settings, [data.id]: data},
+          ...state.shout, settings: upsertEntity(state.shout.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewShoutParameter: {
-      const rest = [
-        ...state.shout.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.shout.settings);
 
       return {
         ...state,
         shout: {
-          ...state.shout, settings: {...state.shout.settings, new: rest},
+          ...state.shout, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewShoutParameter: {
-      const rest = [
-        ...state.shout.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.shout.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.shout.settings, action.payload.index);
 
       return {
         ...state,
         shout: {
-          ...state.shout, settings: {...state.shout.settings, new: rest},
+          ...state.shout, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddShoutParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.shout.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.shout.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.shout.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.shout.settings, data, action.payload.index);
 
       return {
         ...state,
         shout: <IsimpleModule>{
-          ...state.shout, settings: {...state.shout.settings, [data.id]: data, new: rest},
+          ...state.shout, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

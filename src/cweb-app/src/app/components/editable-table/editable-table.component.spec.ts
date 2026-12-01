@@ -34,6 +34,32 @@ describe('EditableTableComponent', () => {
     expect(nameCell.textContent).toContain('Enter to save');
   });
 
+  it('exposes editable cells to the keyboard and starts editing with Enter', () => {
+    const nameCell = fixture.nativeElement.querySelectorAll('tbody td')[1] as HTMLElement;
+
+    expect(nameCell.tabIndex).toBe(0);
+    expect(nameCell.getAttribute('aria-label')).toBe('Edit name: agent-7');
+    nameCell.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+    fixture.detectChanges();
+
+    expect(nameCell.querySelector('input')).not.toBeNull();
+  });
+
+  it('starts editing with Space and restores cell focus after Escape', async () => {
+    const nameCell = fixture.nativeElement.querySelectorAll('tbody td')[1] as HTMLElement;
+    nameCell.focus();
+    nameCell.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}));
+    fixture.detectChanges();
+    const input = nameCell.querySelector('input') as HTMLInputElement;
+
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(nameCell.querySelector('input')).toBeNull();
+    expect(document.activeElement).toBe(nameCell);
+  });
+
   it('saves on Enter and restores the original value on Escape', () => {
     const saved: EditableTableCellEvent[] = [];
     component.cellSaved.subscribe(event => saved.push(event));
@@ -155,5 +181,7 @@ describe('EditableTableComponent', () => {
     expect(cells[2].querySelector('input')).toBeNull();
     expect(cells[0].classList).not.toContain('cpbx-data-grid__cell--editable');
     expect(cells[2].classList).not.toContain('cpbx-data-grid__cell--editable');
+    expect(cells[0].hasAttribute('tabindex')).toBeFalse();
+    expect(cells[2].hasAttribute('tabindex')).toBeFalse();
   });
 });

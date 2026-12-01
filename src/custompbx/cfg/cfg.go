@@ -2,6 +2,7 @@ package cfg
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -201,6 +202,34 @@ func ConfigPath() (string, error) {
 		return "", fmt.Errorf("could not detect working directory: %w", err)
 	}
 	return filepath.Join(workDir, configFile), nil
+}
+
+const InitialAdminPasswordFile = "initial_admin_password"
+
+// InitialAdminPasswordPath returns the location used to hand the generated
+// first-run administrator password to the operator. Keeping it beside the
+// active configuration makes the location predictable for both native and
+// container deployments without adding another credential setting.
+func InitialAdminPasswordPath() (string, error) {
+	configPath, err := ConfigPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(configPath), InitialAdminPasswordFile), nil
+}
+
+// RemoveInitialAdminPassword removes the first-run credential after an
+// administrator has replaced it. It is safe to call when the file is absent.
+func RemoveInitialAdminPassword() error {
+	path, err := InitialAdminPasswordPath()
+	if err != nil {
+		return err
+	}
+	err = os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func createConfig() GeneralCfg {

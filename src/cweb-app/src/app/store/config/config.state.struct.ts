@@ -1,6 +1,5 @@
 export interface State {
   errorMessage: string;
-  loadCounter: number;
   acl: Iacl;
   sofia: Isofia;
   cdr_pg_csv: IcdrPgCsv;
@@ -660,7 +659,6 @@ export interface IODBCFields {
 
 export const initialState: State = {
   errorMessage: '',
-  loadCounter: 0,
   acl: <Iacl>null,
   sofia: <Isofia>null,
   cdr_pg_csv: <IcdrPgCsv>null,

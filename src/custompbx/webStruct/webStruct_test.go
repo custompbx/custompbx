@@ -274,6 +274,23 @@ func TestHubShutdownClosesConnectionsAndStopsBroadcasts(t *testing.T) {
 	}
 }
 
+func TestDashboardBroadcastRequiresAdmin(t *testing.T) {
+	hub := NewWsHub()
+	admin, _ := testWebSocketContext(t)
+	viewer, _ := testWebSocketContext(t)
+	admin.SetUser(&mainStruct.WebUser{Id: 101, GroupId: mainStruct.GetAdminId()})
+	viewer.SetUser(&mainStruct.WebUser{Id: 202, GroupId: mainStruct.GetUserId()})
+	for _, connection := range []*WsContext{admin, viewer} {
+		hub.Register(connection)
+		connection.Subscriptions.Set(GetDashboard)
+	}
+	defer hub.Shutdown()
+	hub.Broadcast(UserResponse{MessageType: GetDashboard})
+	if len(admin.send) != 1 || len(viewer.send) != 0 {
+		t.Fatalf("unexpected dashboard deliveries: admin=%d viewer=%d", len(admin.send), len(viewer.send))
+	}
+}
+
 func TestHubUnicastUsesStableUserID(t *testing.T) {
 	hub := NewWsHub()
 	first, _ := testWebSocketContext(t)

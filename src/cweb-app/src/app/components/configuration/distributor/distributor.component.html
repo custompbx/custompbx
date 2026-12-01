@@ -87,13 +87,8 @@
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
-    <form class="cpbx-form-panel" (ngSubmit)="onDistributorListSubmit()" *ngIf="list()">
-      <label class="cpbx-field cpbx-field--md">
-<span class="cpbx-label">{{ 'common.fields.name' | transloco }}</span>
-<input placeholder="New list name" required name="name" [(ngModel)]="newItemName" class="cpbx-input">
-</label>
-      <button class="cpbx-button cpbx-button--primary" name="submit" [disabled]="loadCounter() > 0">{{ 'common.actions.submit' | transloco }}</button>
-    </form>
+    <app-add-name-form nameLabel="common.fields.name" [create]="createDistributorList"
+      (showList)="selectedIndex = 0" />
   </div>
 
   <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 2">

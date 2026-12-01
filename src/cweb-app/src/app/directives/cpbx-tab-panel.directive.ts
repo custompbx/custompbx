@@ -10,9 +10,6 @@ export class CpbxTabPanelDirective {
   @HostBinding('class.cpbx-tab-panel')
   readonly panelClass = true;
 
-  @HostBinding('class.cpbx-tab-panel--nested')
-  readonly nestedClass = true;
-
   @HostBinding('attr.role')
   readonly role = 'tabpanel';
 

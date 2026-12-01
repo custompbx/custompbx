@@ -1,94 +1,69 @@
-.logs-card {
-  background: #fff;
-  border-radius: var(--cpbx-panel-radius);
-  margin: var(--cpbx-page-gutter);
-  min-width: 0;
-  padding: 1px 0 1rem;
+app-record-browser[hidden] { display: none; }
+
+.log-level { width: 7rem; }
+
+.log-preview,
+.log-message {
+  font-family: ui-monospace, Consolas, monospace;
 }
 
-.full-width-table {
-  width: 100%;
-  box-shadow: none;
+.record-table--wide .log-preview {
+  max-inline-size: min(36rem, 70vw);
+  min-inline-size: min(18rem, 60vw);
 }
 
-td {
-  min-width: 50px;
-
+.log-preview--wrapped,
+.log-message--wrapped {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.log-container {
-  overflow: auto;
-  background-color: black;
-  color: #efefef;
-  font: 16px Inconsolata, monospace;
-  min-height: 30px;
-  padding: 20px;
-  line-height: 22px;
-  width: fit-content;
-  min-width: 95%;
-  max-height: calc(100dvh - 30rem);
+.log-inspector {
+  min-inline-size: 0;
+  padding: .85rem;
 }
 
-@media (max-height: 760px) {
-  .log-container {
-    max-height: 18rem;
-  }
+.log-message-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: .875rem;
+  gap: .5rem .75rem;
+  margin-block-end: .6rem;
 }
 
-.get-button {
-  margin: 20px 0 10px 20px;
-  display: inline-table;
-}
+.log-message-toolbar label { margin-inline-start: auto; }
 
-.checkbox-spacer-left {
-  margin-left: 8px;
-}
-
-.chips-pad {
-  margin: 0 20px 12px;
-}
-
-.warn-sign {
-  margin: 5px 0;
-  max-width: 300px;
-}
-
-.save-but {
-  margin: 10px;
-}
-
-.log-console {
-  color: #ffffff;
-}
-
-.log-debug {
-  color: #c9cd16;
-}
-
-.log-info {
-  color: #09cd28;
-}
-
-.log-notice {
-  color: #24a4cd;
-}
-
-.log-warning {
-  color: #c52bcd;
-}
-
-.log-err {
-  color: #cd1919;
-}
-
-.log-crit {
-  color: #cd1919;
-}
-
-.log-alert {
-  color: #cd1919;
-}
-
-.pre-margin {
+.log-message {
+  background: #152038;
+  border-radius: var(--cpbx-radius-sm);
+  color: #eef2fd;
+  font-size: .85rem;
+  line-height: 1.65;
   margin: 0;
+  max-block-size: min(60vh, 42rem);
+  min-block-size: 7rem;
+  overflow: auto;
+  padding: .85rem;
 }
+
+.log-message:focus-visible { outline-offset: -3px; }
+
+.log-metadata {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: .85rem 0 0;
+}
+
+.log-metadata > div {
+  background: var(--cpbx-surface-subtle);
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-radius-sm);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: .65rem .75rem;
+}
+
+.log-metadata dt { color: var(--cpbx-text-muted); font-size: .8rem; }
+.log-metadata dd { margin: .2rem 0 0; }

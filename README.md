@@ -13,7 +13,41 @@
 > [!IMPORTANT]
 > CustomPBX is under active development. Validate configuration changes and keep backups before using it in production.
 
-The **backend** uses Go 1.25 and is located in `src/custompbx`.
+## Docker Compose quick start
+
+For a fresh local trial, install Docker with the Compose plugin. Run this command from the repository root.
+
+```bash
+docker compose -f compose.quickstart.yml up --build --wait --wait-timeout 120
+```
+
+Docker builds CustomPBX and starts it with PostgreSQL and FreeSWITCH. The first startup creates the runtime configuration automatically.
+
+### Get the initial admin password
+
+From the repository root, use the command that matches how you started CustomPBX.
+
+**Quick Start (`compose.quickstart.yml`)**
+
+```bash
+docker compose -f compose.quickstart.yml exec -T custompbx cat /var/lib/custompbx/initial_admin_password
+```
+
+**Standard Docker Compose (`docker-compose.yml`)**
+
+```bash
+docker compose exec -T custompbx cat /app/initial_admin_password
+```
+
+Open [https://127.0.0.1:8080/cweb/](https://127.0.0.1:8080/cweb/), accept the local self-signed certificate, sign in as `admin`, and change the password in **Profile**. CustomPBX removes the initial password file after the password change.
+
+The quick-start stack publishes only the web UI on localhost.
+
+The [installation and first-steps guide](docs/getting-started.md) covers startup diagnostics, data retention, existing installations, and the main configuration workflows.
+
+## Development
+
+The **backend** uses Go 1.26 and is located in `src/custompbx`.
 
 The **frontend** uses Angular 21 and is located in `src/cweb-app`.
 
@@ -27,7 +61,7 @@ For the recommended container deployment:
 For a source build:
 
 - Linux or WSL on amd64
-- Go 1.25.12 or newer in the Go 1.25 release line
+- Go 1.26.11 or newer in the Go 1.26 release line
 - Node.js 22
 - GNU Make
 - FreeSWITCH and PostgreSQL available at runtime
@@ -66,9 +100,17 @@ make front-serve
 
 Copy `config.example.json` to the ignored `config.json` for a non-container runtime. Never commit the runtime file.
 
-WebSocket origins default to `same_origin`. Use `allow_list` with exact `allowed_origins` when the UI is hosted separately. The explicit `allow_all` policy is for development only. WebSocket timing and queue settings are documented in `config.example.json`.
+WebSocket origins default to `same_origin`. Use `allow_list` with exact `allowed_origins` when the UI is hosted separately. The explicit `allow_all` policy is for development only. WebSocket connection timing and queue settings are documented in `config.example.json`.
+
+Five failed web password attempts from the same IP within five minutes pause further attempts from that IP for one minute. The login form shows the remaining time. The limit uses the direct connection address. If a reverse proxy opens WebSocket connections to CustomPBX from a single address, those users share its limit. Counters are kept in memory per CustomPBX process.
 
 Alternatively, you can utilize the precompiled binary available on the **[Releases Page](https://github.com/custompbx/custompbx/releases)**.
+
+## Configuration request timeouts
+
+Shared configuration handlers for inserts and updates have a 12-second server deadline over WebSocket. The web UI waits up to 15 seconds for a reply. Over `POST /api/v1`, these handlers use the HTTP request context with a 60-second server deadline and cancellation on client disconnect.
+
+The API returns `request_timeout` when one of these operations hits its deadline and a reply can still be sent. An insert or move canceled while waiting for a PostgreSQL lock rolls back. When a single update changes a row's position and other fields, the changes commit together. After a timeout or a lost reply, refresh the list before retrying. The database may already have committed the write.
 
 ---
 ## Docker build and test targets
@@ -83,6 +125,7 @@ make docker-vet
 make docker-test
 make docker-race
 make docker-frontend-test
+make docker-frontend-e2e
 make docker-frontend-build
 make docker-integration-test
 make docker-release
@@ -96,39 +139,18 @@ Run Angular unit tests with containerized Chromium:
 make docker-frontend-test
 ```
 
+Run the Playwright smoke suite against the real Angular application and its
+deterministic, test-only WebSocket fixture:
+
+```bash
+make docker-frontend-e2e
+```
+
+The smoke suite does not use runtime credentials or connect to FreeSWITCH and
+PostgreSQL. It covers authentication, navigation, reactive user updates,
+configuration editing, data pages, internal tabs, and language direction.
+
 For Linux/WSL without Docker, run `npm ci` followed by `npm run test:ci` from `src/cweb-app`.
-
-## Docker Compose quick start
-
-Compose starts PostgreSQL, FreeSWITCH, and CustomPBX with demo-only credentials. First create the ignored runtime configuration:
-
-```bash
-cp docker/config.example.json docker/config.json
-```
-
-PowerShell equivalent:
-
-```powershell
-Copy-Item docker/config.example.json docker/config.json
-```
-
-Then start the stack:
-
-```bash
-docker compose up -d
-```
-
-The example credentials are intended only for a local evaluation environment. Replace them before any shared or Internet-accessible deployment.
-
-The quick-start stack creates the demo CDR table and connects `mod_cdr_pg_csv` to PostgreSQL. This bootstrap replaces only FreeSWITCH's unchanged `host=localhost dbname=cdr` sample value; operator-configured CDR database settings are preserved.
-
-After the containers start, open `https://127.0.0.1:8080/cweb` (or the equivalent Docker host address) and accept the development self-signed certificate.
-
-To rebuild and replace only the CustomPBX application container without recreating PostgreSQL or FreeSWITCH:
-
-```bash
-make docker-local-recreate
-```
 
 ## Pull the published image
 
@@ -142,7 +164,7 @@ docker pull ghcr.io/custompbx/custompbx:latest
 
 ## Documentation
 
-For detailed instructions on **Installation** and **Configuration**, please refer to the project's **[Wiki Page](https://github.com/custompbx/custompbx/wiki)**.
+See the [installation and first-steps guide](docs/getting-started.md) for the current checkout and the [project wiki](https://github.com/custompbx/custompbx/wiki) for additional reference.
 
 If you have any questions or feedback, don't hesitate to get in touch through the **[discussions](https://github.com/custompbx/custompbx/discussions)** or by opening an **[issue](https://github.com/custompbx/custompbx/issues)**!
 

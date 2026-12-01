@@ -1,18 +1,25 @@
-<app-inner-header name="FS_CLI" translationKey="navigation.fsCli" [loadCounter]="loadCounter()"></app-inner-header>
-<div class="fs-cli-card">
-  <div class="cpbx-form-panel">
-    <label class="cpbx-field cpbx-field--wide">
-<span class="cpbx-label">{{'ui.command' | transloco}}</span>
-<input name="value" placeholder="Enter FreeSWITCH command" [ngModel]="command()" (ngModelChange)="command.set($event)" appResizeInput [resizeOnString]="command()" required (keyup.enter)="runCommand()" class="cpbx-input">
-</label>
-      <button class="switch-button cpbx-button cpbx-button--primary" [disabled]="!command()"
-        (click)="runCommand()">
-      {{'ui.runCommand' | transloco}}
-      </button>
-    </div>
-    @if (list().fsCliData) {
-      <div class="term-field">
-        <pre class="term-body">{{list().fsCliData}}</pre>
-      </div>
+<app-inner-header name="FS_CLI" translationKey="navigation.fsCli" [loadCounter]="loadCounter()" />
+<div class="fs-cli-card cpbx-card">
+  <form class="fs-cli-form" (ngSubmit)="runCommand()">
+    <label class="cpbx-field fs-cli-command">
+      <span class="cpbx-label">{{ 'ui.command' | transloco }}</span>
+      <app-name-autocomplete dir="ltr" labelKey="ui.command" unavailableKey="fsCliUx.catalogUnavailable"
+        [allowArguments]="true" [value]="command()" (valueChange)="command.set($event)"
+        [options]="commands()" [status]="catalogStatus()" [descriptionId]="syntax() ? 'fs-cli-syntax' : undefined"
+        (opened)="loadCommands()" (enter)="runCommand($event)" />
+    </label>
+    <button class="cpbx-button cpbx-button--primary fs-cli-submit" type="submit" [disabled]="!canRun()">
+      {{ 'ui.runCommand' | transloco }}
+    </button>
+    @if (syntax(); as usage) {
+      <p id="fs-cli-syntax" class="fs-cli-syntax">
+        {{ 'dialplanUx.applicationSyntax' | transloco }} <code dir="ltr">{{ usage }}</code>
+      </p>
     }
-  </div>
+  </form>
+  @if (list()) {
+    <div class="term-field" dir="ltr" role="region" tabindex="0" [attr.aria-label]="'fsCliUx.output' | transloco">
+      <pre class="term-body">{{ list() }}</pre>
+    </div>
+  }
+</div>

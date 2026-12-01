@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.zeroconf';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         zeroconf: {
           ...state.zeroconf,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotZeroconfError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.zeroconf,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          zeroconf: {...state.zeroconf, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          zeroconf: {...state.zeroconf, exists: action.payload.response.exists}
         };
       }
 
       if (!state.zeroconf) {
-        state = {...state, zeroconf: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, zeroconf: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelZeroconfParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.zeroconf.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.zeroconf.settings;
+      const settings = removeEntity(state.zeroconf.settings, id);
 
       return {
         ...state,
         zeroconf: {
-          ...state.zeroconf, settings: {...rest, new: state.zeroconf.settings.new || []},
+          ...state.zeroconf, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         zeroconf: <IsimpleModule>{
-          ...state.zeroconf, settings: {...state.zeroconf.settings, [data.id]: data},
+          ...state.zeroconf, settings: upsertEntity(state.zeroconf.settings, data),
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewZeroconfParameter: {
-      const rest = [
-        ...state.zeroconf.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.zeroconf.settings);
 
       return {
         ...state,
         zeroconf: {
-          ...state.zeroconf, settings: {...state.zeroconf.settings, new: rest},
+          ...state.zeroconf, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewZeroconfParameter: {
-      const rest = [
-        ...state.zeroconf.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.zeroconf.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.zeroconf.settings, action.payload.index);
 
       return {
         ...state,
         zeroconf: {
-          ...state.zeroconf, settings: {...state.zeroconf.settings, new: rest},
+          ...state.zeroconf, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddZeroconfParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.zeroconf.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.zeroconf.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.zeroconf.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.zeroconf.settings, data, action.payload.index);
 
       return {
         ...state,
         zeroconf: <IsimpleModule>{
-          ...state.zeroconf, settings: {...state.zeroconf.settings, [data.id]: data, new: rest},
+          ...state.zeroconf, settings,
           errorMessage: action.payload.response.error ||  '',
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

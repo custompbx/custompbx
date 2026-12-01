@@ -6,6 +6,7 @@ export interface State {
   user: Iuser | null;
   token: string;
   errorMessage: string | null;
+  loginRetryUntil: number;
 }
 export interface Iuser {
   id?: any;
@@ -28,17 +29,22 @@ export const initialState: State = {
   user: null,
   token: '',
   errorMessage: null,
+  loginRetryUntil: 0,
 };
 
 export function reducer(state = initialState, action: (All | SettingsAll)): State {
   switch (action.type) {
+    case AuthActionTypes.LOGIN:
+      return {...state, errorMessage: null};
+
     case AuthActionTypes.LOGIN_SUCCESS: {
       return {
         ...state,
         isAuthenticated: true,
         token: action.payload.response.token,
         user: action.payload.response.user,
-        errorMessage: null
+        errorMessage: null,
+        loginRetryUntil: 0,
       };
     }
 
@@ -81,7 +87,8 @@ export function reducer(state = initialState, action: (All | SettingsAll)): Stat
     case AuthActionTypes.LOGIN_FAILURE: {
       return {
         ...state,
-        errorMessage: 'Incorrect login and/or password.'
+        errorMessage: action.payload.retryUntil ? null : 'Incorrect login and/or password.',
+        loginRetryUntil: action.payload.retryUntil ?? state.loginRetryUntil,
       };
     }
 

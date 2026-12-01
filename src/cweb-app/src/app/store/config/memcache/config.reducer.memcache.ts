@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.memcache';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         memcache: {
           ...state.memcache,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotMemcacheError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.memcache,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          memcache: {...state.memcache, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          memcache: {...state.memcache, exists: action.payload.response.exists}
         };
       }
 
       if (!state.memcache) {
-        state = {...state, memcache: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, memcache: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelMemcacheParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.memcache.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.memcache.settings;
+      const settings = removeEntity(state.memcache.settings, id);
 
       return {
         ...state,
         memcache: {
-          ...state.memcache, settings: {...rest, new: state.memcache.settings.new || []},
+          ...state.memcache, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         memcache: <IsimpleModule>{
-          ...state.memcache, settings: {...state.memcache.settings, [data.id]: data},
+          ...state.memcache, settings: upsertEntity(state.memcache.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewMemcacheParameter: {
-      const rest = [
-        ...state.memcache.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.memcache.settings);
 
       return {
         ...state,
         memcache: {
-          ...state.memcache, settings: {...state.memcache.settings, new: rest},
+          ...state.memcache, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewMemcacheParameter: {
-      const rest = [
-        ...state.memcache.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.memcache.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.memcache.settings, action.payload.index);
 
       return {
         ...state,
         memcache: {
-          ...state.memcache, settings: {...state.memcache.settings, new: rest},
+          ...state.memcache, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddMemcacheParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.memcache.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.memcache.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.memcache.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.memcache.settings, data, action.payload.index);
 
       return {
         ...state,
         memcache: <IsimpleModule>{
-          ...state.memcache, settings: {...state.memcache.settings, [data.id]: data, new: rest},
+          ...state.memcache, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

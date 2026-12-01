@@ -1,6 +1,7 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
 import {All, ConfigActionTypes} from './config.actions.msrp';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 
 export function reducer(state = initialState, action: All): State {
   switch (action.type) {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         msrp: {
           ...state.msrp,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotMsrpError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.msrp,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          msrp: {...state.msrp, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          msrp: {...state.msrp, exists: action.payload.response.exists}
         };
       }
 
       if (!state.msrp) {
-        state = {...state, msrp: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, msrp: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,23 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelMsrpParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.msrp.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
-      const {[id]: toDel, ...rest} = state.msrp.settings;
+      const settings = removeEntity(state.msrp.settings, id);
 
       return {
         ...state,
         msrp: {
-          ...state.msrp, settings: {...rest, new: state.msrp.settings.new || []},
+          ...state.msrp, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +75,46 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         msrp: <IsimpleModule>{
-          ...state.msrp, settings: {...state.msrp.settings, [data.id]: data},
+          ...state.msrp, settings: upsertEntity(state.msrp.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewMsrpParameter: {
-      const rest = [
-        ...state.msrp.settings?.new || [],
-        <Iitem>{}
-      ];
+      const settings = appendDraft(state.msrp.settings);
 
       return {
         ...state,
         msrp: {
-          ...state.msrp, settings: {...state.msrp.settings, new: rest},
+          ...state.msrp, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewMsrpParameter: {
-      const rest = [
-        ...state.msrp.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.msrp.settings.new.slice(action.payload.index + 1)
-      ];
+      const settings = dropDraft(state.msrp.settings, action.payload.index);
 
       return {
         ...state,
         msrp: {
-          ...state.msrp, settings: {...state.msrp.settings, new: rest},
+          ...state.msrp, settings,
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddMsrpParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.msrp.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.msrp.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.msrp.settings.new.slice(action.payload.index + 1)
-        ];
-      }
+      const settings = commitDraft(state.msrp.settings, data, action.payload.index);
 
       return {
         ...state,
         msrp: <IsimpleModule>{
-          ...state.msrp, settings: {...state.msrp.settings, [data.id]: data, new: rest},
+          ...state.msrp, settings,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

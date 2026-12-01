@@ -4,7 +4,10 @@ import {LocaleCode} from './locale.model';
 type FeatureTranslation = Record<string, unknown>;
 
 export const FEATURE_TRANSLATIONS_ENGLISH: FeatureTranslation = {
-  common: {tabs: {search: 'Search', details: 'Details', settings: 'Settings'}},
+  common: {
+    tabs: {search: 'Search', details: 'Details', settings: 'Settings'},
+    closeNavigation: 'Close navigation', mainNavigation: 'Main navigation',
+  },
   header: {
     toggleNavigation: 'Toggle navigation', conversations: 'Conversations', openConversations: 'Open conversations',
     phone: 'Phone', togglePhone: 'Toggle phone', duplicateView: 'Duplicate view', openSettings: 'Open settings',
@@ -35,7 +38,9 @@ export const FEATURE_TRANSLATIONS_ENGLISH: FeatureTranslation = {
     privateConversation: 'Private conversation', selectConversation: 'Select a conversation',
     chooseUser: 'Choose a user to start chatting.', noneSelected: 'No conversation selected',
     noneSelectedHelp: 'Select a conversation or user from the list.', incomingCall: 'Incoming call',
-    outgoingCall: 'Outgoing call', writeMessage: 'Write a message',
+    outgoingCall: 'Outgoing call', writeMessage: 'Write a message', loading: 'Loading conversations',
+    close: 'Close conversations', startVoiceCall: 'Start voice call', connectCall: 'Connect call', hangUp: 'Hang up',
+    backToChat: 'Back to chat', sendMessage: 'Send message', messages: 'Conversation messages',
   },
   dashboard: {
     systemOverview: 'System overview', currentMetrics: 'Current metrics', answered: 'Answered', total: 'Total',
@@ -465,13 +470,14 @@ export const FEATURE_TRANSLATION_COMPLETIONS: Partial<Record<LocaleCode, Feature
 
 export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, FeatureTranslation>> = {
   fr: {
-    common: {tabs: {search: 'Rechercher', details: 'Détails', settings: 'Paramètres'}},
+    common: {tabs: {search: 'Rechercher', details: 'Détails', settings: 'Paramètres'}, closeNavigation: 'Fermer la navigation', mainNavigation: 'Navigation principale'},
     header: {
       toggleNavigation: 'Afficher ou masquer la navigation', conversations: 'Conversations',
       openConversations: 'Ouvrir les conversations', phone: 'Téléphone', togglePhone: 'Afficher ou masquer le téléphone',
       duplicateView: 'Dupliquer la vue', openSettings: 'Ouvrir les paramètres', openUserMenu: 'Ouvrir le menu utilisateur',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Commandes des files'},
+    conversations: {loading: 'Chargement des conversations', close: 'Fermer les conversations', startVoiceCall: 'Démarrer un appel vocal', connectCall: 'Connecter l’appel', hangUp: 'Raccrocher', backToChat: 'Retour au chat', sendMessage: 'Envoyer le message', messages: 'Messages de la conversation'},
     phone: {
       registered: 'Enregistré', connected: 'Connecté', offline: 'Hors ligne', register: 'Enregistrer pour les appels',
       unregister: 'Désenregistrer le téléphone', restart: 'Redémarrer le téléphone',
@@ -481,13 +487,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'Passerelles', domains: 'Domaines', aliases: 'Alias', commands: 'Commandes', queues: 'Files'},
   },
   de: {
-    common: {tabs: {search: 'Suchen', details: 'Details', settings: 'Einstellungen'}},
+    common: {tabs: {search: 'Suchen', details: 'Details', settings: 'Einstellungen'}, closeNavigation: 'Navigation schließen', mainNavigation: 'Hauptnavigation'},
     header: {
       toggleNavigation: 'Navigation ein- oder ausblenden', conversations: 'Unterhaltungen',
       openConversations: 'Unterhaltungen öffnen', phone: 'Telefon', togglePhone: 'Telefon ein- oder ausblenden',
       duplicateView: 'Ansicht duplizieren', openSettings: 'Einstellungen öffnen', openUserMenu: 'Benutzermenü öffnen',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Warteschlangenbefehle'},
+    conversations: {loading: 'Unterhaltungen werden geladen', close: 'Unterhaltungen schließen', startVoiceCall: 'Sprachanruf starten', connectCall: 'Anruf verbinden', hangUp: 'Auflegen', backToChat: 'Zurück zum Chat', sendMessage: 'Nachricht senden', messages: 'Unterhaltungsnachrichten'},
     phone: {
       registered: 'Registriert', connected: 'Verbunden', offline: 'Offline', register: 'Für Anrufe registrieren',
       unregister: 'Telefon abmelden', restart: 'Telefon neu starten',
@@ -497,13 +504,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'Gateways', domains: 'Domänen', aliases: 'Aliase', commands: 'Befehle', queues: 'Warteschlangen'},
   },
   es: {
-    common: {tabs: {search: 'Buscar', details: 'Detalles', settings: 'Ajustes'}},
+    common: {tabs: {search: 'Buscar', details: 'Detalles', settings: 'Ajustes'}, closeNavigation: 'Cerrar navegación', mainNavigation: 'Navegación principal'},
     header: {
       toggleNavigation: 'Mostrar u ocultar navegación', conversations: 'Conversaciones',
       openConversations: 'Abrir conversaciones', phone: 'Teléfono', togglePhone: 'Mostrar u ocultar teléfono',
       duplicateView: 'Duplicar vista', openSettings: 'Abrir ajustes', openUserMenu: 'Abrir menú de usuario',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Comandos de colas'},
+    conversations: {loading: 'Cargando conversaciones', close: 'Cerrar conversaciones', startVoiceCall: 'Iniciar llamada de voz', connectCall: 'Conectar llamada', hangUp: 'Colgar', backToChat: 'Volver al chat', sendMessage: 'Enviar mensaje', messages: 'Mensajes de la conversación'},
     phone: {
       registered: 'Registrado', connected: 'Conectado', offline: 'Sin conexión', register: 'Registrar para llamadas',
       unregister: 'Anular registro del teléfono', restart: 'Reiniciar teléfono',
@@ -513,13 +521,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'Pasarelas', domains: 'Dominios', aliases: 'Alias', commands: 'Comandos', queues: 'Colas'},
   },
   'pt-BR': {
-    common: {tabs: {search: 'Pesquisar', details: 'Detalhes', settings: 'Configurações'}},
+    common: {tabs: {search: 'Pesquisar', details: 'Detalhes', settings: 'Configurações'}, closeNavigation: 'Fechar navegação', mainNavigation: 'Navegação principal'},
     header: {
       toggleNavigation: 'Mostrar ou ocultar navegação', conversations: 'Conversas',
       openConversations: 'Abrir conversas', phone: 'Telefone', togglePhone: 'Mostrar ou ocultar telefone',
       duplicateView: 'Duplicar visualização', openSettings: 'Abrir configurações', openUserMenu: 'Abrir menu do usuário',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Comandos de filas'},
+    conversations: {loading: 'Carregando conversas', close: 'Fechar conversas', startVoiceCall: 'Iniciar chamada de voz', connectCall: 'Conectar chamada', hangUp: 'Desligar', backToChat: 'Voltar ao chat', sendMessage: 'Enviar mensagem', messages: 'Mensagens da conversa'},
     phone: {
       registered: 'Registrado', connected: 'Conectado', offline: 'Offline', register: 'Registrar para chamadas',
       unregister: 'Cancelar registro do telefone', restart: 'Reiniciar telefone',
@@ -529,13 +538,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'Gateways', domains: 'Domínios', aliases: 'Aliases', commands: 'Comandos', queues: 'Filas'},
   },
   it: {
-    common: {tabs: {search: 'Cerca', details: 'Dettagli', settings: 'Impostazioni'}},
+    common: {tabs: {search: 'Cerca', details: 'Dettagli', settings: 'Impostazioni'}, closeNavigation: 'Chiudi navigazione', mainNavigation: 'Navigazione principale'},
     header: {
       toggleNavigation: 'Mostra o nascondi navigazione', conversations: 'Conversazioni',
       openConversations: 'Apri conversazioni', phone: 'Telefono', togglePhone: 'Mostra o nascondi telefono',
       duplicateView: 'Duplica vista', openSettings: 'Apri impostazioni', openUserMenu: 'Apri menu utente',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Comandi delle code'},
+    conversations: {loading: 'Caricamento conversazioni', close: 'Chiudi conversazioni', startVoiceCall: 'Avvia chiamata vocale', connectCall: 'Connetti chiamata', hangUp: 'Riaggancia', backToChat: 'Torna alla chat', sendMessage: 'Invia messaggio', messages: 'Messaggi della conversazione'},
     phone: {
       registered: 'Registrato', connected: 'Connesso', offline: 'Offline', register: 'Registra per le chiamate',
       unregister: 'Annulla registrazione telefono', restart: 'Riavvia telefono',
@@ -545,13 +555,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'Gateway', domains: 'Domini', aliases: 'Alias', commands: 'Comandi', queues: 'Code'},
   },
   tr: {
-    common: {tabs: {search: 'Ara', details: 'Ayrıntılar', settings: 'Ayarlar'}},
+    common: {tabs: {search: 'Ara', details: 'Ayrıntılar', settings: 'Ayarlar'}, closeNavigation: 'Gezinmeyi kapat', mainNavigation: 'Ana gezinme'},
     header: {
       toggleNavigation: 'Gezinmeyi göster veya gizle', conversations: 'Konuşmalar',
       openConversations: 'Konuşmaları aç', phone: 'Telefon', togglePhone: 'Telefonu göster veya gizle',
       duplicateView: 'Görünümü çoğalt', openSettings: 'Ayarları aç', openUserMenu: 'Kullanıcı menüsünü aç',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'Kuyruk komutları'},
+    conversations: {loading: 'Konuşmalar yükleniyor', close: 'Konuşmaları kapat', startVoiceCall: 'Sesli arama başlat', connectCall: 'Aramayı bağla', hangUp: 'Kapat', backToChat: 'Sohbete dön', sendMessage: 'Mesaj gönder', messages: 'Konuşma mesajları'},
     phone: {
       registered: 'Kayıtlı', connected: 'Bağlı', offline: 'Çevrimdışı', register: 'Aramalar için kaydol',
       unregister: 'Telefon kaydını kaldır', restart: 'Telefonu yeniden başlat',
@@ -560,15 +571,19 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     profilePage: {title: 'Profilim', help: 'Kişisel hesap tercihlerinizi yönetin.'},
     ui: {gateways: 'Ağ geçitleri', domains: 'Alan adları', aliases: 'Takma adlar', commands: 'Komutlar', queues: 'Kuyruklar'},
   },
-  ru: {},
+  ru: {
+    common: {closeNavigation: 'Закрыть навигацию', mainNavigation: 'Основная навигация'},
+    conversations: {loading: 'Загрузка диалогов', close: 'Закрыть диалоги', startVoiceCall: 'Начать голосовой вызов', connectCall: 'Подключиться к вызову', hangUp: 'Завершить вызов', backToChat: 'Вернуться к чату', sendMessage: 'Отправить сообщение', messages: 'Сообщения диалога'},
+  },
   ar: {
-    common: {tabs: {search: 'بحث', details: 'التفاصيل', settings: 'الإعدادات'}},
+    common: {tabs: {search: 'بحث', details: 'التفاصيل', settings: 'الإعدادات'}, closeNavigation: 'إغلاق التنقل', mainNavigation: 'التنقل الرئيسي'},
     header: {
       toggleNavigation: 'إظهار أو إخفاء التنقل', conversations: 'المحادثات',
       openConversations: 'فتح المحادثات', phone: 'الهاتف', togglePhone: 'إظهار أو إخفاء الهاتف',
       duplicateView: 'تكرار العرض', openSettings: 'فتح الإعدادات', openUserMenu: 'فتح قائمة المستخدم',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'أوامر قوائم الانتظار'},
+    conversations: {loading: 'جارٍ تحميل المحادثات', close: 'إغلاق المحادثات', startVoiceCall: 'بدء مكالمة صوتية', connectCall: 'توصيل المكالمة', hangUp: 'إنهاء المكالمة', backToChat: 'العودة إلى الدردشة', sendMessage: 'إرسال الرسالة', messages: 'رسائل المحادثة'},
     phone: {
       registered: 'مسجل', connected: 'متصل', offline: 'غير متصل', register: 'التسجيل للمكالمات',
       unregister: 'إلغاء تسجيل الهاتف', restart: 'إعادة تشغيل الهاتف',
@@ -578,13 +593,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'البوابات', domains: 'النطاقات', aliases: 'الأسماء المستعارة', commands: 'الأوامر', queues: 'قوائم الانتظار'},
   },
   fa: {
-    common: {tabs: {search: 'جستجو', details: 'جزئیات', settings: 'تنظیمات'}},
+    common: {tabs: {search: 'جستجو', details: 'جزئیات', settings: 'تنظیمات'}, closeNavigation: 'بستن پیمایش', mainNavigation: 'پیمایش اصلی'},
     header: {
       toggleNavigation: 'نمایش یا پنهان کردن پیمایش', conversations: 'گفتگوها',
       openConversations: 'باز کردن گفتگوها', phone: 'تلفن', togglePhone: 'نمایش یا پنهان کردن تلفن',
       duplicateView: 'تکرار نما', openSettings: 'باز کردن تنظیمات', openUserMenu: 'باز کردن منوی کاربر',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'فرمان‌های صف'},
+    conversations: {loading: 'در حال بارگذاری گفتگوها', close: 'بستن گفتگوها', startVoiceCall: 'شروع تماس صوتی', connectCall: 'اتصال تماس', hangUp: 'قطع تماس', backToChat: 'بازگشت به گفتگو', sendMessage: 'ارسال پیام', messages: 'پیام‌های گفتگو'},
     phone: {
       registered: 'ثبت‌شده', connected: 'متصل', offline: 'آفلاین', register: 'ثبت برای تماس‌ها',
       unregister: 'لغو ثبت تلفن', restart: 'راه‌اندازی مجدد تلفن',
@@ -594,13 +610,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'دروازه‌ها', domains: 'دامنه‌ها', aliases: 'نام‌های مستعار', commands: 'فرمان‌ها', queues: 'صف‌ها'},
   },
   hi: {
-    common: {tabs: {search: 'खोजें', details: 'विवरण', settings: 'सेटिंग्स'}},
+    common: {tabs: {search: 'खोजें', details: 'विवरण', settings: 'सेटिंग्स'}, closeNavigation: 'नेविगेशन बंद करें', mainNavigation: 'मुख्य नेविगेशन'},
     header: {
       toggleNavigation: 'नेविगेशन दिखाएँ या छिपाएँ', conversations: 'बातचीत',
       openConversations: 'बातचीत खोलें', phone: 'फ़ोन', togglePhone: 'फ़ोन दिखाएँ या छिपाएँ',
       duplicateView: 'दृश्य की प्रतिलिपि बनाएँ', openSettings: 'सेटिंग्स खोलें', openUserMenu: 'उपयोगकर्ता मेनू खोलें',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'कतार कमांड'},
+    conversations: {loading: 'बातचीत लोड हो रही है', close: 'बातचीत बंद करें', startVoiceCall: 'वॉइस कॉल शुरू करें', connectCall: 'कॉल कनेक्ट करें', hangUp: 'कॉल समाप्त करें', backToChat: 'चैट पर लौटें', sendMessage: 'संदेश भेजें', messages: 'बातचीत के संदेश'},
     phone: {
       registered: 'पंजीकृत', connected: 'कनेक्टेड', offline: 'ऑफ़लाइन', register: 'कॉल के लिए पंजीकरण करें',
       unregister: 'फ़ोन का पंजीकरण हटाएँ', restart: 'फ़ोन पुनः आरंभ करें',
@@ -610,13 +627,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'गेटवे', domains: 'डोमेन', aliases: 'उपनाम', commands: 'कमांड', queues: 'कतारें'},
   },
   'zh-Hans': {
-    common: {tabs: {search: '搜索', details: '详情', settings: '设置'}},
+    common: {tabs: {search: '搜索', details: '详情', settings: '设置'}, closeNavigation: '关闭导航', mainNavigation: '主导航'},
     header: {
       toggleNavigation: '显示或隐藏导航', conversations: '会话', openConversations: '打开会话',
       phone: '电话', togglePhone: '显示或隐藏电话', duplicateView: '复制视图',
       openSettings: '打开设置', openUserMenu: '打开用户菜单',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: '队列命令'},
+    conversations: {loading: '正在加载会话', close: '关闭会话', startVoiceCall: '发起语音通话', connectCall: '接通通话', hangUp: '挂断', backToChat: '返回聊天', sendMessage: '发送消息', messages: '会话消息'},
     phone: {
       registered: '已注册', connected: '已连接', offline: '离线', register: '注册接听电话',
       unregister: '注销电话', restart: '重启电话', deleteLastDigit: '删除最后一位',
@@ -626,13 +644,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: '网关', domains: '域', aliases: '别名', commands: '命令', queues: '队列'},
   },
   ja: {
-    common: {tabs: {search: '検索', details: '詳細', settings: '設定'}},
+    common: {tabs: {search: '検索', details: '詳細', settings: '設定'}, closeNavigation: 'ナビゲーションを閉じる', mainNavigation: 'メインナビゲーション'},
     header: {
       toggleNavigation: 'ナビゲーションを表示または非表示', conversations: '会話',
       openConversations: '会話を開く', phone: '電話', togglePhone: '電話を表示または非表示',
       duplicateView: 'ビューを複製', openSettings: '設定を開く', openUserMenu: 'ユーザーメニューを開く',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: 'キューコマンド'},
+    conversations: {loading: '会話を読み込んでいます', close: '会話を閉じる', startVoiceCall: '音声通話を開始', connectCall: '通話に接続', hangUp: '通話を終了', backToChat: 'チャットに戻る', sendMessage: 'メッセージを送信', messages: '会話メッセージ'},
     phone: {
       registered: '登録済み', connected: '接続済み', offline: 'オフライン', register: '通話用に登録',
       unregister: '電話の登録を解除', restart: '電話を再起動',
@@ -642,13 +661,14 @@ export const FEATURE_TRANSLATION_UI_COMPLETIONS: Partial<Record<LocaleCode, Feat
     ui: {gateways: 'ゲートウェイ', domains: 'ドメイン', aliases: 'エイリアス', commands: 'コマンド', queues: 'キュー'},
   },
   ko: {
-    common: {tabs: {search: '검색', details: '세부 정보', settings: '설정'}},
+    common: {tabs: {search: '검색', details: '세부 정보', settings: '설정'}, closeNavigation: '탐색 닫기', mainNavigation: '주 탐색'},
     header: {
       toggleNavigation: '탐색 표시 또는 숨기기', conversations: '대화', openConversations: '대화 열기',
       phone: '전화', togglePhone: '전화 표시 또는 숨기기', duplicateView: '보기 복제',
       openSettings: '설정 열기', openUserMenu: '사용자 메뉴 열기',
     },
     configuration: {agents: 'Agents', tiers: 'Tiers', queueCommands: '대기열 명령'},
+    conversations: {loading: '대화 불러오는 중', close: '대화 닫기', startVoiceCall: '음성 통화 시작', connectCall: '통화 연결', hangUp: '통화 종료', backToChat: '채팅으로 돌아가기', sendMessage: '메시지 보내기', messages: '대화 메시지'},
     phone: {
       registered: '등록됨', connected: '연결됨', offline: '오프라인', register: '통화 등록',
       unregister: '전화 등록 해제', restart: '전화 다시 시작',

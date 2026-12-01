@@ -1,5 +1,6 @@
 
-import {Iitem, initialState, State, IsimpleModule} from '../config.state.struct';
+import {initialState, State, IsimpleModule} from '../config.state.struct';
+import {appendDraft, commitDraft, dropDraft, removeEntity, upsertEntity} from '../config.reducer.helpers';
 import {All, ConfigActionTypes} from './config.actions.avmd';
 
 export function reducer(state = initialState, action: All): State {
@@ -13,7 +14,7 @@ export function reducer(state = initialState, action: All): State {
         avmd: {
           ...state.avmd,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1};
+        }};
     }
 
     case ConfigActionTypes.StoreGotAvmdError: {
@@ -23,7 +24,6 @@ export function reducer(state = initialState, action: All): State {
           ...state.avmd,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -32,13 +32,12 @@ export function reducer(state = initialState, action: All): State {
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          avmd: {...state.avmd, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          avmd: {...state.avmd, exists: action.payload.response.exists}
         };
       }
 
       if (!state.avmd) {
-        state = {...state, avmd: <IsimpleModule>{}, loadCounter: 0};
+        state = {...state, avmd: <IsimpleModule>{}};
       }
 
       return {
@@ -49,25 +48,21 @@ export function reducer(state = initialState, action: All): State {
           exists: action.payload.response.exists,
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelAvmdParameter: {
       const id = action.payload.response.data?.id || 0;
       if (!state.avmd.settings[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
-
-      const {[id]: toDel, ...rest} = state.avmd.settings;
 
       return {
         ...state,
         avmd: {
-          ...state.avmd, settings: {...rest, new: state.avmd.settings.new || []},
+          ...state.avmd, settings: removeEntity(state.avmd.settings, id),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -78,65 +73,40 @@ export function reducer(state = initialState, action: All): State {
       return {
         ...state,
         avmd: <IsimpleModule>{
-          ...state.avmd, settings: {...state.avmd.settings, [data.id]: data},
+          ...state.avmd, settings: upsertEntity(state.avmd.settings, data),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreNewAvmdParameter: {
-      const rest = [
-        ...state.avmd.settings?.new || [],
-        <Iitem>{}
-      ];
-
       return {
         ...state,
         avmd: {
-          ...state.avmd, settings: {...state.avmd.settings, new: rest},
+          ...state.avmd, settings: appendDraft(state.avmd.settings),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDropNewAvmdParameter: {
-      const rest = [
-        ...state.avmd.settings.new.slice(0, action.payload.index),
-        null,
-        ...state.avmd.settings.new.slice(action.payload.index + 1)
-      ];
-
       return {
         ...state,
         avmd: {
-          ...state.avmd, settings: {...state.avmd.settings, new: rest},
+          ...state.avmd, settings: dropDraft(state.avmd.settings, action.payload.index),
           errorMessage: null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddAvmdParameter: {
       const data = action.payload.response.data || {};
-      let rest = [...state.avmd.settings.new || []];
-
-      if (action.payload.index !== undefined) {
-        rest = [
-          ...state.avmd.settings.new.slice(0, action.payload.index),
-          null,
-          ...state.avmd.settings.new.slice(action.payload.index + 1)
-        ];
-      }
-
       return {
         ...state,
         avmd: <IsimpleModule>{
-          ...state.avmd, settings: {...state.avmd.settings, [data.id]: data, new: rest},
+          ...state.avmd, settings: commitDraft(state.avmd.settings, data, action.payload.index),
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

@@ -1,7 +1,9 @@
 import {reducer as conversationsReducer, initialState as conversationsInitial} from './conversations/conversations.reducer';
-import {StoreGetNewConversationMessage} from './conversations/conversations.actions';
+import {
+  StoreGetNewConversationMessage,
+} from './conversations/conversations.actions';
 import {reducer as headerReducer, initialState as headerInitial} from './header/header.reducer';
-import {ToggleShowPhone} from './header/header.actions';
+import {StartPhone, ToggleShowPhone} from './header/header.actions';
 import {updateNestedState} from './config/config.reducers';
 import {initialState as configInitial} from './config/config.state.struct';
 import {reducer as directoryReducer} from './config/directory/config.reducer.directory';
@@ -18,6 +20,16 @@ import {reducer as distributorReducer} from './config/distributor/config.reducer
 import {ConfigActionTypes as DistributorActions} from './config/distributor/config.actions.distributor';
 import {reducer as dialplanReducer} from './dialplan/dialplan.reducers';
 import {DialplanActionTypes} from './dialplan/dialplan.actions';
+import {reducer as callcenterReducer} from './config/callcenter/config.reducer.callcenter';
+import {ConfigActionTypes as CallcenterActions} from './config/callcenter/config.actions.callcenter';
+import {reducer as sofiaReducer} from './config/sofia/config.reducer.sofia';
+import {ConfigActionTypes as SofiaActions} from './config/sofia/config.actions.sofia';
+import {reducer as instancesReducer, initialState as instancesInitial} from './instances/instances.reducers';
+import {ConfigActionTypes as InstanceActions} from './instances/instances.actions';
+import {reducer as globalsReducer, initialState as globalsInitial} from './global-variables/global-variables.reducer';
+import {ConfigActionTypes as GlobalActions} from './global-variables/global-variables.actions';
+import {reducer as dataFlowReducer, initialState as dataFlowInitial} from './dataFlow/dataFlow.reducers';
+import {DataFlowActionTypes} from './dataFlow/dataFlow.actions';
 
 describe('zoneless reducer reference guarantees', () => {
   it('appends conversation messages without mutating the previous peer array', () => {
@@ -52,6 +64,47 @@ describe('zoneless reducer reference guarantees', () => {
     expect(next.event).toEqual({type: 'new-call', data: {sid: 20, rid: 10}});
   });
 
+  it('de-duplicates repeated conversation pushes and patches partial updates', () => {
+    const original = {
+      id: 1,
+      sender_id: {id: 20},
+      receiver_id: {id: 10},
+      text: 'hello',
+      timestamp: 100,
+      delivered: false,
+    } as any;
+    const state = {...conversationsInitial, user: {id: 10}, conversations: {20: [original]}} as any;
+
+    const duplicate = conversationsReducer(
+      state,
+      StoreGetNewConversationMessage({response: {data: {...original, sender_id: {id: 20}, receiver_id: {id: 10}}}}),
+    );
+    const updated = conversationsReducer(
+      duplicate,
+      StoreGetNewConversationMessage({
+        response: {data: {id: 1, sender_id: {id: 20}, receiver_id: {id: 10}, delivered: true}},
+      }),
+    ) as any;
+
+    expect(duplicate).toBe(state);
+    expect(updated.conversations[20][0].text).toBe('hello');
+    expect(updated.conversations[20][0].delivered).toBeTrue();
+    expect(updated.conversations[20][0].sender_id).toBe(original.sender_id);
+  });
+
+  it('orders out-of-order conversation pushes when timestamps are available', () => {
+    const later = {id: 2, sender_id: {id: 20}, receiver_id: {id: 10}, text: 'later', timestamp: 200};
+    const earlier = {id: 1, sender_id: {id: 20}, receiver_id: {id: 10}, text: 'earlier', timestamp: 100};
+    const state = {...conversationsInitial, user: {id: 10}, conversations: {20: [later]}} as any;
+
+    const next = conversationsReducer(
+      state,
+      StoreGetNewConversationMessage({response: {data: earlier}}),
+    );
+
+    expect(next.conversations[20].map(message => message.id)).toEqual([1, 2]);
+  });
+
   it('honors an explicit false phone visibility request', () => {
     const shown = {...headerInitial, phone: {...headerInitial.phone, shown: true}};
     const hidden = headerReducer(shown, ToggleShowPhone({show: false}));
@@ -59,6 +112,15 @@ describe('zoneless reducer reference guarantees', () => {
     expect(hidden.phone).not.toBe(shown.phone);
     expect(hidden.phone.shown).toBeFalse();
     expect(headerReducer(hidden, ToggleShowPhone({})).phone.shown).toBeTrue();
+  });
+
+  it('starts the header phone without changing its visibility', () => {
+    const started = headerReducer(headerInitial, StartPhone({}));
+
+    expect(started).not.toBe(headerInitial);
+    expect(started.phone).not.toBe(headerInitial.phone);
+    expect(started.phone.started).toBeTrue();
+    expect(started.phone.shown).toBeFalse();
   });
 
   it('clones every level updated by updateNestedState', () => {
@@ -113,7 +175,7 @@ describe('zoneless reducer reference guarantees', () => {
       const oldCollection = {9: {id: 9, name: 'old'}};
       const oldChild = {id: 1, [testCase.collection]: oldCollection};
       const moduleState = {[testCase.child]: {1: oldChild}};
-      const state = {...configInitial, [testCase.module]: moduleState, loadCounter: 1} as any;
+      const state = {...configInitial, [testCase.module]: moduleState} as any;
       const data = {10: {id: 10, name: 'new', parent: {id: 1}}};
 
       const next = (testCase.reducer as any)(state, {
@@ -134,7 +196,7 @@ describe('zoneless reducer reference guarantees', () => {
   it('publishes fresh HTTP Cache profile and provider references', () => {
     const oldProfile = {id: 1, domains: {9: {id: 9}}, azure: {}, aws_s3: {}};
     const httpCache = {settings: {}, profiles: {1: oldProfile}};
-    const state = {...configInitial, http_cache: httpCache, loadCounter: 1} as any;
+    const state = {...configInitial, http_cache: httpCache} as any;
     const domains = {10: {id: 10, parent: {id: 1}}};
 
     const next = httpCacheReducer(state, {
@@ -153,7 +215,7 @@ describe('zoneless reducer reference guarantees', () => {
     const oldNodes = {9: {id: 9}};
     const oldList = {id: 1, nodes: oldNodes};
     const distributor = {lists: {1: oldList}};
-    const state = {...configInitial, distributor, loadCounter: 1} as any;
+    const state = {...configInitial, distributor} as any;
     const nodes = {10: {id: 10, parent: {id: 1}}};
 
     const next = distributorReducer(state, {
@@ -182,7 +244,7 @@ describe('zoneless reducer reference guarantees', () => {
     };
     const oldExtension = {id: 3, position: 1, name: 'ext', continue: '', conditions: [oldCondition]};
     const context = {id: 2, name: 'ctx', extensions: [oldExtension]};
-    const state = {contexts: {2: context}, debug: {log: [], enabled: false}, staticDialplan: false, loadCounter: 1, errorMessage: null};
+    const state = {contexts: {2: context}, debug: {log: [], enabled: false}, staticDialplan: false, errorMessage: null};
 
     const next = dialplanReducer(state as any, {
       type: DialplanActionTypes.STORE_UPDATE_CONDITION,
@@ -196,5 +258,130 @@ describe('zoneless reducer reference guarantees', () => {
     expect(next.contexts[2].extensions[0].conditions[0]).not.toBe(oldCondition);
     expect(oldCondition.enabled).toBeTrue();
     expect(next.contexts[2].extensions[0].conditions[0].enabled).toBeFalse();
+  });
+
+  it('keeps dialplan details across repeated summaries and removes stale extensions', () => {
+    const conditions: any = [{id: 4, position: 1, actions: [{id: 7}], regexes: [], antiactions: []}];
+    const extension = {id: 3, position: 1, name: 'ext', continue: '', conditions};
+    const stale = {id: 9, position: 2, name: 'stale', continue: '', conditions: []};
+    const context = {id: 2, name: 'ctx', extensions: [extension, stale]};
+    const state = {...conversationsInitial, contexts: {2: context}, debug: {}, staticDialplan: false} as any;
+    const action = {
+      type: DialplanActionTypes.STORE_GET_EXTENSIONS,
+      payload: {response: {id: 2, dialplan_extensions: [{id: 3, position: 1, name: 'ext'}]}},
+    } as any;
+
+    const next = dialplanReducer(state, action);
+    const repeated = dialplanReducer(next, action);
+
+    expect(next.contexts[2].extensions.length).toBe(1);
+    expect(next.contexts[2].extensions[0].conditions).toBe(conditions);
+    expect(repeated.contexts).toBe(next.contexts);
+  });
+
+  it('merges partial instance pushes and keeps duplicate responses stable', () => {
+    const instance = {id: 1, name: 'main', host: 'fs', port: 8021, description: 'old', enabled: true};
+    const state = {...instancesInitial, instances: {1: instance}} as any;
+    const action = {
+      type: InstanceActions.StoreUpdateInstanceDescription,
+      payload: {response: {fs_instances: {1: {id: 1, description: 'new'}}}},
+    } as any;
+
+    const next = instancesReducer(state, action) as any;
+    const repeated = instancesReducer(next, action) as any;
+
+    expect(next.instances[1].name).toBe('main');
+    expect(next.instances[1].description).toBe('new');
+    expect(repeated.instances).toBe(next.instances);
+  });
+
+  it('merges partial global-variable pushes without dropping fields', () => {
+    const variable = {id: 1, name: 'domain', value: 'old', type: 'var', enabled: true, position: 1, dynamic: false};
+    const state = {...globalsInitial, globalVariables: {1: variable}};
+    const action = {
+      type: GlobalActions.StoreUpdateGlobalVariable,
+      payload: {response: {global_variables: {1: {id: 1, value: 'new'}}}},
+    } as any;
+
+    const next = globalsReducer(state, action);
+    const repeated = globalsReducer(next, action);
+
+    expect(next.globalVariables[1].name).toBe('domain');
+    expect(next.globalVariables[1].value).toBe('new');
+    expect(repeated.globalVariables).toBe(next.globalVariables);
+  });
+
+  it('preserves loaded Callcenter queue details across summary pushes', () => {
+    const parameters = {9: {id: 9, name: 'strategy', value: 'longest-idle-agent'}};
+    const queue = {id: 1, name: 'support', parameters};
+    const state = {
+      ...configInitial,
+      callcenter: {...configInitial.callcenter, queues: {1: queue}},
+    } as any;
+    const action = {
+      type: CallcenterActions.StoreGetCallcenterQueues,
+      payload: {response: {data: {1: {id: 1, name: 'support'}}}},
+    } as any;
+
+    const next = callcenterReducer(state, action) as any;
+    const repeated = callcenterReducer(next, action) as any;
+
+    expect(next.callcenter.queues[1].parameters).toBe(parameters);
+    expect(repeated.callcenter.queues).toBe(next.callcenter.queues);
+    expect(repeated.callcenter.queues[1]).toBe(next.callcenter.queues[1]);
+  });
+
+  it('preserves loaded Sofia profile details and stable gateway references', () => {
+    const gateways = {7: {id: 7, name: 'carrier', parent: {id: 1}}};
+    const profile = {id: 1, name: 'external', gateways};
+    const state = {
+      ...configInitial,
+      sofia: {...configInitial.sofia, profiles: {1: profile}},
+    } as any;
+    const profilesAction = {
+      type: SofiaActions.STORE_GET_SOFIA_PROFILES,
+      payload: {response: {data: {1: {id: 1, name: 'external'}}}},
+    } as any;
+
+    const next = sofiaReducer(state, profilesAction) as any;
+    expect(next.sofia.profiles[1].gateways).toBe(gateways);
+
+    const gatewaysAction = {
+      type: SofiaActions.STORE_GET_SOFIA_PROFILE_GATEWAYS,
+      payload: {profileId: 1, response: {data: {7: {id: 7, name: 'carrier', parent: {id: 1}}}}},
+    } as any;
+    const gatewayNext = sofiaReducer(next, gatewaysAction) as any;
+    expect(gatewayNext.sofia.profiles[1].gateways).toBe(gateways);
+    expect(gatewayNext.sofia.profiles[1].gateways[7]).toBe(gateways[7]);
+  });
+
+  it('merges partial dashboard entity pushes and keeps duplicate results stable', () => {
+    const profile = {id: 1, name: 'external', enabled: true, started: true, state: 'RUNNING', uri: 'sip:external'};
+    const state = {
+      ...dataFlowInitial,
+      dashboardData: {
+        ...dataFlowInitial.dashboardData,
+        sofia_profiles: [profile],
+        sofia_gateways: [],
+        domain_sip_regs: {'example.test': 2},
+        domain_verto_regs: {'example.test': 1},
+      },
+    } as any;
+    const action = {
+      type: DataFlowActionTypes.STORE_GET_DASHBOARD,
+      payload: {response: {dashboard_data: {
+        sofia_profiles: [{id: 1, state: 'DOWN'}],
+        domain_sip_regs: {'new.test': 3},
+      }}},
+    } as any;
+
+    const next = dataFlowReducer(state, action) as any;
+    const repeated = dataFlowReducer(next, action) as any;
+
+    expect(next.dashboardData.sofia_profiles[0].name).toBe('external');
+    expect(next.dashboardData.sofia_profiles[0].state).toBe('DOWN');
+    expect(next.dashboardData.domain_sip_regs).toEqual({'example.test': 2, 'new.test': 3});
+    expect(next.dashboardData.domain_verto_regs).toEqual({'example.test': 1});
+    expect(repeated.dashboardData).toBe(next.dashboardData);
   });
 });

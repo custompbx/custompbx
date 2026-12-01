@@ -4,6 +4,7 @@ import (
 	"custompbx/altData"
 	"custompbx/altStruct"
 	"custompbx/cache"
+	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/db"
 	"custompbx/intermediateDB"
@@ -39,11 +40,11 @@ type templateObj struct {
 func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 	user := webcache.GetWebUser(data.Login)
 	if user == nil {
-		return webStruct.UserResponse{Error: "Unknown user", MessageType: data.Event}
+		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
 	}
 
-	if user.Login == "" || !CheckPassword(data.Password, []byte(user.Key)) {
-		return webStruct.UserResponse{Error: "Wrong Login", MessageType: data.Event}
+	if user.Login == "" || !user.Enabled || !CheckPassword(data.Password, []byte(user.Key)) {
+		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
 	}
 	token := tokenGenerator()
 	_, err := webcache.SaveWebUserToken(user, token, "gui")
@@ -53,6 +54,20 @@ func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
 
 	data.Context.SetUser(user)
 	return webStruct.UserResponse{User: user, Token: token, MessageType: data.Event}
+}
+
+func logAuthorizationEvent(data *webStruct.MessageData, result, reason string, groupID int) {
+	var connectionID uint64
+	var userID int64
+	if data != nil && data.Context != nil {
+		connectionID = data.Context.ID
+		userID = data.Context.UserID()
+	}
+	operation := ""
+	if data != nil {
+		operation = data.Event
+	}
+	log.Printf("component=authorization connection_id=%d user_id=%d operation=%q result=%q reason=%q group_id=%d", connectionID, userID, operation, result, reason, groupID)
 }
 
 func createAPIToken(data *webStruct.MessageData) webStruct.UserResponse {
@@ -91,16 +106,23 @@ func RemoveUserToken(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Id == 0 {
 		return webStruct.UserResponse{Error: "wrong id", MessageType: data.Event}
 	}
+	if data.Context == nil || data.Context.User == nil {
+		return webStruct.UserResponse{Error: "no access", MessageType: data.Event}
+	}
 
-	userId, err := webcache.DelWebUserTokenById(data.Id)
+	requester := data.Context.User
+	userId, err := webcache.DelWebUserTokenById(data.Id, requester.Id, requester.GroupId == mainStruct.GetAdminId())
 	if err != nil {
-		return webStruct.UserResponse{Error: err.Error(), MessageType: data.Event}
+		return webStruct.UserResponse{Error: "token not found", MessageType: data.Event}
 	}
 
 	return webStruct.UserResponse{Id: &userId, AffectedId: &data.Id, MessageType: data.Event}
 }
 
 func UserGetOwnTokens(data *webStruct.MessageData) webStruct.UserResponse {
+	if data.Context == nil || data.Context.User == nil {
+		return webStruct.UserResponse{Error: "no access", MessageType: data.Event}
+	}
 	staff := webcache.GetWebUserTokens(data.Context.User)
 
 	return webStruct.UserResponse{Id: &data.Context.User.Id, TokensList: &staff, MessageType: data.Event}
@@ -119,35 +141,40 @@ func loginOut(data *webStruct.MessageData) webStruct.UserResponse {
 func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
 	user, err := webcache.GetWebUserByToken(data.Token)
 	if err != nil || user == nil || user.Login == "" {
-		log.Println("EVENT: ", data.Event, "NO USER BY TOKEN")
+		logAuthorizationEvent(data, "denied", "invalid_session", 0)
 		if data.Context != nil {
 			data.Context.Subscriptions.Clear()
 		}
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
+		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
+		response.Daemon = daemonCache.Snapshot()
+		response.NoToken = &noToken
+		return nil, response
 	}
-	if data.Context.User == nil {
-		data.Context.SetUser(user)
-	}
-	if user.Id != data.Context.User.Id {
-		log.Println("EVENT: ", data.Event, "USER: ", user.Login, " ACCESS DENIED! User changed in a single ws connection without logout")
+	if data.Context.User != nil && user.Id != data.Context.User.Id {
+		logAuthorizationEvent(data, "denied", "connection_identity_changed", user.GroupId)
 		noToken := true
-		return nil, webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "connection", NoToken: &noToken}
+		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
+		response.Daemon = daemonCache.Snapshot()
+		response.NoToken = &noToken
+		return nil, response
 	}
+	// Refresh the connection identity on every message so role, locale, and
+	// enabled-state changes take effect without reconnecting.
+	data.Context.SetUser(user)
 	return user, webStruct.UserResponse{}
 }
 
 func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.UserResponse {
 	if data.Context.User == nil {
-		log.Println("EVENT: ", data.Event, "no user!")
+		logAuthorizationEvent(data, "denied", "missing_user", 0)
 		resp := noAccessResponse()
 		return &resp
 	}
 	user := data.Context.User
 	group := mainStruct.GetWebUserGroup(user.GroupId)
 	if !group.ValidateGroupAccess(groupList) {
-		log.Println("GROUP: ", user.GroupId, group, user.GroupId)
-		log.Println("EVENT: ", data.Event, "USER: ", user.Login, " ACCESS DENIED!")
+		logAuthorizationEvent(data, "denied", "insufficient_group", user.GroupId)
 		resp := noAccessResponse()
 		return &resp
 	}
@@ -157,10 +184,10 @@ func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.U
 
 func subscribeUser(data *webStruct.MessageData) *webStruct.UserResponse {
 	if data.Context.User == nil {
-		log.Println("EVENT: ", data.Event, "no user!")
-		return &webStruct.UserResponse{Daemon: daemonCache.State, MessageType: "no_access"}
+		logAuthorizationEvent(data, "denied", "missing_user", 0)
+		response := noAccessResponse()
+		return &response
 	}
-	log.Println("EVENT: ", data.Event, "USER: ", data.Context.User.Login)
 	if data.KeepSubscription != nil && *data.KeepSubscription {
 		data.Context.Subscriptions.Set(data.Event)
 	}
@@ -320,6 +347,11 @@ func updateWebUsersPassword(data *webStruct.MessageData) webStruct.UserResponse 
 	ok := webcache.UpdateWebUserPassword(webUser, hashedPassword)
 	if !ok {
 		return webStruct.UserResponse{Error: "can't change", MessageType: data.Event}
+	}
+	if webUser.GroupId == mainStruct.GetAdminId() {
+		if err := cfg.RemoveInitialAdminPassword(); err != nil {
+			log.Printf("could not remove initial administrator password file: %v", err)
+		}
 	}
 
 	items := map[int64]*mainStruct.WebUser{webUser.Id: webUser}

@@ -1,11 +1,10 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, computed, effect} from '@angular/core';
-import {toSignal} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, effect} from '@angular/core';
 import {CommonModule} from "@angular/common";
 import {
-  Ialias, IdirectionItem, Idomain, Idomains, Iitem, Iprofile, Isofia, State
+  Ialias, IdirectionItem, Idomain, Idomains, Iitem, Iprofile
 } from '../../../store/config/config.state.struct';
-import {select, Store} from '@ngrx/store';
-import {AppState, selectConfigurationState} from '../../../store/app.states';
+import {Store} from '@ngrx/store';
+import {AppState} from '../../../store/app.states';
 import {AbstractControl, FormsModule} from '@angular/forms';
 import {
   AddSofiaGlobalSettings,
@@ -69,13 +68,16 @@ import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
 import {DisclosureComponent} from '../../disclosure/disclosure.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {AddNameFormComponent} from '../../add-name-form/add-name-form.component';
 import {ConfigPageShellComponent} from '../config-page-shell/config-page-shell.component';
 import {CpbxTabPanelDirective} from '../../../directives/cpbx-tab-panel.directive';
 import {profilesNeedingGatewaySubscription} from './sofia.helpers';
+import {selectSofia, selectSofiaError} from '../../../store/config/config.selectors';
+import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, ConfigPageShellComponent, KeyValuePad2Component, CpbxSelectDirective, TabNavComponent, CpbxTabPanelDirective, DisclosureComponent, AddNameFormComponent, TranslocoPipe],
   selector: 'app-sofia',
   templateUrl: './sofia.component.html',
   styleUrls: ['./sofia.component.css'],
@@ -86,16 +88,12 @@ export class SofiaComponent {
   private store = inject(Store<AppState>);
   private bottomSheet = inject(ConfirmationService);
   private _snackBar = inject(ToastService);
+  private requestTracker = inject(WsRequestTrackerService);
 
-  private configsObservable = this.store.pipe(select(selectConfigurationState));
-  private configsSignal = toSignal(this.configsObservable, { initialValue: {} as State });
+  public list = this.store.selectSignal(selectSofia);
+  public loadCounter = this.requestTracker.countSignal('sofia');
+  private lastErrorMessage = this.store.selectSignal(selectSofiaError);
 
-  public list = computed(() => this.configsSignal().sofia || {} as Isofia);
-  public loadCounter = computed(() => this.configsSignal().loadCounter || 0);
-  private lastErrorMessage = computed(() => this.list().errorMessage || null);
-
-  public newProfileName: string = '';
-  public newGatewayName: string = '';
   public selectedIndex: number = 0;
   public detailTabIndex: number = 0;
   readonly mainTabs = ['List', 'Add', 'Delete/Rename'];
@@ -125,9 +123,7 @@ export class SofiaComponent {
         panelClass: ['error-snack'],
       });
     } else {
-      // Logic from ngOnInit subscription: Reset names and ensure profileId is valid
-      this.newProfileName = '';
-      this.newGatewayName = '';
+      // Logic from ngOnInit subscription: Keep the selected profile valid
       const profiles = this.list().profiles;
       if (profiles && profiles[this.profileId]) {
         // If profileId is still valid, keep it. Otherwise, default to 0.
@@ -429,13 +425,9 @@ export class SofiaComponent {
     this.store.dispatch(new StoreDropNewSofiaProfileAlias({profileId: parentId, index: index}));
   }
 
-  onProfileSubmit() {
-    this.store.dispatch(new AddSofiaProfile({name: this.newProfileName}));
-  }
+  readonly createProfile = (name: string) => new AddSofiaProfile({name});
 
-  onGatewaySubmit() {
-    this.store.dispatch(new AddSofiaProfileGateway({name: this.newGatewayName, id: this.profileId}));
-  }
+  readonly createGateway = (name: string) => new AddSofiaProfileGateway({name, id: this.profileId});
 
   profileComand(id: number, subId: number, command: string) {
     this.store.dispatch(new SofiaProfileCommand({name: command, id: id, id_int: Number(subId)}));

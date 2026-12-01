@@ -82,6 +82,11 @@ tbody tr:hover td {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cpbx-primary) 35%, transparent);
 }
 
+.cpbx-data-grid__cell--editable:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--cpbx-primary) 25%, transparent);
+  outline-offset: -3px;
+}
+
 .cpbx-data-grid__cell--editing {
   z-index: 1;
   padding: .3rem .45rem 1rem;

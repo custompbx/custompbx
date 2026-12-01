@@ -14,8 +14,7 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
         post_load_modules: {
           ...state.post_load_modules,
         },
-        errorMessage: null,
-        loadCounter: state.loadCounter + 1};
+        errorMessage: null};
     }
 
     case ConfigActionTypes.StoreGotPostLoadModuleError: {
@@ -25,7 +24,6 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           ...state.post_load_modules,
         },
         errorMessage: action.payload.error || null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -34,13 +32,12 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
       if (action.payload.response.exists === false) {
         return {
           ...state,
-          post_load_modules: {...state.post_load_modules, exists: action.payload.response.exists},
-          loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0
+          post_load_modules: {...state.post_load_modules, exists: action.payload.response.exists}
         };
       }
 
       if (!state.post_load_modules) {
-        state = {...state, post_load_modules: <IpostLoadModules>{}, loadCounter: 0};
+        state = {...state, post_load_modules: <IpostLoadModules>{}};
       }
 
       return {
@@ -51,14 +48,13 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           exists: action.payload.response.exists,
         },
         errorMessage: action.payload.response.error ||  '',
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreDelPostLoadModule: {
       const id = action.payload.response.data?.id || 0;
       if (!state.post_load_modules.modules[id]) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.post_load_modules.modules;
@@ -70,7 +66,6 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           newModules: state.post_load_modules.newModules || [],
         },
         errorMessage: action.payload.response.error ||  '',
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -79,7 +74,7 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
     case ConfigActionTypes.StoreUpdatePostLoadModule: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
 
       return {
@@ -88,7 +83,6 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           ...state.post_load_modules, modules: {...state.post_load_modules.modules, [data.id]: data},
         },
         errorMessage: action.payload.response.error ||  '',
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -105,7 +99,6 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           newModules: rest,
         },
         errorMessage: null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
@@ -123,14 +116,13 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           newModules: rest,
         },
         errorMessage: null,
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 
     case ConfigActionTypes.StoreAddPostLoadModule: {
       const data = action.payload.response.data || {};
       if (!data.id) {
-        return {...state, loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0};
+        return {...state};
       }
       let rest = [...state.post_load_modules.newModules || []];
 
@@ -149,7 +141,6 @@ export function reducer(state = initialState, action: (All | StoreAutoloadModule
           newModules: rest,
         },
         errorMessage: action.payload.response.error ||  '',
-        loadCounter: state.loadCounter > 0 ? state.loadCounter - 1 : 0,
       };
     }
 

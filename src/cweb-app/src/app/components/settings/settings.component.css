@@ -10,6 +10,16 @@
   margin: 0 !important;
 }
 
+.connection-fields {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+
 .setting {
   align-items: stretch !important;
   display: block !important;

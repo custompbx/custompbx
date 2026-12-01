@@ -44,7 +44,7 @@ export function reducer(state = initialState, action): State {
         acl: {
           ...state.acl,
           errorMessage: null,
-        }, loadCounter: state.loadCounter + 1
+        }
       };
     }
 
@@ -55,7 +55,6 @@ export function reducer(state = initialState, action): State {
           ...state.acl,
           errorMessage: action.payload.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -65,8 +64,7 @@ export function reducer(state = initialState, action): State {
       if (exists === false) {
         return {
           ...state,
-          acl: {...state.acl, exists: exists},
-          loadCounter: Math.max(0, state.loadCounter - 1)
+          acl: {...state.acl, exists: exists}
         };
       }
       if (data && data.id) {
@@ -82,7 +80,6 @@ export function reducer(state = initialState, action): State {
           exists: exists,
           errorMessage: error || null,
         },
-        loadCounter: 0,
       };
     }
 
@@ -94,12 +91,12 @@ export function reducer(state = initialState, action): State {
       if (!data.id) {
         const ids = Object.keys(data);
         if (ids.length === 0) {
-          return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+          return {...state};
         }
         data = data[ids[0]];
       }
       if (!data.id) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
       const list = state.acl.lists[data.id]
         ? {...data, nodes: state.acl.lists[data.id].nodes}
@@ -111,14 +108,13 @@ export function reducer(state = initialState, action): State {
           ...state.acl, lists: {...state.acl.lists, [data.id]: list},
           errorMessage: error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
     case DropAclList.type: {
       const id = action.payload.response.data?.id;
       if (!state.acl.lists[id]) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
 
       const {[id]: toDel, ...rest} = state.acl.lists;
@@ -131,7 +127,6 @@ export function reducer(state = initialState, action): State {
             {...rest},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -145,7 +140,7 @@ export function reducer(state = initialState, action): State {
       }
 
       if (!state.acl.lists[parent_id]) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
 
       return {
@@ -154,7 +149,6 @@ export function reducer(state = initialState, action): State {
           ...state.acl, lists: {...state.acl.lists, [parent_id]: {...state.acl.lists[parent_id], nodes: data}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -163,7 +157,7 @@ export function reducer(state = initialState, action): State {
       const data = action.payload.response.data || {};
       const parent_id = data.parent?.id || 0;
       if (!parent_id || !state.acl.lists[parent_id]) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
 
       return {
@@ -179,7 +173,6 @@ export function reducer(state = initialState, action): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -187,7 +180,7 @@ export function reducer(state = initialState, action): State {
       const data = action.payload.response.data || {};
       const parent_id = data.parent?.id || 0;
       if (!parent_id || !state.acl.lists[parent_id] || !state.acl.lists[parent_id].nodes[data.id]) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
 
       const {[data.id]: toDel, ...rest} = state.acl.lists[parent_id].nodes;
@@ -199,7 +192,6 @@ export function reducer(state = initialState, action): State {
           lists: {...state.acl.lists, [parent_id]: {...state.acl.lists[parent_id], nodes: <Inodes>{...rest}}},
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -218,14 +210,13 @@ export function reducer(state = initialState, action): State {
           lists: {...state.acl.lists, [id]: {...state.acl.lists[id], nodes: {...nodes, new: rest}}},
           errorMessage: null
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
     case DropNewAclNode.type: {
       const { id } = action.payload;
       if (!state.acl.lists[id].nodes || !state.acl.lists[id].nodes.new) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
 
       const rest = [
@@ -244,7 +235,6 @@ export function reducer(state = initialState, action): State {
           },
           errorMessage: null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
@@ -254,15 +244,15 @@ export function reducer(state = initialState, action): State {
       if (!data.id) {
         const ids = Object.keys(data);
         if (ids.length === 0) {
-          return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+          return {...state};
         }
         data = data[ids[0]];
       }
       if (!data.id) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
       if (!data.parent?.id) {
-        return {...state, loadCounter: Math.max(0, state.loadCounter - 1)};
+        return {...state};
       }
       id = data.parent.id;
       data = {[id]: data};
@@ -282,7 +272,6 @@ export function reducer(state = initialState, action): State {
           },
           errorMessage: action.payload.response.error || null,
         },
-        loadCounter: Math.max(0, state.loadCounter - 1),
       };
     }
 
