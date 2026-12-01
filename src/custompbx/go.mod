@@ -1,6 +1,6 @@
 module custompbx
 
-go 1.25.13
+go 1.26.11
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
@@ -9,14 +9,14 @@ require (
 	github.com/go-chi/chi/v5 v5.3.0
 	github.com/go-chi/render v1.0.3
 	github.com/google/uuid v1.6.0
-	github.com/gorilla/websocket v1.5.3
+	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/lib/pq v1.10.9
 	github.com/pion/turn/v4 v4.1.4
 	github.com/shirou/gopsutil v3.21.11+incompatible
 	github.com/zusrut/fsock v0.0.0-20200207174906-02bc1fd2a8d6
-	golang.org/x/crypto v0.54.0
-	golang.org/x/net v0.57.0
+	golang.org/x/crypto v0.57.0
+	golang.org/x/net v0.60.0
 )
 
 require (
@@ -41,7 +41,7 @@ require (
 	github.com/tklauser/numcpus v0.9.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.40.0 // indirect
+	golang.org/x/sync v0.23.0 // indirect
+	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/text v0.42.0 // indirect
 )

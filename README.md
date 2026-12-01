@@ -47,7 +47,7 @@ The [installation and first-steps guide](docs/getting-started.md) covers startup
 
 ## Development
 
-The **backend** uses Go 1.25 and is located in `src/custompbx`.
+The **backend** uses Go 1.26 and is located in `src/custompbx`.
 
 The **frontend** uses Angular 21 and is located in `src/cweb-app`.
 
@@ -61,7 +61,7 @@ For the recommended container deployment:
 For a source build:
 
 - Linux or WSL on amd64
-- Go 1.25.13 or newer in the Go 1.25 release line
+- Go 1.26.11 or newer in the Go 1.26 release line
 - Node.js 22
 - GNU Make
 - FreeSWITCH and PostgreSQL available at runtime
