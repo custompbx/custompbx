@@ -15,8 +15,8 @@ github.com/cespare/xxhash/v2 v2.1.1/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XL
 github.com/cespare/xxhash/v2 v2.2.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
-github.com/custompbx/customorm v0.0.0-20261201090849-0d073050be1b h1:Bc6oT3ov/WxO2BVCOzS1+HB7T+ZFZLC0MaP/vVRv5ts=
-github.com/custompbx/customorm v0.0.0-20261201090849-0d073050be1b/go.mod h1:FqSwy0N9c4yuCp1B4moMNDXJh5s6COiylxG3NuHxtpc=
+github.com/custompbx/customorm v0.0.0-20261201094105-ef3ab453fd1e h1:HMvKvRoOf0UZCZ6QsjOWvKJtFmjBk+k43pJGVLeZbKc=
+github.com/custompbx/customorm v0.0.0-20261201094105-ef3ab453fd1e/go.mod h1:FqSwy0N9c4yuCp1B4moMNDXJh5s6COiylxG3NuHxtpc=
 github.com/custompbx/hepparser v0.0.0-20221125161844-0d40e7556a5c h1:JVcZjICUIeX454aX819ukILHQsHm3bmKqU/2jcpNHwg=
 github.com/custompbx/hepparser v0.0.0-20221125161844-0d40e7556a5c/go.mod h1:JVkRgmYfVb3k1Y55qlMrDNNffxlLfuniudWIThLoGKg=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
