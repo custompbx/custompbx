@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
@@ -27,6 +28,7 @@ const (
 	errorCodeDependencyUnavailable  = "dependency_unavailable"
 	errorCodeInternal               = "internal_error"
 	errorCodeOperationFailed        = "operation_failed"
+	errorCodeRequestTimeout         = "request_timeout"
 	errorCodeAuthenticationFailed   = "authentication_failed"
 	errorCodeLoginRateLimited       = "login_rate_limited"
 	errorCodeAuthenticationRequired = "authentication_required"
@@ -44,6 +46,12 @@ func errorResponse(event, message string) webStruct.UserResponse {
 }
 
 func dependencyErrorResponse(event string, err error) webStruct.UserResponse {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return codedErrorResponse(event, errorCodeRequestTimeout, "request timed out", false)
+	case errors.Is(err, context.Canceled):
+		return operationFailedResponse(event, "request canceled")
+	}
 	message := "dependency unavailable"
 	if err != nil {
 		message = err.Error()
@@ -65,6 +73,9 @@ func addNamedItemErrorResponse(event string, err error) webStruct.UserResponse {
 }
 
 func configUpdateErrorResponse(event, item string, err error) webStruct.UserResponse {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return dependencyErrorResponse(event, err)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return notFoundResponse(event, item+" not found")
 	}

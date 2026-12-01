@@ -3,6 +3,8 @@
 package web
 
 import (
+	"bytes"
+	"context"
 	"custompbx/altStruct"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
@@ -11,6 +13,8 @@ import (
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
@@ -156,17 +160,108 @@ func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
 		})
 	}
 
-	t.Run("Verto position update returns reordered rows", func(t *testing.T) {
+	t.Run("Verto position update times out and can be retried", func(t *testing.T) {
 		parent := &altStruct.ConfigVertoProfile{Name: "verto-order-" + suffix, Enabled: true, Parent: verto}
 		parent.Id = insert(t, parent)
 		first := insert(t, &altStruct.ConfigVertoProfileParameter{Name: "order-first-" + suffix, Enabled: true, Parent: parent})
 		second := insert(t, &altStruct.ConfigVertoProfileParameter{Name: "order-second-" + suffix, Enabled: true, Parent: parent})
-		context := adminContext()
-		data := messageData(context, eventVertoProfileParamMove)
-		data.Id, data.CurrentIndex = second, 1
-		response, ok := coreEvents.Dispatch(data, context)
-		if !ok || response.Error != "" || response.MessageType != data.Event {
-			t.Fatalf("position update response = %+v, registered = %t", response, ok)
+		user := adminContext().User
+		oldLookup := messageUserLookup
+		messageUserLookup = func(*webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+			return user, webStruct.UserResponse{}
+		}
+		t.Cleanup(func() { messageUserLookup = oldLookup })
+
+		wsContext, client := testMessageHandlerContext(t)
+		wsContext.SetUser(user)
+		go wsContext.SendWaiter()
+		socketDone := make(chan struct{})
+		go func() {
+			defer close(socketDone)
+			wsContext.ReadWaiter(messageHandler)
+		}()
+		defer func() {
+			_ = wsContext.Close()
+			<-socketDone
+		}()
+
+		gate, err := db.GetDB().Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gate.Rollback()
+		var lockedID int64
+		if err := gate.QueryRow("SELECT id FROM config_verto_profiles WHERE id = $1 FOR NO KEY UPDATE", parent.Id).Scan(&lockedID); err != nil {
+			t.Fatal(err)
+		}
+		message := webStruct.Message{
+			Event: eventVertoProfileParamMove,
+			Data:  &webStruct.MessageData{Id: second, CurrentIndex: 1},
+		}
+		body, err := json.Marshal(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		postCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1", bytes.NewReader(body)).WithContext(postCtx)
+		recorder := httptest.NewRecorder()
+		postDone := make(chan struct{})
+		go func() {
+			defer close(postDone)
+			PostAPIRequest(recorder, req)
+		}()
+		select {
+		case <-postDone:
+		case <-time.After(3 * time.Second):
+			_ = gate.Rollback()
+			<-postDone
+			t.Fatal("POST still waiting after its deadline")
+		}
+		var postResponse webStruct.UserResponse
+		if err := json.Unmarshal(recorder.Body.Bytes(), &postResponse); err != nil {
+			t.Fatal(err)
+		}
+		if recorder.Code != http.StatusOK || postResponse.ErrorCode != errorCodeRequestTimeout || postResponse.MessageType != message.Event {
+			t.Fatalf("POST status = %d, response = %+v", recorder.Code, postResponse)
+		}
+
+		message.Data.RequestID = "verto-move-timeout"
+		if err := client.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.WriteJSON(message); err != nil {
+			t.Fatal(err)
+		}
+		var wsResponse webStruct.UserResponse
+		if err := client.ReadJSON(&wsResponse); err != nil {
+			t.Fatal(err)
+		}
+		if wsResponse.ErrorCode != errorCodeRequestTimeout || wsResponse.MessageType != message.Event ||
+			wsResponse.RequestID != message.Data.RequestID {
+			t.Fatalf("WebSocket timeout response = %+v", wsResponse)
+		}
+
+		for id, want := range map[int64]int64{first: 1, second: 2} {
+			var position int64
+			if err := db.GetDB().QueryRow("SELECT position FROM config_verto_profile_parameters WHERE id = $1", id).Scan(&position); err != nil {
+				t.Fatal(err)
+			}
+			if position != want {
+				t.Fatalf("position of row %d after timeouts = %d, want %d", id, position, want)
+			}
+		}
+		if err := gate.Commit(); err != nil {
+			t.Fatal(err)
+		}
+
+		message.Data.RequestID = "verto-move-retry"
+		if err := client.WriteJSON(message); err != nil {
+			t.Fatal(err)
+		}
+		response := readWSResponse(t, client)
+		if response.Error != "" || response.MessageType != message.Event || response.RequestID != message.Data.RequestID {
+			t.Fatalf("WebSocket retry response = %+v", response)
 		}
 		wire, err := json.Marshal(response.Data)
 		if err != nil {

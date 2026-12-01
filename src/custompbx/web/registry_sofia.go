@@ -89,7 +89,7 @@ func updateSofiaParam(sample interface{}) eventHandler {
 			return invalidRequestResponse(data.Event, "no id")
 		}
 		item := configWithFields(sample, configUpdateParamNameValue(data))
-		result, err := intermediateDB.UpdateFunc(item, []string{"Name", "Value"})
+		result, err := intermediateDB.UpdateFuncContext(data.OperationContext(), item, []string{"Name", "Value"})
 		if err != nil {
 			return configUpdateErrorResponse(data.Event, "parameter", err)
 		}

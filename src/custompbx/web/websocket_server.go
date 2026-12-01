@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/rand"
 	"custompbx/altStruct"
 	"custompbx/cfg"
@@ -16,6 +17,9 @@ import (
 	"runtime/debug"
 	"time"
 )
+
+// Leave time for the response to reach the client before its 15-second timeout.
+const websocketOperationTimeout = 12 * time.Second
 
 var eventChannel chan interface{}
 var messageUserLookup = findUser
@@ -206,6 +210,9 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), websocketOperationTimeout)
+	defer cancel()
+	msg.Data.RequestContext = ctx
 	resp := messageDispatcher(msg.Data, wsContext)
 	sendWSResponse(wsContext, &resp, requestID)
 }

@@ -1,10 +1,11 @@
 package intermediateDB
 
 import (
+	"context"
 	"custompbx/db"
 	"errors"
+	"fmt"
 	"github.com/custompbx/customorm"
-	"log"
 	"strings"
 )
 
@@ -48,8 +49,11 @@ func GetByIdFromDB(item interface{}) (interface{}, error) {
 
 // GetByIdArg retrieves a single record from the database by the specified ID.
 func GetByIdArg(item interface{}, id int64) (interface{}, error) {
-	corm := GetCORM()
-	return corm.GetDataById(item, id)
+	return GetByIdArgContext(context.Background(), item, id)
+}
+
+func GetByIdArgContext(ctx context.Context, item interface{}, id int64) (interface{}, error) {
+	return GetCORM().GetDataByIdContext(ctx, item, id)
 }
 
 // GetByValue retrieves records from the database that match the given field names and values.
@@ -102,9 +106,12 @@ func GetByValueAsMap(item interface{}, fieldNames map[string]bool) (map[int64]in
 
 // GetByValuesAsMap retrieves records from the database that match the given filter criteria, and returns them as a map.
 func GetByValuesAsMap(item interface{}, filter map[string]customorm.FilterFields) (map[int64]interface{}, error) {
-	corm := GetCORM()
+	return GetByValuesAsMapContext(context.Background(), item, filter)
+}
+
+func GetByValuesAsMapContext(ctx context.Context, item interface{}, filter map[string]customorm.FilterFields) (map[int64]interface{}, error) {
 	filterStr := customorm.Filters{Fields: filter}
-	res, err := corm.GetDataByValue(item, filterStr, true)
+	res, err := GetCORM().GetDataByValueContext(ctx, item, filterStr, true)
 	if err != nil {
 		return nil, err
 	}
@@ -147,32 +154,32 @@ func UpdateByIdByValuesMap(item interface{}, fields map[string]bool) error {
 
 // InsertItem inserts a new record into the database and returns its ID.
 func InsertItem(item interface{}) (int64, error) {
-	corm := GetCORM()
-	return corm.InsertRow(item)
+	return InsertItemContext(context.Background(), item)
+}
+
+func InsertItemContext(ctx context.Context, item interface{}) (int64, error) {
+	return GetCORM().InsertRowContext(ctx, item)
 }
 
 // UpdateFunc updates a record and returns the saved row. Explicit field updates
 // use RETURNING. Full updates and position changes use the existing update path.
 func UpdateFunc(item interface{}, fields []string) (interface{}, error) {
+	return UpdateFuncContext(context.Background(), item, fields)
+}
+
+func UpdateFuncContext(ctx context.Context, item interface{}, fields []string) (interface{}, error) {
+	corm := GetCORM()
 	fieldNames := createFieldMap(fields)
 	if len(fields) > 0 && !fieldNames["Position"] {
-		return GetCORM().UpdateRowReturning(item, true, fieldNames)
+		return corm.UpdateRowReturningContext(ctx, item, true, fieldNames)
 	}
 
-	var err error
-	if len(fields) == 0 {
-		err = UpdateByIdAll(item)
-	} else {
-		err = UpdateByIdByValuesMap(item, fieldNames)
+	if err := corm.UpdateRowContext(ctx, item, len(fields) > 0, fieldNames); err != nil {
+		return nil, fmt.Errorf("can't update: %w", err)
 	}
+	result, err := corm.GetDataByIdContext(ctx, item, 0)
 	if err != nil {
-		log.Println("Update error:", err)
-		return nil, errors.New("can't update")
-	}
-	result, err := GetByIdFromDB(item)
-	if err != nil {
-		log.Println("Get updated item error:", err)
-		return nil, errors.New("can't get updated item")
+		return nil, fmt.Errorf("can't get updated item: %w", err)
 	}
 	return result, nil
 }

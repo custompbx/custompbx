@@ -1,6 +1,7 @@
 package webStruct
 
 import (
+	"context"
 	"custompbx/altStruct"
 	"custompbx/cfg"
 	"custompbx/mainStruct"
@@ -103,8 +104,17 @@ type MessageData struct {
 	//WebDirectoryUsersTemplateParameter mainStruct.WebDirectoryUsersTemplateParameter `json:"web_directory_users_template_parameter,omitempty"`
 	//WebDirectoryUsersTemplateVariable  mainStruct.WebDirectoryUsersTemplateVariable  `json:"web_directory_users_template_variable,omitempty"`
 
-	Event   string
-	Context *WsContext
+	Event          string
+	Context        *WsContext
+	RequestContext context.Context `json:"-"`
+}
+
+// OperationContext supplies a background context for callers outside a transport.
+func (m *MessageData) OperationContext() context.Context {
+	if m.RequestContext == nil {
+		return context.Background()
+	}
+	return m.RequestContext
 }
 
 type MessageDataVariable struct {

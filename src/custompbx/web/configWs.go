@@ -123,7 +123,8 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 func getConfigInnerParent(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true}}
 	log.Printf("%+v", item)
-	res, err := intermediateDB.GetByValuesAsMap(
+	res, err := intermediateDB.GetByValuesAsMapContext(
+		data.OperationContext(),
 		item,
 		filter,
 	)
@@ -149,12 +150,13 @@ func delConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 
 func setConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	log.Printf("%+v", item)
-	res, err := intermediateDB.InsertItem(item)
+	ctx := data.OperationContext()
+	res, err := intermediateDB.InsertItemContext(ctx, item)
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
 
-	result, err := intermediateDB.GetByIdArg(item, res)
+	result, err := intermediateDB.GetByIdArgContext(ctx, item, res)
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
@@ -170,7 +172,7 @@ func updateConfig(data *webStruct.MessageData, item interface{}) webStruct.UserR
 	if !ok {
 		return invalidRequestResponse(data.Event, "no mandatory params")
 	}
-	result, err := intermediateDB.UpdateFunc(items.S, items.A)
+	result, err := intermediateDB.UpdateFuncContext(data.OperationContext(), items.S, items.A)
 	if err != nil {
 		return configUpdateErrorResponse(data.Event, "configuration item", err)
 	}
