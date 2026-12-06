@@ -28,18 +28,20 @@ const (
 )
 
 type registeredEvent struct {
-	handler contextEventHandler
-	groups  accessGroups
-	policy  authorizationPolicy
+	handler   contextEventHandler
+	groups    accessGroups
+	policy    authorizationPolicy
+	workspace bool
 }
 
 type handlerRegistry struct {
-	mx       sync.RWMutex
-	events   map[string]registeredEvent
-	requests atomic.Uint64
-	failures atomic.Uint64
-	denied   atomic.Uint64
-	latency  atomic.Uint64
+	mx                sync.RWMutex
+	events            map[string]registeredEvent
+	requests          atomic.Uint64
+	failures          atomic.Uint64
+	denied            atomic.Uint64
+	latency           atomic.Uint64
+	registerWorkspace bool
 }
 
 type RegistryMetrics struct {
@@ -71,7 +73,9 @@ func (r *handlerRegistry) RegisterWithContext(name string, handler contextEventH
 	if _, exists := r.events[name]; exists {
 		return fmt.Errorf("event %q already registered", name)
 	}
-	r.events[name] = registeredEvent{handler: handler, groups: groups, policy: classifyAuthorizationPolicy(groups())}
+	r.events[name] = registeredEvent{
+		handler: handler, groups: groups, policy: classifyAuthorizationPolicy(groups()), workspace: r.registerWorkspace,
+	}
 	return nil
 }
 
@@ -158,6 +162,16 @@ func (r *handlerRegistry) Has(name string) bool {
 	return ok
 }
 
+func (r *handlerRegistry) allowedGroups(name string) []int {
+	r.mx.RLock()
+	event, ok := r.events[name]
+	r.mx.RUnlock()
+	if !ok {
+		return nil
+	}
+	return event.groups()
+}
+
 func (r *handlerRegistry) Policy(name string) (authorizationPolicy, bool) {
 	r.mx.RLock()
 	defer r.mx.RUnlock()
@@ -202,36 +216,40 @@ func registeredHandler(name string, fallback eventHandler, overrides map[string]
 	return fallback
 }
 
-func logoutAndClearSubscriptions(data *webStruct.MessageData) webStruct.UserResponse {
-	if data.Context != nil && data.Context.Subscriptions != nil {
-		data.Context.Subscriptions.Clear()
+func (r *handlerRegistry) maySubscribe(user *mainStruct.WebUser, name string) bool {
+	if user == nil {
+		return false
 	}
-	return loginOut(data)
+	group := mainStruct.GetWebUserGroup(user.GroupId)
+	return group.ValidateGroupAccess(r.allowedGroups(name))
 }
 
-func replaceSubscriptions(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
-	resp := webStruct.UserResponse{MessageType: eventSubscriptionList}
-	wsContext.Subscriptions.Clear()
+func (r *handlerRegistry) subscribe(data *webStruct.MessageData, wsContext *webStruct.WsContext, persistent bool) webStruct.UserResponse {
 	if len(data.ArrVal) > 10 || len(data.ArrVal) == 0 {
-		resp.Error = "can't subscribe!"
-		return resp
+		return invalidRequestResponse(data.Event, "can't subscribe!")
 	}
+	// Older clients can send lists containing events for other views. Keep
+	// the authorized entries and apply the replacement only when one is valid.
+	names := make([]string, 0, len(data.ArrVal))
 	for _, name := range data.ArrVal {
-		wsContext.Subscriptions.Set(name)
+		if r.maySubscribe(data.Context.User, name) {
+			names = append(names, name)
+		}
 	}
-	return resp
-}
-
-func addPersistentSubscriptions(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
-	resp := webStruct.UserResponse{MessageType: eventPersistentSubscription}
-	if len(data.ArrVal) > 10 || len(data.ArrVal) == 0 {
-		resp.Error = "can't subscribe!"
-		return resp
+	if len(names) == 0 {
+		return codedErrorResponse(data.Event, errorCodePermissionDenied, "access denied", false)
 	}
-	for _, name := range data.ArrVal {
-		wsContext.Subscriptions.SetPersistent(name)
+	if persistent {
+		for _, name := range names {
+			wsContext.Subscriptions.SetPersistent(name)
+		}
+	} else {
+		wsContext.Subscriptions.Clear()
+		for _, name := range names {
+			wsContext.Subscriptions.Set(name)
+		}
 	}
-	return resp
+	return webStruct.UserResponse{MessageType: data.Event}
 }
 
 func unsubscribe(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
@@ -256,7 +274,12 @@ func buildCoreEvents(overrides map[string]eventHandler) *handlerRegistry {
 	r := newHandlerRegistry()
 	registerCoreSystemEvents(r, overrides)
 	registerCoreWebUserEvents(r, overrides)
+	r.registerWorkspace = true
 	registerCoreDirectoryTemplateEvents(r, overrides)
+	r.markPanelOperations(eventUpdateWebUserGroup, eventGetWebDirUserTemplates, eventAddWebDirUserTemplate,
+		eventDelWebDirUserTemplate, eventUpdateWebDirUserTemplate, eventSwitchWebDirUserTemplate, eventGetWebDirUserTplParams,
+		eventAddWebDirUserTplParam, eventDelWebDirUserTplParam, eventUpdateWebDirUserTplParam, eventSwitchWebDirUserTplParam,
+		eventGetWebDirUserTplVars, eventAddWebDirUserTplVar, eventDelWebDirUserTplVar, eventUpdateWebDirUserTplVar, eventSwitchWebDirUserTplVar)
 	registerCoreDirectoryDomainEvents(r, overrides)
 	registerCoreModuleEvents(r, overrides)
 	registerCoreACLEvents(r, overrides)
@@ -271,11 +294,18 @@ func buildCoreEvents(overrides map[string]eventHandler) *handlerRegistry {
 	registerCoreTelephonyModuleEvents(r, overrides)
 	registerCoreConferenceEvents(r, overrides)
 	registerCoreRemainingConfigEvents(r, overrides)
+	r.registerWorkspace = false
 	registerCoreConversationEvents(r, overrides)
+	r.registerWorkspace = true
 	registerCoreDialplanEvents(r, overrides)
-	registerCoreAuthTokenEvents(r, overrides)
 	registerCoreDebugEvents(r, overrides)
+	r.registerWorkspace = false
+	registerCoreAuthTokenEvents(r, overrides)
 	registerCoreSubscriptionEvents(r)
+	r.markWorkspaceOperations(webStruct.GetDashboard, eventGetCDR, eventGetHEP, eventGetHEPDetails, eventGetLogs,
+		eventGetFSCLICommands, eventSendFSCLICommand, eventRealFSCLIConnect, eventRealFSCLICommand,
+		eventGetWebSettings, eventSaveWebSettings, eventGetWebUsersByDirectory, eventGetInstanceConnection, eventSetInstanceConnection,
+		eventGetPhoneCreds, eventPrepareCallMonitor)
 	return r
 }
 
@@ -284,6 +314,12 @@ func registerCoreSystemEvents(r *handlerRegistry, overrides map[string]eventHand
 	mustRegister(r, eventSetSettings, registeredHandler(eventSetSettings, updateSettings, overrides), adminOnly)
 	mustRegister(r, webStruct.GetDashboard, registeredHandler(webStruct.GetDashboard, getDashboardData, overrides), adminOnly)
 	mustRegister(r, eventGetInstances, registeredHandler(eventGetInstances, GetInstances, overrides), adminOnly)
+	mustRegister(r, eventGetAvailableInstances, registeredHandler(eventGetAvailableInstances, r.getAvailableInstances, overrides), onlyAdminManagerAndUserGroup)
+	mustRegisterAdmin(r, eventGetInstanceReaders, getInstanceReaders, overrides)
+	mustRegisterAdmin(r, eventSetInstanceReadAccess, setInstanceReadAccess, overrides)
+	mustRegisterAdmin(r, eventSetInstancePhone, setInstancePhone, overrides)
+	mustRegisterAdmin(r, eventGetInstanceConnection, getInstanceConnection, overrides)
+	mustRegisterAdmin(r, eventSetInstanceConnection, setInstanceConnection, overrides)
 	mustRegister(r, eventUpdateInstanceDescription, registeredHandler(eventUpdateInstanceDescription, UpdateInstanceDescription, overrides), adminOnly)
 	mustRegister(r, eventGetWebSettings, registeredHandler(eventGetWebSettings, GetWebSettings, overrides), adminOnly)
 	mustRegister(r, eventSaveWebSettings, registeredHandler(eventSaveWebSettings, SaveWebSettings, overrides), adminOnly)
@@ -292,6 +328,7 @@ func registerCoreSystemEvents(r *handlerRegistry, overrides map[string]eventHand
 	mustRegister(r, eventGetHEPDetails, registeredHandler(eventGetHEPDetails, GetHEPDetails, overrides), adminOnly)
 	mustRegister(r, eventGetLogs, registeredHandler(eventGetLogs, GetLogs, overrides), adminOnly)
 	mustRegister(r, eventGetPhoneCreds, registeredHandler(eventGetPhoneCreds, getPhoneCreds, overrides), adminOnly)
+	mustRegisterAdmin(r, eventPrepareCallMonitor, prepareCallMonitor, overrides)
 	mustRegister(r, eventSendFSCLICommand, registeredHandler(eventSendFSCLICommand, runCLICommand, overrides), adminOnly)
 	mustRegisterAdmin(r, eventGetFSCLICommands, getFSCLICommands, overrides)
 	mustRegister(r, eventRealFSCLIConnect, registeredHandler(eventRealFSCLIConnect, RealFSCLIConnect, overrides), adminOnly)
@@ -897,7 +934,7 @@ func registerCoreDialplanEvents(r *handlerRegistry, overrides map[string]eventHa
 
 func registerCoreAuthTokenEvents(r *handlerRegistry, overrides map[string]eventHandler) {
 	mustRegister(r, eventRelogin, registeredHandler(eventRelogin, checkRelogin, overrides), onlyAdminManagerAndUserGroup)
-	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, logoutAndClearSubscriptions, overrides), onlyAdminManagerAndUserGroup)
+	mustRegister(r, eventLogOut, registeredHandler(eventLogOut, loginOut, overrides), onlyAdminManagerAndUserGroup)
 	mustRegister(r, "AddUserToken", registeredHandler("AddUserToken", createAPIToken, overrides), adminOnly)
 	mustRegister(r, "GetUserTokens", registeredHandler("GetUserTokens", GetUserTokens, overrides), adminOnly)
 	mustRegister(r, "UserGetOwnTokens", registeredHandler("UserGetOwnTokens", UserGetOwnTokens, overrides), onlyAdminManagerAndUserGroup)
@@ -914,8 +951,12 @@ func registerCoreDebugEvents(r *handlerRegistry, overrides map[string]eventHandl
 }
 
 func registerCoreSubscriptionEvents(r *handlerRegistry) {
-	mustRegisterContext(r, eventSubscriptionList, replaceSubscriptions, onlyAdminManagerAndUserGroup)
-	mustRegisterContext(r, eventPersistentSubscription, addPersistentSubscriptions, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, eventSubscriptionList, func(data *webStruct.MessageData, ctx *webStruct.WsContext) webStruct.UserResponse {
+		return r.subscribe(data, ctx, false)
+	}, onlyAdminManagerAndUserGroup)
+	mustRegisterContext(r, eventPersistentSubscription, func(data *webStruct.MessageData, ctx *webStruct.WsContext) webStruct.UserResponse {
+		return r.subscribe(data, ctx, true)
+	}, onlyAdminManagerAndUserGroup)
 	mustRegisterContext(r, webStruct.Unsubscribe, unsubscribe, onlyAdminManagerAndUserGroup)
 }
 

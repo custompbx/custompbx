@@ -2,9 +2,7 @@ package web
 
 import (
 	"custompbx/cfg"
-	"custompbx/logsafe"
 	"custompbx/webStruct"
-	"log"
 )
 
 func checkRelogin(data *webStruct.MessageData) webStruct.UserResponse {
@@ -16,7 +14,6 @@ func checkSettings(data *webStruct.MessageData) webStruct.UserResponse {
 }
 
 func setSettings(data *webStruct.MessageData) webStruct.UserResponse {
-	log.Printf("settings update requested payload=%s", logsafe.Redact(data.Payload))
 	if data.Payload.Fs.Esl.Pass == "" || data.Payload.Fs.Esl.Port == 0 || data.Payload.Fs.Esl.Host == "" ||
 		data.Payload.Db.Host == "" || data.Payload.Db.Port == 0 || data.Payload.Db.Name == "" ||
 		data.Payload.Db.User == "" || data.Payload.Db.Pass == "" ||
@@ -24,6 +21,7 @@ func setSettings(data *webStruct.MessageData) webStruct.UserResponse {
 		data.Payload.Web.Route == "" ||
 		data.Payload.XMLCurl.Host == "" || data.Payload.XMLCurl.Port == 0 ||
 		data.Payload.XMLCurl.Route == "" {
+		logConfigResult(data.Event, data.Payload, 0, "invalid_request")
 		return invalidRequestResponse("settings", "empty data")
 	}
 	cfg.CustomPbx.Fs.Esl = data.Payload.Fs.Esl
@@ -33,8 +31,10 @@ func setSettings(data *webStruct.MessageData) webStruct.UserResponse {
 	conf, err := cfg.WD(cfg.CustomPbx)
 	if err != nil {
 		cfg.RD()
+		logConfigResult(data.Event, data.Payload, 0, "write_failed")
 		return dependencyErrorResponse("settings", err)
 	}
 
+	logConfigResult(data.Event, data.Payload, 0, "saved")
 	return webStruct.UserResponse{Settings: &conf, MessageType: "settings"}
 }

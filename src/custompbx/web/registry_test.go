@@ -53,6 +53,7 @@ func TestCriticalOperationsRemainAdminOnly(t *testing.T) {
 	events := []string{
 		eventSendFSCLICommand,
 		eventGetFSCLICommands,
+		eventPrepareCallMonitor,
 		eventGetSettings,
 		eventSetSettings,
 		eventGetCDR,
@@ -232,6 +233,7 @@ func TestCoreRegistryIncludesMigratedEvents(t *testing.T) {
 		eventSetSettings,
 		webStruct.GetDashboard,
 		eventGetInstances,
+		eventGetAvailableInstances,
 		eventUpdateInstanceDescription,
 		eventGetWebSettings,
 		eventSaveWebSettings,

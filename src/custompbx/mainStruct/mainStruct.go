@@ -289,11 +289,18 @@ type DashboardData struct {
 }
 
 type CustomPBXMetrics struct {
-	Version       string   `json:"version"`
-	UptimeSeconds uint64   `json:"uptime_seconds"`
-	CPUPercent    *float64 `json:"cpu_percent,omitempty"`
-	RSSBytes      *uint64  `json:"rss_bytes,omitempty"`
-	Goroutines    int      `json:"goroutines"`
+	Version       string               `json:"version"`
+	UptimeSeconds uint64               `json:"uptime_seconds"`
+	CPUPercent    *float64             `json:"cpu_percent,omitempty"`
+	RSSBytes      *uint64              `json:"rss_bytes,omitempty"`
+	Goroutines    int                  `json:"goroutines"`
+	HEPCollector  *HEPCollectorMetrics `json:"hep_collector,omitempty"`
+}
+
+type HEPCollectorMetrics struct {
+	QueueDepth     int    `json:"queue_depth"`
+	QueueCapacity  int    `json:"queue_capacity"`
+	DroppedPackets uint64 `json:"dropped_packets"`
 }
 
 type DashboardServices struct {
@@ -579,6 +586,14 @@ func (w *WebSettings) Set(key, value string) {
 	w.byName[key] = value
 }
 
+func (w *WebSettings) SetValues(values map[string]string) {
+	w.mx.Lock()
+	defer w.mx.Unlock()
+	for key, value := range values {
+		w.byName[key] = value
+	}
+}
+
 func (w *WebSettings) Get(key string) string {
 	w.mx.RLock()
 	defer w.mx.RUnlock()
@@ -603,14 +618,15 @@ type LogType struct {
 }
 
 type FsInstance struct {
-	Id          int64  `json:"id"`
-	Name        string `json:"name,omitempty"`
-	Host        string `json:"host,omitempty"`
-	Port        int    `json:"port,omitempty"`
-	Auth        string `json:"auth,omitempty"`
-	Token       string `json:"token,omitempty"`
-	Description string `json:"description,omitempty"`
-	Enabled     bool   `json:"enabled,omitempty"`
+	Id                 int64  `json:"id"`
+	Name               string `json:"name,omitempty"`
+	DisplayName        string `json:"display_name"`
+	Accent             string `json:"accent"`
+	EditableAppearance bool   `json:"editable_appearance,omitempty"`
+	Host               string `json:"host,omitempty"`
+	Port               int    `json:"port,omitempty"`
+	Description        string `json:"description,omitempty"`
+	Enabled            bool   `json:"enabled,omitempty"`
 }
 
 func (w *FsInstance) GetTableName() string {

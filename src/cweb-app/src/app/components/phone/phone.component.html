@@ -31,7 +31,7 @@
         }
       </button>
     }
-    <button class="phone-header-action cpbx-button cpbx-button--icon" (click)="restartUS()"
+    <button class="phone-header-action cpbx-button cpbx-button--icon" [disabled]="inCall() || ringing()" (click)="restartUS()"
       [title]="'phone.restartPhone' | transloco" [attr.aria-label]="'phone.restartPhone' | transloco">
       <app-icon name="autorenew"></app-icon>
     </button>
@@ -56,6 +56,11 @@
           <app-icon name="dialpad"></app-icon>
         </button>
       </div>
+@if (workspace.phoneInstance(); as phoneId) {
+  @if (workspace.options().length > 1 || phoneId !== workspace.localId()) {
+    <p class="phone-instance">{{ 'header.phone' | transloco }} · {{ workspace.name(phoneId) }}</p>
+  }
+}
       <h3 class="timer">{{totalTime() | formatTimer}}</h3>
       @if (showButtonsPad) {
         <div class="buttons-pad" id="phone-dialpad" role="group" [attr.aria-label]="'phone.toggleDialpad' | transloco">

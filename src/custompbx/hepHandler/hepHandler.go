@@ -1,17 +1,45 @@
 package hepHandler
 
 import (
+	"bytes"
+	"context"
 	"custompbx/cfg"
+	"custompbx/mainStruct"
 	"fmt"
-	"github.com/custompbx/hepparser"
 	"log"
 	"net"
+	"sync/atomic"
 	"time"
+
+	"github.com/custompbx/hepparser"
 )
 
-const maxPktLen = 8192
+const (
+	maxPktLen     = 8192
+	queueCapacity = 2048
+	batchSize     = 50
+	flushInterval = 300 * time.Millisecond
+	writeTimeout  = 2 * time.Second
+)
 
-func StartHepListener(DBSaveHandler func(hep []*hepparser.HEP, instanceId int64) error, instanceId int64) {
+type collector struct {
+	queue   chan []byte
+	dropped atomic.Uint64
+}
+
+var activeCollector atomic.Pointer[collector]
+
+func Snapshot() *mainStruct.HEPCollectorMetrics {
+	current := activeCollector.Load()
+	if current == nil {
+		return nil
+	}
+	return &mainStruct.HEPCollectorMetrics{
+		QueueDepth: len(current.queue), QueueCapacity: cap(current.queue), DroppedPackets: current.dropped.Load(),
+	}
+}
+
+func StartHepListener(save func(context.Context, []*hepparser.HEP, int64) error, instanceId int64) {
 	if cfg.CustomPbx.Fs.HEPCollector.Host == "" || cfg.CustomPbx.Fs.HEPCollector.Port < 1024 || cfg.CustomPbx.Fs.HEPCollector.Port > 65535 {
 		log.Println("HEP collecting disabled")
 		return
@@ -30,72 +58,91 @@ func StartHepListener(DBSaveHandler func(hep []*hepparser.HEP, instanceId int64)
 		return
 	}
 
-	defer func() {
-		if r := recover(); r != nil {
-			log.Println("Recovered in StartHepListener", r)
-		}
-		log.Printf("stopping UDP listener on %s", uc.LocalAddr())
-		uc.Close()
-	}()
+	defer uc.Close()
 
-	HEPChannel := make(chan *hepparser.HEP, 40000)
-	go HEPSaver(DBSaveHandler, HEPChannel, instanceId)
+	current := &collector{queue: make(chan []byte, queueCapacity)}
+	activeCollector.Store(current)
+	defer activeCollector.CompareAndSwap(current, nil)
+	defer close(current.queue)
+	go current.saveBatches(save, instanceId)
 
+	// Receive the entire UDP datagram so oversized packets cannot be accepted as truncated HEP.
+	buf := make([]byte, 64*1024)
 	for {
-		//uc.SetReadDeadline(time.Now().Add(1e9))
-		buf := make([]byte, maxPktLen)
 		n, err := uc.Read(buf)
 		if err != nil {
-			//if opErr, ok := err.(*net.OpError); ok && opErr.Timeout() {
-			//	log.Printf("%v\n continue", err)
-			//	continue
-			//} else {
-			log.Printf("%v\n return", err)
+			log.Printf("HEP UDP listener stopped: %v", err)
 			return
-			//}
-		} else if n > maxPktLen {
-			log.Printf("received too big packet with %d bytes", n)
-			continue
 		}
-		go ParseAndSaveHEP(buf[:n], HEPChannel)
+		current.enqueue(buf[:n])
 	}
 }
 
-func HEPSaver(SaveHEPPackets func(hep []*hepparser.HEP, instanceId int64) error, HEPChannel chan *hepparser.HEP, instanceId int64) {
-	chuck := 50
-	collector := make([]*hepparser.HEP, 0, chuck)
-	tick := time.Tick(300 * time.Millisecond)
+func (c *collector) enqueue(datagram []byte) {
+	// The UDP reader is the only sender. Check capacity before allocating a copy.
+	if len(datagram) > maxPktLen || len(c.queue) == cap(c.queue) {
+		c.dropped.Add(1)
+		return
+	}
+	c.queue <- bytes.Clone(datagram)
+}
+
+func (c *collector) saveBatches(save func(context.Context, []*hepparser.HEP, int64) error, instanceId int64) {
+	batch := make([]*hepparser.HEP, 0, batchSize)
+	ticker := time.NewTicker(flushInterval)
+	defer ticker.Stop()
+	var lastWriteError time.Time
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+		err := save(ctx, batch, instanceId)
+		ctxErr := ctx.Err()
+		cancel()
+		if err != nil {
+			c.dropped.Add(uint64(len(batch)))
+			if now := time.Now(); now.Sub(lastWriteError) >= time.Minute {
+				lastWriteError = now
+				log.Printf("HEP failed to save %d packets (error type %T, context error %v)", len(batch), err, ctxErr)
+			}
+		}
+		clear(batch)
+		batch = batch[:0]
+	}
 
 	for {
 		select {
-		case hep := <-HEPChannel:
-			collector = append(collector, hep)
-			if len(collector) < chuck {
+		case datagram, ok := <-c.queue:
+			if !ok {
+				flush()
+				return
+			}
+			packet := decodePacket(datagram)
+			if packet == nil {
+				c.dropped.Add(1)
 				continue
 			}
-			go SaveHEPPackets(collector, instanceId)
-			collector = []*hepparser.HEP{}
-		case <-tick:
-			if len(collector) == 0 {
-				continue
+			batch = append(batch, packet)
+			if len(batch) == batchSize {
+				flush()
 			}
-			go SaveHEPPackets(collector, instanceId)
-			collector = []*hepparser.HEP{}
+		case <-ticker.C:
+			flush()
 		}
 	}
 }
 
-func ParseAndSaveHEP(packet []byte, HEPChannel chan *hepparser.HEP) {
+func decodePacket(datagram []byte) (packet *hepparser.HEP) {
 	defer func() {
-		if r := recover(); r != nil {
-			log.Println("Recovered in ParseAndSaveHEP", r)
+		if recover() != nil {
+			packet = nil
 		}
 	}()
 
-	hepPacket, err := hepparser.DecodeHEP(packet)
-	if err != nil {
-		log.Println(err)
-		return
+	packet, err := hepparser.DecodeHEP(datagram)
+	if err != nil || packet == nil || packet.SIP == nil || packet.Timestamp.IsZero() {
+		return nil
 	}
-	HEPChannel <- hepPacket
+	return packet
 }

@@ -13,7 +13,8 @@ import * as phone from './phone/phone.reducers';
 import * as fscli from './fscli/fscli.reducers';
 import * as conversations from './conversations/conversations.reducer';
 import * as header from './header/header.reducer';
-import {createFeatureSelector, createSelector} from '@ngrx/store';
+import {ActionReducer, createFeatureSelector, createSelector} from '@ngrx/store';
+import {resetWorkspaceData} from '../services/instance-workspace.service';
 
 export interface AppState {
   auth: auth.State;
@@ -48,6 +49,22 @@ export const reducers = {
   conversations: conversations.reducer,
   header: header.reducer,
 };
+
+export function resetInstanceResources(reducer: ActionReducer<AppState>): ActionReducer<AppState> {
+  return (state, action) => {
+    if (!state || action.type !== resetWorkspaceData) return reducer(state, action);
+    return {
+      ...reducer(undefined, action),
+      auth: state.auth,
+      settings: state.settings,
+      daemon: state.daemon,
+      instances: state.instances,
+      phone: state.phone,
+      conversations: state.conversations,
+      header: state.header,
+    };
+  };
+}
 
 export const selectState = createFeatureSelector<AppState>('app');
 

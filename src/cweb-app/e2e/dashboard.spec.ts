@@ -3,7 +3,9 @@ import {collectBrowserErrors, expectHealthyPage, installMockWebSocket, login} fr
 
 test('separates host and FreeSWITCH metrics and updates telemetry from WebSocket pushes', async ({page}) => {
   const errors = collectBrowserErrors(page);
-  const local = {version: '0.3.1', uptime_seconds: 7200, cpu_percent: 173.4, rss_bytes: 268435456, goroutines: 31};
+  const hepCollector = {queue_depth: 0, queue_capacity: 2048, dropped_packets: 0};
+  const local = {version: '0.3.1', uptime_seconds: 7200, cpu_percent: 173.4, rss_bytes: 268435456, goroutines: 31,
+    hep_collector: hepCollector};
   const freeswitch = {hostname: 'switch-node', version: '1.10.12', heartbeat_at: new Date().toISOString(), idle_cpu: 72.5,
     sessions: 10, session_limit: 500, sessions_per_second: 0, sessions_per_sec_limit: 30, sessions_peak_five_min: 21};
   const socket = await installMockWebSocket(page, {'[Dashboard]': {dashboard_data: {
@@ -19,6 +21,10 @@ test('separates host and FreeSWITCH metrics and updates telemetry from WebSocket
   const remoteCard = page.locator('section.dash-switch');
   await expect(localCard.getByText('custom-node')).toBeVisible();
   await expect(localCard.getByText('173.4%', {exact: true})).toBeVisible();
+  const hepQueue = localCard.locator('.dash-facts div').filter({hasText: 'HEP queue'}).locator('dd');
+  const hepDrops = localCard.locator('.dash-facts div').filter({hasText: 'Dropped HEP packets'}).locator('dd');
+  await expect(hepQueue).toHaveText('0 / 2,048');
+  await expect(hepDrops).toHaveText('0');
   await expect(remoteCard.getByText('switch-node')).toBeVisible();
   await expect(remoteCard.getByText('72.5%', {exact: true})).toBeVisible();
   await expect(page.locator('.dash-kpi').filter({hasText: 'New sessions / s'}).locator('.dash-kpi-value')).toHaveText('0');
@@ -34,9 +40,12 @@ test('separates host and FreeSWITCH metrics and updates telemetry from WebSocket
   await expect(page.getByRole('row').filter({hasText: 'office.test'})).toContainText('4');
 
   socket.pushDashboard({timestamp: new Date().toISOString(), services: {esl: true, postgresql: true},
-    calls_counter: {total: 9, answered: 6}, domain_sip_regs: {}, freeswitch});
+    calls_counter: {total: 9, answered: 6}, domain_sip_regs: {}, freeswitch,
+    custompbx: {...local, hep_collector: {...hepCollector, queue_depth: 2048, dropped_packets: 17}}});
   await expect(page.locator('.dash-kpi--primary')).toContainText('6 answered');
   await expect(page.getByText('No registrations to display.')).toBeVisible();
+  await expect(hepQueue).toHaveText('2,048 / 2,048');
+  await expect(hepDrops).toHaveText('17');
 
   socket.pushDashboard({timestamp: new Date().toISOString(), services: {esl: false, postgresql: true}, freeswitch: {hostname: 'switch-node'}});
   await expect(remoteCard.getByText('ESL disconnected')).toBeVisible();

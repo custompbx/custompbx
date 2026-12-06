@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Masterminds/squirrel"
+	"github.com/lib/pq"
 )
 
 const RecordCountColumn = "COUNT(*) OVER() AS total"
@@ -13,31 +14,32 @@ func RecordFilter(column, operator, value string, fields []string, timestampColu
 	if !slices.Contains(fields, column) || !identifierPattern.MatchString(column) {
 		return nil
 	}
+	identifier := pq.QuoteIdentifier(column)
 	if column == timestampColumn {
 		switch operator {
 		case "=", ">", "<", ">=", "<=":
 			if _, err := time.Parse(time.RFC3339Nano, value); err == nil {
-				return squirrel.Expr(column+" "+operator+" ?::text::timestamptz", value)
+				return squirrel.Expr(identifier+" "+operator+" ?::text::timestamptz", value)
 			}
 		}
 	}
 	switch operator {
 	case "=":
-		return squirrel.Eq{column: value}
+		return squirrel.Eq{identifier: value}
 	case ">":
-		return squirrel.Gt{column: value}
+		return squirrel.Gt{identifier: value}
 	case "<":
-		return squirrel.Lt{column: value}
+		return squirrel.Lt{identifier: value}
 	case ">=", "=>":
-		return squirrel.GtOrEq{column: value}
+		return squirrel.GtOrEq{identifier: value}
 	case "<=", "=<":
-		return squirrel.LtOrEq{column: value}
+		return squirrel.LtOrEq{identifier: value}
 	case "!=":
-		return squirrel.NotEq{column: value}
+		return squirrel.NotEq{identifier: value}
 	case "LIKE":
-		return squirrel.Like{column: value}
+		return squirrel.Like{identifier: value}
 	case "NOT LIKE":
-		return squirrel.NotLike{column: value}
+		return squirrel.NotLike{identifier: value}
 	default:
 		return nil
 	}
@@ -46,8 +48,12 @@ func RecordFilter(column, operator, value string, fields []string, timestampColu
 func RecordOrder(fields []string, desc bool, allowed, defaults, ties []string) []string {
 	order := make([]string, 0, len(fields)+len(defaults)+len(ties))
 	for _, field := range fields {
-		if slices.Contains(allowed, field) && identifierPattern.MatchString(field) && !slices.Contains(order, field) {
-			order = append(order, field)
+		if !slices.Contains(allowed, field) || !identifierPattern.MatchString(field) {
+			continue
+		}
+		identifier := pq.QuoteIdentifier(field)
+		if !slices.Contains(order, identifier) {
+			order = append(order, identifier)
 		}
 	}
 	if len(order) == 0 {

@@ -34,3 +34,7 @@ export const selectInstancesError = createSelector(
   selectInstancesState,
   state => state.errorMessage,
 );
+export const selectPeerInstanceIds = createSelector(
+  selectInstancesState,
+  state => state.peerInstanceIds,
+);

@@ -1,10 +1,13 @@
 package web
 
 import (
+	"context"
+	"custompbx/cache"
 	"custompbx/cfg"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
 	"encoding/json"
+	"fmt"
 	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +18,7 @@ import (
 func TestHubMetricsRequiresAdminBearerToken(t *testing.T) {
 	oldLookup := HTTPTokenLookup
 	defer func() { HTTPTokenLookup = oldLookup }()
-	HTTPTokenLookup = func(token string) (*mainStruct.WebUser, error) {
+	HTTPTokenLookup = func(_ context.Context, token string) (*mainStruct.WebUser, error) {
 		switch token {
 		case "admin":
 			return &mainStruct.WebUser{Id: 1, GroupId: mainStruct.GetAdminId()}, nil
@@ -102,6 +105,43 @@ func TestPostAPIRequestDispatchesRegisteredEvent(t *testing.T) {
 	}
 	if resp.MessageType != eventGetSettings {
 		t.Fatalf("message type = %q, want %q", resp.MessageType, eventGetSettings)
+	}
+
+	foreignID := cache.GetCurrentInstanceId() + 1
+	body := fmt.Sprintf(`{"event":"get_settings","data":{"token":"test-token","instance_id":%d,"request_id":"foreign-node"}}`, foreignID)
+	req = httptest.NewRequest(http.MethodPost, "/api/v1", strings.NewReader(body))
+	rr = httptest.NewRecorder()
+	PostAPIRequest(rr, req)
+	var denied webStruct.UserResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &denied); err != nil {
+		t.Fatal(err)
+	}
+	if rr.Code != http.StatusOK || denied.ErrorCode != errorCodeNotFound || denied.RequestID != "foreign-node" ||
+		denied.InstanceID == nil || *denied.InstanceID != foreignID {
+		t.Fatalf("unexpected response for foreign instance: status=%d, response=%+v", rr.Code, denied)
+	}
+}
+
+func TestPostAPIRequestReportsAuthorizationTimeout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	oldLookup := messageUserLookup
+	t.Cleanup(func() { messageUserLookup = oldLookup })
+	messageUserLookup = func(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+		if data.OperationContext() != ctx {
+			t.Fatal("authorization did not receive the HTTP request context")
+		}
+		return nil, dependencyErrorResponse(data.Event, data.OperationContext().Err())
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1", strings.NewReader(`{"event":"get_settings","data":{"token":"test-token"}}`)).WithContext(ctx)
+	recorder := httptest.NewRecorder()
+	PostAPIRequest(recorder, req)
+	var response webStruct.UserResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusGatewayTimeout || response.MessageType != eventGetSettings || response.ErrorCode != errorCodeRequestTimeout || response.NoToken != nil {
+		t.Fatalf("status %d, response %+v", recorder.Code, response)
 	}
 }
 

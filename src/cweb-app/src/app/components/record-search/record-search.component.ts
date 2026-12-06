@@ -4,6 +4,7 @@ import {FormsModule} from '@angular/forms';
 import {ActivatedRoute} from '@angular/router';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
 import {Store} from '@ngrx/store';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {GetInstances} from '../../store/instances/instances.actions';
 import {selectCurrentInstanceId, selectInstances} from '../../store/operational.selectors';
 import {logLevels, logLevel} from './log-levels';
@@ -137,9 +138,12 @@ export class RecordSearchComponent implements OnInit {
   private readonly location = inject(Location);
   private readonly route = inject(ActivatedRoute);
   private readonly i18n = inject(TranslocoService);
+  private readonly workspace = inject(InstanceWorkspaceService);
   private readonly instanceId = this.store.selectSignal(selectCurrentInstanceId);
   private readonly instances = this.store.selectSignal(selectInstances);
   readonly instanceLabel = computed(() => {
+    const active = this.workspace.selection();
+    if (active) return this.mode() === 'cdr' ? '' : active.name;
     const id = this.instanceId();
     return this.mode() !== 'cdr' && id ? this.instances()[id]?.name || String(id) : '';
   });
@@ -197,7 +201,7 @@ export class RecordSearchComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.mode() !== 'cdr' && !this.instanceId()) this.store.dispatch(new GetInstances(null));
+    if (this.mode() !== 'cdr' && !this.workspace.selection() && !this.instanceId()) this.store.dispatch(new GetInstances(null));
   }
 
   invalidRange(): boolean {

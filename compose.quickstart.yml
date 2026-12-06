@@ -32,6 +32,7 @@ services:
     environment:
       CUSTOMPBX_CONFIG: /var/lib/custompbx/config.json
       CUSTOMPBX_DEMO_CDR_BOOTSTRAP: "true"
+      CUSTOMPBX_XML_CURL_TRUSTED_HOST: freeswitch-host
     # Keep generated config and credentials outside the application's image volume.
     command:
       - /bin/sh

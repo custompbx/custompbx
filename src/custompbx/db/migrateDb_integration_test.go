@@ -4,47 +4,18 @@ package db
 
 import (
 	"context"
+	"custompbx/integrationtest"
 	"custompbx/mainStruct"
 	"database/sql"
-	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
-	"github.com/lib/pq"
 )
 
 func migrationTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-
-	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { admin.Close() })
-	schema := "migration_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	schemaSQL := pq.QuoteIdentifier(schema)
-	migrationTestExec(t, admin, "CREATE SCHEMA "+schemaSQL)
-	t.Cleanup(func() {
-		if _, err := admin.Exec("DROP SCHEMA " + schemaSQL + " CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-
-	scopedDSN, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	params := scopedDSN.Query()
-	params.Set("search_path", schema)
-	scopedDSN.RawQuery = params.Encode()
-	database, err := sql.Open("postgres", scopedDSN.String())
+	schema := integrationtest.NewPostgresSchema(t)
+	database, err := sql.Open("postgres", schema.DSN)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +166,7 @@ func getWebUserFromMigrationFixture(t *testing.T, database *sql.DB) (*mainStruct
 	previous := db
 	db = database
 	defer func() { db = previous }()
-	return GetWebUserByToken("legacy-ключ")
+	return GetWebUserByToken(t.Context(), "legacy-ключ")
 }
 
 func TestMigrationsRollBackAndRetry(t *testing.T) {
@@ -222,6 +193,43 @@ func TestMigrationsRollBackAndRetry(t *testing.T) {
 	migrationTestExec(t, database, `UPDATE config_verto_profile_parameters SET secure = 'true' WHERE secure = ''`)
 	expectMigrations(t, database, "repair", len(schemaMigrations))
 	expectMigrations(t, database, "repair", 0)
+}
+
+func TestBaselineCompletesPreviouslyJournaledStartup(t *testing.T) {
+	database := migrationTestDB(t)
+	if _, err := runMigrationPlan(t.Context(), database, "existing", schemaMigrations[:6]); err != nil {
+		t.Fatal(err)
+	}
+	migrationTestExec(t, database, `
+		INSERT INTO configurations_list (parent_id, position, name, description)
+		VALUES ((SELECT id FROM fs_instances WHERE instance_name = 'existing'), 1, 'keep.conf', 'existing data');
+		DELETE FROM schema_migrations WHERE version = 6;
+		DROP TABLE hep_packets;
+	`)
+	expectMigrations(t, database, "existing", len(schemaMigrations)-5)
+	var hepExists bool
+	var description string
+	if err := database.QueryRow(`SELECT to_regclass('hep_packets') IS NOT NULL,
+		(SELECT description FROM configurations_list WHERE name = 'keep.conf')`).Scan(&hepExists, &description); err != nil || !hepExists || description != "existing data" {
+		t.Fatalf("baseline did not complete startup without changing existing data: hep=%t description=%q error=%v", hepExists, description, err)
+	}
+	expectMigrations(t, database, "existing", 0)
+}
+
+func TestBaselineFailureRollsBackSchemaAndJournal(t *testing.T) {
+	database := migrationTestDB(t)
+	migrationTestExec(t, database, `CREATE TABLE hep_packets (id bigint)`)
+	applied, err := runMigrations(t.Context(), database, "baseline-retry")
+	if err == nil || !strings.Contains(err.Error(), "schema migration 6") || !strings.Contains(err.Error(), "hep_timestamp") || applied != 0 {
+		t.Fatalf("baseline failure applied=%d error=%v", applied, err)
+	}
+	var journal, directory, users bool
+	if err := database.QueryRow(`SELECT to_regclass('schema_migrations') IS NOT NULL,
+		to_regclass('directory_domains') IS NOT NULL, to_regclass('web_users') IS NOT NULL`).Scan(&journal, &directory, &users); err != nil || journal || directory || users {
+		t.Fatalf("failed baseline left partial schema: journal=%t directory=%t users=%t error=%v", journal, directory, users, err)
+	}
+	migrationTestExec(t, database, `DROP TABLE hep_packets`)
+	expectMigrations(t, database, "baseline-retry", len(schemaMigrations))
 }
 
 func TestMigrationsRejectUnsupportedHistory(t *testing.T) {
@@ -256,7 +264,7 @@ func TestMigrationsPreserveExistingOwnersAndRejectAmbiguousRows(t *testing.T) {
 	migrationTestExec(t, database, `
 		INSERT INTO fs_instances (id, instance_name) VALUES (1, 'first'), (2, 'second');
 		CREATE TABLE web_users (
-			id serial PRIMARY KEY, instance_id bigint, lang integer, locale varchar(16)
+			id serial PRIMARY KEY, login varchar UNIQUE, instance_id bigint, lang integer, locale varchar(16)
 		);
 		INSERT INTO web_users (instance_id, lang, locale) VALUES (1, 1, 'en'), (2, 0, 'de'), (0, 0, 'fr');
 	`)

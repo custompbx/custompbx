@@ -4,10 +4,13 @@
     [title]="'header.toggleNavigation' | transloco" [attr.aria-label]="'header.toggleNavigation' | transloco">
     <app-icon name="menu"></app-icon>
   </button>
-  <a class="brand" routerLink="/dashboard" aria-label="CustomPBX dashboard">
+  <a class="brand" routerLink="/dashboard" [queryParams]="workspace.linkParams()" aria-label="CustomPBX dashboard">
     <img class="brand-logo" src="./assets/img/logo-small.png" alt="">
     <span class="brand-name">CustomPBX</span>
   </a>
+  @if (compact() || !navigationExpanded) {
+    <app-workspace-picker class="header-workspace"></app-workspace-picker>
+  }
   <span class="example-spacer"></span>
   <div class="header-actions" aria-label="Application actions">
     <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="showHideConversations()"

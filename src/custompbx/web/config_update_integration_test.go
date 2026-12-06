@@ -9,38 +9,26 @@ import (
 	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/db"
+	"custompbx/integrationtest"
 	"custompbx/intermediateDB"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-	database, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(database.Port())
-	if err != nil {
-		t.Fatal(err)
-	}
-	password, _ := database.User.Password()
+	schema := integrationtest.NewPostgresSchema(t)
+	t.Setenv("PGOPTIONS", schema.PGOptions)
 	originalConfig, originalState := cfg.CustomPbx.Db, *daemonCache.Snapshot()
-	cfg.CustomPbx.Db = cfg.Database{
-		Name: database.Path[1:], Host: database.Hostname(), Port: port,
-		User: database.User.Username(), Pass: password,
-	}
+	cfg.CustomPbx.Db = schema.Config
 	db.DBConnect()
 	t.Cleanup(func() {
 		_ = db.GetDB().Close()
@@ -50,9 +38,9 @@ func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
 	if err := db.GetDB().Ping(); err != nil {
 		t.Fatal(err)
 	}
-	db.InitRootDB()
-	intermediateDB.InitDirectoryDB()
-	intermediateDB.InitConfDB()
+	if _, err := db.Migrate(t.Context(), "configuration-schema"); err != nil {
+		t.Fatal(err)
+	}
 
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
 	instanceID, err := db.SetFSInstance("config-returning-" + suffix)
@@ -84,6 +72,53 @@ func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
 	verto.Id = insert(t, verto)
 	vertoProfile := &altStruct.ConfigVertoProfile{Name: "verto-office-" + suffix, Enabled: true, Parent: verto}
 	vertoProfile.Id = insert(t, vertoProfile)
+
+	t.Run("gateway configuration logs metadata only", func(t *testing.T) {
+		logGatewayID := insert(t, &altStruct.ConfigSofiaProfileGateway{Name: "log-gateway", Enabled: true, Parent: profile})
+		var logs bytes.Buffer
+		output := log.Writer()
+		log.SetOutput(&logs)
+		defer log.SetOutput(output)
+
+		const password = "synthetic gateway credential with spaces"
+		wsContext := adminContext()
+		data := messageData(wsContext, eventSofiaGatewayParamAdd)
+		data.Id = logGatewayID
+		data.Param = webStruct.Param{Name: "password", Value: password}
+		response, ok := coreEvents.Dispatch(data, wsContext)
+		if !ok || response.Error != "" {
+			t.Fatalf("could not save gateway parameter: %s", response.ErrorCode)
+		}
+		wire, err := json.Marshal(response.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var saved altStruct.ConfigSofiaProfileGatewayParameter
+		if err := json.Unmarshal(wire, &saved); err != nil || saved.Id == 0 || saved.Value != password {
+			t.Fatal("the response did not contain the saved credential")
+		}
+		if reloaded := getConfigInnerParent(data, &saved); reloaded.Error != "" {
+			t.Fatalf("could not reload gateway parameters: %s", reloaded.ErrorCode)
+		}
+
+		if failed, _ := coreEvents.Dispatch(data, wsContext); failed.Error == "" {
+			t.Fatal("duplicate parameter was accepted")
+		}
+		logged := logs.String()
+		if strings.Contains(logged, password) {
+			t.Fatal("the gateway credential was written to the application log")
+		}
+		for _, want := range []string{
+			fmt.Sprintf("operation=%q", data.Event),
+			"object_type=*altStruct.ConfigSofiaProfileGatewayParameter",
+			fmt.Sprintf("object_id=%d result=saved", saved.Id),
+			"object_id=0 result=insert_failed",
+		} {
+			if !strings.Contains(logged, want) {
+				t.Errorf("the configuration log is missing %q", want)
+			}
+		}
+	})
 
 	tests := []struct {
 		event    string
@@ -174,7 +209,7 @@ func TestConfigParameterUpdatesReturnSavedRow(t *testing.T) {
 
 		wsContext, client := testMessageHandlerContext(t)
 		wsContext.SetUser(user)
-		go wsContext.SendWaiter()
+		go wsContext.SendWaiter(nil)
 		socketDone := make(chan struct{})
 		go func() {
 			defer close(socketDone)

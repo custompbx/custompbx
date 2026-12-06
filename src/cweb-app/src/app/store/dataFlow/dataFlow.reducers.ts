@@ -31,6 +31,11 @@ export interface CustomPBXMetrics {
   cpu_percent?: number;
   rss_bytes?: number;
   goroutines: number;
+  hep_collector?: {
+    queue_depth: number;
+    queue_capacity: number;
+    dropped_packets: number;
+  };
 }
 
 export interface FreeSWITCHMetrics {

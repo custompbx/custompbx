@@ -17,6 +17,12 @@
   box-shadow: 0 4px 18px rgba(15, 23, 42, .06);
 }
 
+.header-workspace {
+  max-inline-size: min(12rem, 38vw);
+  min-inline-size: 0;
+  flex: 0 1 auto;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;

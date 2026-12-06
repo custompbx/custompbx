@@ -1,8 +1,13 @@
 package db
 
 import (
+	"context"
 	"custompbx/mainStruct"
 	"log"
+	"maps"
+	"slices"
+
+	"github.com/lib/pq"
 )
 
 func GetWebSettings(settings *mainStruct.WebSettings, instanceId int64) {
@@ -26,9 +31,20 @@ func GetWebSettings(settings *mainStruct.WebSettings, instanceId int64) {
 	}
 }
 
-func AddWebSetting(name, value string, instanceId int64) error {
-	_, err := db.Exec(
-		`INSERT INTO web_settings(param_name, param_value, instance_id) VALUES($1, $2, $3) ON CONFLICT(param_name, instance_id) DO UPDATE SET param_value = $2`, name, value, instanceId)
-
+func SaveWebSettings(ctx context.Context, settings map[string]string, instanceID int64) error {
+	if len(settings) == 0 {
+		return nil
+	}
+	keys := slices.Sorted(maps.Keys(settings))
+	values := make([]string, len(keys))
+	for i, key := range keys {
+		values[i] = settings[key]
+	}
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO web_settings(param_name, param_value, instance_id)
+		SELECT param_name, param_value, $1 FROM unnest($2::text[], $3::text[]) AS setting(param_name, param_value)
+		ON CONFLICT(param_name, instance_id) DO UPDATE SET param_value = EXCLUDED.param_value
+		WHERE web_settings.param_value IS DISTINCT FROM EXCLUDED.param_value`, instanceID, pq.Array(keys), pq.Array(values),
+	)
 	return err
 }

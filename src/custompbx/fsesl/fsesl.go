@@ -8,7 +8,6 @@ import (
 	"custompbx/daemonCache"
 	"custompbx/dialplantrace"
 	"custompbx/intermediateDB"
-	"custompbx/logsafe"
 	"custompbx/mainStruct"
 	"custompbx/pbxcache"
 	"custompbx/webcache"
@@ -2306,6 +2305,11 @@ func InitConfigModule(conf *xmlStruct.Configuration) error {
 	default:
 		return errors.New("not suitable module: " + conf.Attrname)
 	}
+	result := "completed"
+	if err != nil {
+		result = "failed"
+	}
+	log.Printf("component=configuration operation=import module=%q instance_id=%d result=%s", conf.Attrname, cache.GetCurrentInstanceId(), result)
 	return err
 }
 
@@ -2317,7 +2321,6 @@ func setConfigAcl(conf *xmlStruct.Configuration) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("import acl config module=%s config=%s", logsafe.Redact(mod), logsafe.Redact(conf))
 	if conf.NetworkLists == nil || conf.NetworkLists.List == nil {
 		return errors.New("empty config object")
 	}
@@ -4062,7 +4065,6 @@ func setConfigFifo(conf *xmlStruct.Configuration) error {
 			}
 		}
 	}
-	log.Printf("import fifo config=%s", logsafe.Redact(conf))
 	if conf.Fifos == nil {
 		return nil
 	}
@@ -4103,7 +4105,6 @@ func setConfigOpal(conf *xmlStruct.Configuration) error {
 			}
 		}
 	}
-	log.Printf("import event_socket config=%s", logsafe.Redact(conf))
 	if conf.Listeners == nil {
 		return nil
 	}
@@ -4144,7 +4145,6 @@ func setConfigOsp(conf *xmlStruct.Configuration) error {
 			}
 		}
 	}
-	log.Printf("import sofia config=%s", logsafe.Redact(conf))
 	if conf.Profiles == nil {
 		return nil
 	}
@@ -4185,7 +4185,6 @@ func setConfigUnicall(conf *xmlStruct.Configuration) error {
 			}
 		}
 	}
-	log.Printf("import freetdm config=%s", logsafe.Redact(conf))
 	if conf.Spans == nil {
 		return nil
 	}

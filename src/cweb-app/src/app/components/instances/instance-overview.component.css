@@ -1,0 +1,26 @@
+.instance-overview__toolbar,
+.instance-overview__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--cpbx-space-md, 1rem);
+}
+
+.instance-overview__identity {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.instance-overview__metrics div {
+  min-inline-size: 8rem;
+}
+
+.instance-overview__metrics dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.instance-overview td {
+  overflow-wrap: anywhere;
+}

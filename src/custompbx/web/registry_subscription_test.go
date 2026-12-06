@@ -11,7 +11,7 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 		ctx.Subscriptions.Set("old")
 		ctx.Subscriptions.SetPersistent("persistent")
 		data := messageData(ctx, eventSubscriptionList)
-		data.ArrVal = []string{"calls"}
+		data.ArrVal = []string{webStruct.GetSofiaProfiles, "unknown"}
 
 		resp, ok := coreEvents.Dispatch(data, ctx)
 
@@ -24,8 +24,11 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 		if !ctx.Subscriptions.Get("persistent") {
 			t.Fatal("persistent subscription was not preserved")
 		}
-		if !ctx.Subscriptions.Get("calls") {
+		if !ctx.Subscriptions.Get(webStruct.GetSofiaProfiles) {
 			t.Fatal("new subscription was not added")
+		}
+		if ctx.Subscriptions.Get("unknown") {
+			t.Fatal("unknown event was subscribed")
 		}
 	})
 
@@ -47,7 +50,7 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 	t.Run("persistent subscription survives clear", func(t *testing.T) {
 		ctx := adminContext()
 		data := messageData(ctx, eventPersistentSubscription)
-		data.ArrVal = []string{"persistent"}
+		data.ArrVal = []string{webStruct.GetDashboard}
 
 		resp, ok := coreEvents.Dispatch(data, ctx)
 
@@ -55,7 +58,7 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 			t.Fatalf("resp=%+v ok=%t", resp, ok)
 		}
 		ctx.Subscriptions.Clear()
-		if !ctx.Subscriptions.Get("persistent") {
+		if !ctx.Subscriptions.Get(webStruct.GetDashboard) {
 			t.Fatal("persistent subscription did not survive clear")
 		}
 	})
@@ -109,4 +112,19 @@ func TestSubscriptionRegistryHandlers(t *testing.T) {
 			t.Fatal("unauthorized subscription was added")
 		}
 	})
+}
+
+func TestSubscriptionAdmissionUsesRegisteredPolicy(t *testing.T) {
+	ctx := userContext()
+	for _, event := range []string{eventSubscriptionList, eventPersistentSubscription} {
+		data := messageData(ctx, event)
+		data.ArrVal = []string{webStruct.GetDashboard, "unknown"}
+		response, ok := coreEvents.Dispatch(data, ctx)
+		if !ok || response.ErrorCode != errorCodePermissionDenied {
+			t.Fatalf("unexpected subscription response: %+v", response)
+		}
+		if ctx.Subscriptions.Get(webStruct.GetDashboard) || ctx.Subscriptions.Get("unknown") {
+			t.Fatal("subscription without a matching policy was recorded")
+		}
+	}
 }

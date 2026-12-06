@@ -1,5 +1,5 @@
 <app-inner-header name="CDR" translationKey="navigation.cdr" [loadCounter]="loadCounter()" />
-<app-tab-nav ariaLabel="CDR" [tabs]="['Search', 'Details', 'Settings']"
+<app-tab-nav ariaLabel="CDR" [tabs]="canConfigure() ? ['Search', 'Details', 'Settings'] : ['Search', 'Details']"
   [tabKeys]="['common.tabs.search', 'common.tabs.details', 'common.tabs.settings']"
   [selectedIndex]="activeTab()" [disabled]="[false, !inspection.row(), false]"
   (selectedIndexChange)="tabChanged($event)" />

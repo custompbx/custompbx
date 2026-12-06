@@ -82,7 +82,7 @@
 
                 <footer class="cpbx-card__actions action-pad">
                   <button class="connect-button cpbx-button cpbx-button--secondary"
-                    [disabled]="!user['talking'] && !user['in_call'] && !(user['sip_register'] || user['verto_register']) || !phoneStatus() || phoneUser() === user.name"
+                    [disabled]="!canConnectToUser(user)"
                     (click)="connectToUser(user, domain.value.name)">
                     {{ 'monitoring.connect' | transloco }}
                   </button>

@@ -92,14 +92,17 @@ function responseFor(message: SentMessage): Record<string, unknown> {
 export interface MockSocketController {
   pushDashboard(data: JsonObject): void;
   pushDirectoryUser(patch: Record<string, unknown>): void;
+  pushWorkspace(data: JsonObject): void;
   failNext(event: string, error?: string): void;
   replyNext(event: string, response: JsonObject): void;
   holdNext(event: string): () => void;
   received: SentMessage[];
+  readonly connectionCount: number;
 }
 
 export async function installMockWebSocket(page: Page, replies: Record<string, JsonObject> = {}): Promise<MockSocketController> {
   let socket: WebSocketRoute | undefined;
+  let connectionCount = 0;
   const received: SentMessage[] = [];
   const failures = new Map<string, string>();
   const nextReplies = new Map<string, JsonObject>();
@@ -107,6 +110,7 @@ export async function installMockWebSocket(page: Page, replies: Record<string, J
 
   await page.routeWebSocket(/\/ws(?:\?.*)?$/, ws => {
     socket = ws;
+    connectionCount++;
     ws.onMessage(raw => {
       const message = JSON.parse(String(raw)) as SentMessage;
       received.push(message);
@@ -133,6 +137,8 @@ export async function installMockWebSocket(page: Page, replies: Record<string, J
       nextReplies.delete(message.event);
       send({
         ...responseFor(message),
+        ...(message.data?.['instance_id'] ? {instance_id: message.data['instance_id']} : {}),
+        ...(message.data?.['subscription_id'] ? {subscription_id: message.data['subscription_id']} : {}),
         ...replies[message.event],
         ...reply,
         ...(requestId ? {request_id: requestId} : {}),
@@ -142,6 +148,11 @@ export async function installMockWebSocket(page: Page, replies: Record<string, J
 
   return {
     received,
+    get connectionCount() {return connectionCount;},
+    pushWorkspace(data) {
+      if (!socket) throw new Error('WebSocket has not connected');
+      socket.send(JSON.stringify(data));
+    },
     pushDashboard(data) {
       if (!socket) throw new Error('WebSocket has not connected');
       socket.send(JSON.stringify({MessageType: '[Dashboard]', dashboard_data: data}));

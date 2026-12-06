@@ -2,31 +2,8 @@ package db
 
 import (
 	"custompbx/mainStruct"
-	"database/sql"
 	"log"
 )
-
-func InitGlobalVariablesDB() {
-	createGlobalVariablesTable(db)
-}
-
-func createGlobalVariablesTable(db *sql.DB) {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS global_variables(
-		id serial NOT NULL PRIMARY KEY,
-		variable_name VARCHAR,
-		variable_value VARCHAR,
-		variable_type VARCHAR,
-		instance_id bigint NOT NULL REFERENCES fs_instances (id) ON DELETE CASCADE,
-		dynamic BOOLEAN NOT NULL DEFAULT FALSE,
-		enabled BOOLEAN NOT NULL DEFAULT TRUE,
-		position integer NOT NULL,
-		UNIQUE(variable_name, instance_id)
-	)
-	WITH (OIDS=FALSE);
-	`)
-	panicErr(err)
-}
 
 func SetGlobalVariable(name string, value string, varType string, instanceId int64, dynamic bool) (int64, int64, error) {
 	switch varType {
@@ -38,7 +15,7 @@ func SetGlobalVariable(name string, value string, varType string, instanceId int
 	}
 	var id int64
 	var position int64
-	err := db.QueryRow("INSERT INTO global_variables(variable_name, variable_value, variable_type, instance_id, dynamic, position) values($1, $2, $3, $4, $5, (SELECT COALESCE((SELECT position + 1 FROM global_variables WHERE instance_id = $4 ORDER BY position DESC LIMIT 1), 1))) returning id, position;", name, value, varType, instanceId, dynamic).Scan(&id, &position)
+	err := DataDB().QueryRow("INSERT INTO global_variables(variable_name, variable_value, variable_type, instance_id, dynamic, position) values($1, $2, $3, $4, $5, (SELECT COALESCE((SELECT position + 1 FROM global_variables WHERE instance_id = $4 ORDER BY position DESC LIMIT 1), 1))) returning id, position;", name, value, varType, instanceId, dynamic).Scan(&id, &position)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -46,7 +23,7 @@ func SetGlobalVariable(name string, value string, varType string, instanceId int
 }
 
 func GetGlobalVariables(globalVariables *mainStruct.GlobalVariables, instanceId int64) {
-	items, err := db.Query(`SELECT id, variable_name, variable_value, variable_type, enabled, dynamic, position FROM global_variables WHERE instance_id = $1;`, instanceId)
+	items, err := DataDB().Query(`SELECT id, variable_name, variable_value, variable_type, enabled, dynamic, position FROM global_variables WHERE instance_id = $1;`, instanceId)
 	if err != nil {
 		log.Printf("%+v", err)
 		return
@@ -71,7 +48,7 @@ func UpdateGlobalVariable(domainId int64, newName string, newValue string, varTy
 	default:
 		varType = "set"
 	}
-	_, err := db.Exec("UPDATE global_variables SET variable_name = $1, variable_value = $2, variable_type = $3 WHERE id = $4;", newName, newValue, varType, domainId)
+	_, err := DataDB().Exec("UPDATE global_variables SET variable_name = $1, variable_value = $2, variable_type = $3 WHERE id = $4;", newName, newValue, varType, domainId)
 	if err != nil {
 		return err
 	}
@@ -79,7 +56,7 @@ func UpdateGlobalVariable(domainId int64, newName string, newValue string, varTy
 }
 
 func DelGlobalVariable(Id int64) bool {
-	_, err := db.Exec(`DELETE FROM global_variables WHERE id = $1;`, Id)
+	_, err := DataDB().Exec(`DELETE FROM global_variables WHERE id = $1;`, Id)
 	if err != nil {
 		return false
 	}
@@ -87,7 +64,7 @@ func DelGlobalVariable(Id int64) bool {
 }
 
 func SwitchGlobalVariable(paramId int64, enabled bool) error {
-	_, err := db.Exec("UPDATE global_variables SET enabled = $1 WHERE id = $2;", enabled, paramId)
+	_, err := DataDB().Exec("UPDATE global_variables SET enabled = $1 WHERE id = $2;", enabled, paramId)
 	return err
 }
 
@@ -100,7 +77,7 @@ func MoveGlobalVariable(variables *mainStruct.GlobalVariables, variable *mainStr
 		pos1 = newPosition - 1
 		pos3 = newPosition
 	}
-	tr, err := db.Begin()
+	tr, err := DataDB().Begin()
 	if err != nil {
 		return err
 	}

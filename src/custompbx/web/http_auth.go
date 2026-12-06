@@ -1,18 +1,20 @@
 package web
 
 import (
+	"context"
 	"custompbx/mainStruct"
 	"custompbx/webcache"
+	"errors"
 	"net/http"
 	"strings"
 )
 
-type TokenLookupFunc func(token string) (*mainStruct.WebUser, error)
+type TokenLookupFunc func(ctx context.Context, token string) (*mainStruct.WebUser, error)
 
 var HTTPTokenLookup TokenLookupFunc = webcache.GetWebUserByToken
 
 func UserFromBearer(r *http.Request) (*mainStruct.WebUser, int) {
-	return userFromToken(BearerToken(r))
+	return userFromToken(r.Context(), BearerToken(r))
 }
 
 func UserFromCookie(r *http.Request, name string) (*mainStruct.WebUser, int) {
@@ -20,7 +22,7 @@ func UserFromCookie(r *http.Request, name string) (*mainStruct.WebUser, int) {
 	if err != nil {
 		return nil, http.StatusUnauthorized
 	}
-	return userFromToken(cookie.Value)
+	return userFromToken(r.Context(), cookie.Value)
 }
 
 func RequireGroups(user *mainStruct.WebUser, groups ...int) int {
@@ -44,13 +46,16 @@ func BearerToken(r *http.Request) string {
 	return strings.TrimSpace(auth[len(prefix):])
 }
 
-func userFromToken(token string) (*mainStruct.WebUser, int) {
+func userFromToken(ctx context.Context, token string) (*mainStruct.WebUser, int) {
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return nil, http.StatusUnauthorized
 	}
-	user, err := HTTPTokenLookup(token)
-	if err != nil || user == nil || user.Id == 0 {
+	user, err := HTTPTokenLookup(ctx, token)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, http.StatusGatewayTimeout
+	}
+	if ctx.Err() != nil || err != nil || user == nil || user.Id == 0 {
 		return nil, http.StatusUnauthorized
 	}
 	return user, http.StatusOK

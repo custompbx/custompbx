@@ -85,7 +85,7 @@
     <section class="dash-card dash-sip">
       <header class="dash-card-header">
         <h2>{{ 'liveDashboard.sip' | transloco }}</h2>
-        <a class="cpbx-button cpbx-button--secondary" routerLink="/configuration/sofia">{{ 'navigation.sofia' | transloco }}</a>
+        <a class="cpbx-button cpbx-button--secondary" routerLink="/configuration/sofia" queryParamsHandling="preserve">{{ 'navigation.sofia' | transloco }}</a>
       </header>
       <app-tab-nav [tabs]="sipTabs" [tabKeys]="sipTabKeys" ariaLabelKey="liveDashboard.sip" [(selectedIndex)]="sipTab" />
       <div class="dash-sip-panel" role="tabpanel" [attr.aria-label]="sipTabKeys[sipTab()] | transloco">

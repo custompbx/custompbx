@@ -6,7 +6,7 @@
 .instances-pad {
   display: grid;
   grid-gap: 25px;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 2fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
   overflow: hidden;
   margin: 15px;
   padding: 2px;
@@ -14,6 +14,26 @@
 
 .subtitle {
   margin-bottom: 5px;
+}
+
+.instance-accent {
+  display: inline-block;
+  inline-size: .55em;
+  block-size: .55em;
+  border-radius: 50%;
+  margin-inline-end: .25em;
+}
+
+.instance-accent[data-accent='blue'] {
+  background-color: #4673d2;
+}
+
+.instance-accent[data-accent='teal'] {
+  background-color: #16877d;
+}
+
+.instance-accent[data-accent='plum'] {
+  background-color: #a363b5;
 }
 
 .action-pad {

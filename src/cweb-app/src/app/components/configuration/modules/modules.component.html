@@ -11,7 +11,7 @@
               <div class="module-row">
                 <div class="module-summary">
                   <button type="button" class="module-name-link"
-                    [routerLink]="['/configuration/' + escapeModuleName(module.key)]">
+                    [routerLink]="['/configuration/' + escapeModuleName(module.key)]" queryParamsHandling="preserve">
                     {{module.key}}
                   </button>
                   <div class="module-badges">
@@ -33,7 +33,7 @@
                 <div class="module-actions">
                   <div class="module-action-group" aria-label="Runtime actions">
                     <button class="module-action module-action--config cpbx-button cpbx-button--primary-outline"
-                      [routerLink]="['/configuration/' + escapeModuleName(module.key)]">
+                      [routerLink]="['/configuration/' + escapeModuleName(module.key)]" queryParamsHandling="preserve">
                       {{ 'modules.config' | transloco }}
                     </button>
                     <button class="module-action cpbx-button cpbx-button--secondary"

@@ -1,5 +1,7 @@
 import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
+import {activateInstanceWorkspace, confirmWorkspaceSwitch} from './services/instance-navigation.service';
+import {isWorkspaceRoute} from './services/instance-workspace.service';
 
 // --- Static Components (Keep imports for non-lazy components) ---
 import { LoginComponent } from './components/login/login.component';
@@ -72,7 +74,7 @@ import { GetGlobalVariablesDataService } from './services/resolve-route/get-glob
 import { GetPostLoadModulesDataService } from './services/resolve-route/get-post-load-modules-data.service';
 import { GetVoicemailDataService } from './services/resolve-route/get-voicemail-data.service';
 
-export const routes: Routes = [
+const baseRoutes: Routes = [
   // --- Static Routes ---
   {path: '', component: LoginComponent, canActivate: [AuthGuard]},
   {path: 'login', title: 'login', component: LoginComponent, canActivate: [AuthGuard]},
@@ -512,6 +514,20 @@ export const routes: Routes = [
     resolve: {reconnectUpdater: GetDirectoryUsersDataWithSubscriptionService}
   },
   {
+    path: 'instances/connection',
+    title: 'instances',
+    canActivate: [AuthGuard],
+    loadComponent: () => import('./components/instances/instance-connection.component').then(m => m.InstanceConnectionComponent),
+    resolve: {reconnectUpdater: UnsubscribeService}
+  },
+  {
+    path: 'instances/overview',
+    title: 'instances',
+    canActivate: [AuthGuard],
+    loadComponent: () => import('./components/instances/instance-overview.component').then(m => m.InstanceOverviewComponent),
+    resolve: {reconnectUpdater: UnsubscribeService}
+  },
+  {
     path: 'instances',
     title: 'instances',
     canActivate: [AuthGuard],
@@ -562,6 +578,19 @@ export const routes: Routes = [
     component: NotFoundComponent
   },
 ];
+
+export const routes: Routes = baseRoutes.map(route => {
+  if (!route.path || route.path === 'login' || route.path === '**') return route;
+  const scoped = isWorkspaceRoute(route.path);
+  return {
+    ...route,
+    canActivate: [...(route.canActivate ?? []), activateInstanceWorkspace],
+    ...(scoped ? {
+      runGuardsAndResolvers: 'paramsOrQueryParamsChange' as const,
+      canDeactivate: [confirmWorkspaceSwitch, ...(route.canDeactivate ?? [])],
+    } : {}),
+  };
+});
 
 @NgModule({
   imports: [RouterModule.forRoot(routes, {})],

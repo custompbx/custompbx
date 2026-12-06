@@ -1,0 +1,13 @@
+services:
+  custompbx:
+    environment:
+      CUSTOMPBX_XML_CURL_PASSWORD: "${CUSTOMPBX_XML_CURL_PASSWORD:?Set a shared XML Curl password in .env}"
+    ports:
+      - "${CUSTOMPBX_XML_CURL_BIND_IP:?Set the host IP reachable by FreeSWITCH in .env}:8081:8081"
+    volumes:
+      - type: bind
+        source: ./docker/xml-curl-tls
+        target: /etc/custompbx/xml-curl-tls
+        read_only: true
+        bind:
+          create_host_path: false

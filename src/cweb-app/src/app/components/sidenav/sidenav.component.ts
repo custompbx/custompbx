@@ -7,6 +7,7 @@ import {IsActiveMatchOptions, NavigationEnd, Router, RouterLink} from '@angular/
 import {filter, map, startWith} from 'rxjs/operators';
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
+import {InstanceWorkspaceService, isMonitoringWorkspaceRoute, isWorkspaceRoute} from '../../services/instance-workspace.service';
 
 @Component({
   standalone: true,
@@ -24,6 +25,7 @@ export class SidenavComponent {
 
   private userService = inject(UserService);
   private router = inject(Router);
+  readonly workspace = inject(InstanceWorkspaceService);
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -38,8 +40,23 @@ export class SidenavComponent {
     const user = this.userService.userSignal();
     // b) Perform the side effect logic
     this.user = user;
-    this.menuItems = this.getMenuItems(user?.group_id);
+    this.menuItems = this.getMenuItems(this.workspace.selection() ? this.workspace.current()?.group_id : user?.group_id);
+    if (this.workspace.selection() && this.workspace.current()?.read_only) {
+      const visible = (item: IMenuItem) => {
+        const path = item.route.replace(/^\//, '');
+        return !isWorkspaceRoute(path) || isMonitoringWorkspaceRoute(path);
+      };
+      this.menuItems = this.menuItems.map(item => ({...item, subMenu: item.subMenu?.filter(visible) ?? null}))
+        .filter(item => item.subMenu ? item.subMenu.length > 0 : visible(item));
+    }
+    if (this.workspace.selection() && this.workspace.current()?.group_id === 1 && !this.workspace.current()?.read_only) {
+      this.menuItems.push({route: '/instances/connection', icon: 'settings', name: 'settingsPage.eventSocketSettings', subMenu: null});
+    }
   });
+
+  instanceParams(route: string): Record<string, number> {
+    return isWorkspaceRoute(route.replace(/^\//, '')) ? this.workspace.linkParams() : {};
+  }
 
   isRouteActive(route: string): boolean {
     this.currentUrl();

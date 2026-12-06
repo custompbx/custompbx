@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"custompbx/mainStruct"
 	"custompbx/web"
 	"github.com/go-chi/chi/v5"
@@ -35,7 +36,7 @@ func TestResolveFileUnderRoot(t *testing.T) {
 func TestWebProtectedStaticRoutesRequireValidCookie(t *testing.T) {
 	oldLookup := web.HTTPTokenLookup
 	defer func() { web.HTTPTokenLookup = oldLookup }()
-	web.HTTPTokenLookup = func(token string) (*mainStruct.WebUser, error) {
+	web.HTTPTokenLookup = func(_ context.Context, token string) (*mainStruct.WebUser, error) {
 		if token == "valid" {
 			return &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}, nil
 		}

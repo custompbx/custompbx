@@ -1,6 +1,7 @@
 package webStruct
 
 import (
+	"context"
 	"custompbx/cfg"
 	"custompbx/mainStruct"
 	"encoding/json"
@@ -52,13 +53,18 @@ func testWebSocketContext(t *testing.T) (*WsContext, *websocket.Conn) {
 	return <-contexts, client
 }
 
+func setTestSession(connection *WsContext, userID int64, groupID int) {
+	connection.SetSession(&mainStruct.WebUser{Id: userID, GroupId: groupID}, "test-token-hash")
+}
+
 func TestHubDisconnectsQueueOverflowAndClosesOnce(t *testing.T) {
 	context, _ := testWebSocketContext(t)
 	hub := NewWsHub()
 	hub.Register(context)
+	setTestSession(context, 1, mainStruct.GetUserId())
 	context.Subscriptions.Set("event")
 	fillOutboundQueue(t, context)
-	hub.Broadcast(UserResponse{MessageType: "event"})
+	hub.Broadcast(UserResponse{MessageType: "event"}, []int{mainStruct.GetUserId()})
 	if got := hub.Metrics(); got.Active != 0 || got.QueueOverflows != 1 {
 		t.Fatalf("unexpected metrics: %+v", got)
 	}
@@ -72,6 +78,8 @@ func TestHubBroadcastDropsSlowClientAndContinues(t *testing.T) {
 	slow, _ := testWebSocketContext(t)
 	fast, _ := testWebSocketContext(t)
 	unsubscribed, _ := testWebSocketContext(t)
+	setTestSession(slow, 1, mainStruct.GetUserId())
+	setTestSession(fast, 2, mainStruct.GetUserId())
 	slow.Subscriptions.Set("event")
 	fast.Subscriptions.Set("event")
 	hub.Register(slow)
@@ -81,7 +89,7 @@ func TestHubBroadcastDropsSlowClientAndContinues(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		hub.Broadcast(UserResponse{MessageType: "event"})
+		hub.Broadcast(UserResponse{MessageType: "event"}, []int{mainStruct.GetUserId()})
 		close(done)
 	}()
 
@@ -109,7 +117,7 @@ func TestHubBroadcastConnectionBypassesSubscriptionFilter(t *testing.T) {
 	context, _ := testWebSocketContext(t)
 	hub.Register(context)
 
-	hub.Broadcast(UserResponse{MessageType: BroadcastConnection})
+	hub.Broadcast(UserResponse{MessageType: BroadcastConnection}, nil)
 
 	if len(context.send) != 1 {
 		t.Fatalf("queue length = %d, want 1", len(context.send))
@@ -141,7 +149,7 @@ func TestWaitersWithNilWebSocketCloseSafely(t *testing.T) {
 	closed := 0
 	context.onClose = func(*WsContext) { closed++ }
 
-	context.SendWaiter()
+	context.SendWaiter(nil)
 	context.ReadWaiter(func(*Message, *WsContext) {
 		t.Fatal("handler should not run without websocket")
 	})
@@ -185,8 +193,9 @@ func TestHubRegisterDuplicateIDDoesNotReplaceExistingConnection(t *testing.T) {
 	if duplicate.Enqueue(&UserResponse{MessageType: "closed"}) {
 		t.Fatal("duplicate connection was not closed")
 	}
+	setTestSession(original, 1, mainStruct.GetUserId())
 	original.Subscriptions.Set("event")
-	hub.Broadcast(UserResponse{MessageType: "event"})
+	hub.Broadcast(UserResponse{MessageType: "event"}, []int{mainStruct.GetUserId()})
 	if len(original.send) != 1 {
 		t.Fatalf("original queue length = %d, want 1", len(original.send))
 	}
@@ -197,11 +206,12 @@ func TestHubUnregisterIgnoresUnregisteredConnection(t *testing.T) {
 	hub := NewWsHub()
 	registered, _ := testWebSocketContext(t)
 	unregistered, _ := testWebSocketContext(t)
+	setTestSession(registered, 1, mainStruct.GetUserId())
 	registered.Subscriptions.Set("event")
 	hub.Register(registered)
 
 	hub.unregister(unregistered)
-	hub.Broadcast(UserResponse{MessageType: "event"})
+	hub.Broadcast(UserResponse{MessageType: "event"}, []int{mainStruct.GetUserId()})
 
 	if got := hub.Metrics(); got.Active != 1 {
 		t.Fatalf("active connections = %d, want 1", got.Active)
@@ -255,7 +265,7 @@ func TestHubShutdownClosesConnectionsAndStopsBroadcasts(t *testing.T) {
 	if got.Active != 0 || !got.ShuttingDown {
 		t.Fatalf("unexpected metrics after shutdown: %+v", got)
 	}
-	hub.Broadcast(UserResponse{MessageType: "event"})
+	hub.Broadcast(UserResponse{MessageType: "event"}, nil)
 	if after := hub.Metrics(); after.Broadcasts != got.Broadcasts {
 		t.Fatalf("broadcast counted after shutdown: before=%+v after=%+v", got, after)
 	}
@@ -274,20 +284,94 @@ func TestHubShutdownClosesConnectionsAndStopsBroadcasts(t *testing.T) {
 	}
 }
 
-func TestDashboardBroadcastRequiresAdmin(t *testing.T) {
+func TestBroadcastUsesProvidedAccessGroups(t *testing.T) {
 	hub := NewWsHub()
 	admin, _ := testWebSocketContext(t)
 	viewer, _ := testWebSocketContext(t)
-	admin.SetUser(&mainStruct.WebUser{Id: 101, GroupId: mainStruct.GetAdminId()})
-	viewer.SetUser(&mainStruct.WebUser{Id: 202, GroupId: mainStruct.GetUserId()})
+	setTestSession(admin, 101, mainStruct.GetAdminId())
+	setTestSession(viewer, 202, mainStruct.GetUserId())
 	for _, connection := range []*WsContext{admin, viewer} {
 		hub.Register(connection)
-		connection.Subscriptions.Set(GetDashboard)
+		connection.Subscriptions.Set("protected-event")
 	}
 	defer hub.Shutdown()
-	hub.Broadcast(UserResponse{MessageType: GetDashboard})
+	hub.Broadcast(UserResponse{MessageType: "protected-event"}, []int{mainStruct.GetAdminId()})
 	if len(admin.send) != 1 || len(viewer.send) != 0 {
 		t.Fatalf("unexpected dashboard deliveries: admin=%d viewer=%d", len(admin.send), len(viewer.send))
+	}
+}
+
+func TestQueuedPushUsesCurrentSessionGroup(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		group   int
+		active  bool
+		deliver bool
+	}{
+		{"current", mainStruct.GetAdminId(), true, true},
+		{"expired", 0, false, false},
+		{"role changed", mainStruct.GetUserId(), true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			hub := NewWsHub()
+			defer hub.Shutdown()
+			connection := CreateWsContext(nil)
+			setTestSession(connection, 11, mainStruct.GetAdminId())
+			connection.Subscriptions.SetPersistent("updates")
+			hub.Register(connection)
+			hub.Broadcast(UserResponse{MessageType: "updates"}, []int{mainStruct.GetAdminId()})
+			if len(connection.send) != 1 {
+				t.Fatal("authorized event was not enqueued")
+			}
+			lookup := func(_ context.Context, hash string, userID int64) (int, bool, error) {
+				if hash != "test-token-hash" || userID != 11 {
+					t.Fatal("unexpected session passed to lookup")
+				}
+				return test.group, test.active, nil
+			}
+			if delivered := connection.authorizePush(<-connection.send, lookup); delivered != test.deliver {
+				t.Fatalf("delivery permitted = %t, want %t", delivered, test.deliver)
+			}
+			if !test.deliver && (connection.Subscriptions.Get("updates") || connection.UserID() != 0) {
+				t.Fatal("inactive session retained its subscription or identity")
+			}
+		})
+	}
+}
+
+func TestRevokeSessionClearsSubscriptionsAndQueuedEventsForMatchingToken(t *testing.T) {
+	hub := NewWsHub()
+	defer hub.Shutdown()
+	requester, peer, separateSession := CreateWsContext(nil), CreateWsContext(nil), CreateWsContext(nil)
+	user := &mainStruct.WebUser{Id: 11, GroupId: mainStruct.GetUserId()}
+	requester.SetSession(user, "session-one")
+	peer.SetSession(user, "session-one")
+	separateSession.SetSession(user, "session-two")
+	for _, connection := range []*WsContext{requester, peer, separateSession} {
+		connection.Subscriptions.SetPersistent("updates")
+		hub.Register(connection)
+	}
+	hub.Broadcast(UserResponse{MessageType: "updates"}, []int{mainStruct.GetUserId()})
+	requester.SetUser(nil)
+	hub.RevokeSession("session-one")
+
+	for _, connection := range []*WsContext{requester, peer} {
+		if connection.UserID() != 0 || connection.Subscriptions.Get("updates") {
+			t.Fatal("revoked session still has an identity or subscription")
+		}
+	}
+	if hub.Metrics().Active != 2 || !separateSession.Subscriptions.Get("updates") {
+		t.Fatal("revocation affected a different token or closed the reply connection")
+	}
+	if len(requester.send) != 1 {
+		t.Fatal("test expected a push queued before revocation")
+	}
+	requester.SetSession(user, "session-three")
+	if requester.authorizePush(<-requester.send, func(context.Context, string, int64) (int, bool, error) {
+		t.Fatal("queued event from an earlier session reached the lookup")
+		return 0, false, nil
+	}) {
+		t.Fatal("a queued event from an earlier session was authorized")
 	}
 }
 
@@ -295,8 +379,8 @@ func TestHubUnicastUsesStableUserID(t *testing.T) {
 	hub := NewWsHub()
 	first, _ := testWebSocketContext(t)
 	second, _ := testWebSocketContext(t)
-	first.SetUser(&mainStruct.WebUser{Id: 101})
-	second.SetUser(&mainStruct.WebUser{Id: 202})
+	setTestSession(first, 101, mainStruct.GetUserId())
+	setTestSession(second, 202, mainStruct.GetUserId())
 	hub.Register(first)
 	hub.Register(second)
 
@@ -316,9 +400,9 @@ func TestHubUnicastDropsFullMatchingConnectionAndContinues(t *testing.T) {
 	full, _ := testWebSocketContext(t)
 	ready, _ := testWebSocketContext(t)
 	other, _ := testWebSocketContext(t)
-	full.SetUser(&mainStruct.WebUser{Id: 303})
-	ready.SetUser(&mainStruct.WebUser{Id: 303})
-	other.SetUser(&mainStruct.WebUser{Id: 404})
+	setTestSession(full, 303, mainStruct.GetUserId())
+	setTestSession(ready, 303, mainStruct.GetUserId())
+	setTestSession(other, 404, mainStruct.GetUserId())
 	hub.Register(full)
 	hub.Register(ready)
 	hub.Register(other)
@@ -376,7 +460,7 @@ func TestReadWaiterProcessesMessagesInOrder(t *testing.T) {
 
 func TestReadWaiterRejectsMalformedMessagesWithoutCallingHandler(t *testing.T) {
 	context, client := testWebSocketContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 	handled := make(chan struct{}, 1)
 	go context.ReadWaiter(func(message *Message, _ *WsContext) {
 		handled <- struct{}{}
@@ -406,7 +490,7 @@ func TestReadWaiterRejectsMalformedMessagesWithoutCallingHandler(t *testing.T) {
 
 func TestReadWaiterCorrelatesTypedPayloadErrorsToRequest(t *testing.T) {
 	context, client := testWebSocketContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 	go context.ReadWaiter(func(*Message, *WsContext) {
 		t.Error("handler was called for an invalid typed payload")
 	})

@@ -159,8 +159,9 @@ func WD(conf GeneralCfg) (config GeneralCfg, err error) {
 	if err != nil {
 		return config, err
 	}
-	file, _ := json.MarshalIndent(conf, "", "    ")
-	err = os.WriteFile(path, file, 0600)
+	configurationWrite.Lock()
+	defer configurationWrite.Unlock()
+	err = writeConfiguration(path, conf)
 	if err != nil {
 		err = fmt.Errorf("could not write config file: %w", err)
 		return config, err

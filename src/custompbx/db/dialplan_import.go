@@ -17,7 +17,7 @@ func ImportDialplanXML(instanceID, contextID int64, input xmlStruct.DialplanImpo
 	if db == nil {
 		return nil, errors.New("database unavailable")
 	}
-	tx, err := db.Begin()
+	tx, err := DataDB().Begin()
 	if err != nil {
 		return nil, err
 	}

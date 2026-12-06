@@ -11,7 +11,7 @@ import (
 
 // GetCORM initializes a custom ORM instance using the database connection from custompbx.
 func GetCORM() *customorm.CORM {
-	return customorm.Init(db.GetDB())
+	return customorm.Init(db.DataDB())
 }
 
 // GetAllFromDBAsMap retrieves all records of the specified item type from the database as a map.
@@ -58,8 +58,11 @@ func GetByIdArgContext(ctx context.Context, item interface{}, id int64) (interfa
 
 // GetByValue retrieves records from the database that match the given field names and values.
 func GetByValue(item interface{}, fieldNames map[string]bool) ([]interface{}, error) {
-	filter := createFilterFields(fieldNames)
-	return GetByValues(item, filter)
+	return GetByValueContext(context.Background(), item, fieldNames)
+}
+
+func GetByValueContext(ctx context.Context, item interface{}, fieldNames map[string]bool) ([]interface{}, error) {
+	return GetByFilteredValuesContext(ctx, item, customorm.Filters{Fields: createFilterFields(fieldNames)})
 }
 
 // GetByStructValue retrieves records from the database that match the given field names and values.
@@ -71,23 +74,16 @@ func GetByStructValue(item interface{}, fieldNames []string) ([]interface{}, err
 
 // GetByValues retrieves records from the database that match the given filter criteria.
 func GetByValues(item interface{}, filter map[string]customorm.FilterFields) ([]interface{}, error) {
-	corm := GetCORM()
-	filterStr := customorm.Filters{Fields: filter}
-	res, err := corm.GetDataByValue(item, filterStr, false)
-	if err != nil {
-		return nil, err
-	}
-	result, ok := res.([]interface{})
-	if !ok {
-		return nil, errors.New("expected []interface{}")
-	}
-	return result, nil
+	return GetByFilteredValuesContext(context.Background(), item, customorm.Filters{Fields: filter})
 }
 
 // GetByFilteredValues retrieves records from the database using a pre-defined filter structure.
 func GetByFilteredValues(item interface{}, filter customorm.Filters) ([]interface{}, error) {
-	corm := GetCORM()
-	res, err := corm.GetDataByValue(item, filter, false)
+	return GetByFilteredValuesContext(context.Background(), item, filter)
+}
+
+func GetByFilteredValuesContext(ctx context.Context, item interface{}, filter customorm.Filters) ([]interface{}, error) {
+	res, err := GetCORM().GetDataByValueContext(ctx, item, filter, false)
 	if err != nil {
 		return nil, err
 	}

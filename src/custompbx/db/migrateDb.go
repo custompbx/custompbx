@@ -5,6 +5,7 @@ import (
 	"custompbx/cfg"
 	"custompbx/mainStruct"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
 )
@@ -15,14 +16,52 @@ type schemaMigration struct {
 	apply   func(context.Context, *sql.Tx) error
 }
 
-// Keep applied migrations in order with their original IDs and names. Append
-// new steps and update the fresh-install definitions for any affected tables.
+// Keep applied migrations in order with their original IDs, names, and SQL.
+// All schema changes, including changes to CustomORM models, get a new migration.
 var schemaMigrations = []schemaMigration{
 	{1, "scope web data to FreeSWITCH instances", migrateWebInstanceOwnership},
 	{2, "update CDR pg_csv schema", migrateCDRPgCsvSchema},
 	{3, "allow Verto bindings with different security modes", migrateVertoProfileParameters},
 	{4, "add web user locales", migrateWebUserLocales},
 	{5, "hash legacy web user tokens", migrateWebUserTokens},
+	{6, "create baseline application schema", createBaselineSchema},
+	{7, "add instance presentation and access grants", createInstanceCatalogSchema},
+	{8, "isolate instance resources and extend access grants", createInstanceScope},
+	{9, "scope administrator accounts and map instance phones", createInstancePhoneMappings},
+}
+
+//go:embed schema/0006_baseline.sql
+var baselineSchemaSQL string
+
+func createBaselineSchema(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, baselineSchemaSQL)
+	return err
+}
+
+//go:embed schema/0007_instance_catalog.sql
+var instanceCatalogSQL string
+
+func createInstanceCatalogSchema(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, instanceCatalogSQL)
+	return err
+}
+
+//go:embed schema/0008_instance_scope.sql
+var instanceScopeSQL string
+
+func createInstanceScope(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, instanceScopeSQL); err != nil {
+		return err
+	}
+	return installResourcePolicies(ctx, tx)
+}
+
+//go:embed schema/0009_instance_phones.sql
+var instancePhonesSQL string
+
+func createInstancePhoneMappings(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, instancePhonesSQL)
+	return err
 }
 
 // Migrate upgrades the CustomPBX PostgreSQL database before caches and servers
@@ -32,6 +71,10 @@ func Migrate(ctx context.Context, switchName string) (int, error) {
 }
 
 func runMigrations(ctx context.Context, database *sql.DB, switchName string) (int, error) {
+	return runMigrationPlan(ctx, database, switchName, schemaMigrations)
+}
+
+func runMigrationPlan(ctx context.Context, database *sql.DB, switchName string, plan []schemaMigration) (int, error) {
 	if switchName == "" {
 		return 0, errors.New("FreeSWITCH instance name is required")
 	}
@@ -62,7 +105,7 @@ func runMigrations(ctx context.Context, database *sql.DB, switchName string) (in
 			return 0, fmt.Errorf("create schema migration journal: %w", err)
 		}
 	}
-	applied, err := appliedMigrationCount(ctx, tx)
+	applied, err := appliedMigrationCount(ctx, tx, plan)
 	if err != nil {
 		return 0, err
 	}
@@ -77,7 +120,7 @@ func runMigrations(ctx context.Context, database *sql.DB, switchName string) (in
 		return 0, fmt.Errorf("register FreeSWITCH instance: %w", err)
 	}
 
-	for _, migration := range schemaMigrations[applied:] {
+	for _, migration := range plan[applied:] {
 		if err := migration.apply(ctx, tx); err != nil {
 			return 0, fmt.Errorf("schema migration %d (%s): %w", migration.version, migration.name, err)
 		}
@@ -99,10 +142,10 @@ func runMigrations(ctx context.Context, database *sql.DB, switchName string) (in
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit migrations: %w", err)
 	}
-	return len(schemaMigrations) - applied, nil
+	return len(plan) - applied, nil
 }
 
-func appliedMigrationCount(ctx context.Context, tx *sql.Tx) (int, error) {
+func appliedMigrationCount(ctx context.Context, tx *sql.Tx, plan []schemaMigration) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT version, name FROM schema_migrations ORDER BY version`)
 	if err != nil {
 		return 0, fmt.Errorf("read schema migration journal: %w", err)
@@ -116,10 +159,10 @@ func appliedMigrationCount(ctx context.Context, tx *sql.Tx) (int, error) {
 		if err := rows.Scan(&version, &name); err != nil {
 			return 0, fmt.Errorf("read schema migration: %w", err)
 		}
-		if applied >= len(schemaMigrations) || version > schemaMigrations[len(schemaMigrations)-1].version {
+		if applied >= len(plan) || version > plan[len(plan)-1].version {
 			return 0, fmt.Errorf("database has newer schema migration %d (%s)", version, name)
 		}
-		expected := schemaMigrations[applied]
+		expected := plan[applied]
 		if version != expected.version || name != expected.name {
 			return 0, fmt.Errorf("unexpected schema migration %d (%s), expected %d (%s)", version, name, expected.version, expected.name)
 		}

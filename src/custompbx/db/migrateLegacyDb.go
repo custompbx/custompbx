@@ -10,8 +10,8 @@ import (
 )
 
 // These steps also reconcile databases created before the journal existed.
-// Legacy tables may be absent on a fresh install, where startup creates them
-// using the current definitions.
+// Legacy tables may be absent on a fresh install. The baseline migration
+// creates them in the same transaction with the reconciled definitions.
 func migrateWebInstanceOwnership(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS web_settings (
