@@ -44,6 +44,8 @@ services:
           mv "$$CUSTOMPBX_CONFIG.tmp" "$$CUSTOMPBX_CONFIG"
         fi
         exec /usr/local/bin/cpbx
+    # Reap orphaned TLS helpers from the HTTPS health check.
+    init: true
     healthcheck:
       test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8080/readyz"]
       interval: 5s

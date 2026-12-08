@@ -7,6 +7,8 @@ x-custompbx: &custompbx
     dockerfile: docker/Dockerfile
   working_dir: /var/lib/custompbx
   command: ["/usr/local/bin/cpbx"]
+  # Reap orphaned TLS helpers from the HTTPS health check.
+  init: true
   healthcheck:
     test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8080/readyz"]
     interval: 3s
