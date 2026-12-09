@@ -1,71 +1,46 @@
-<app-inner-header name="Instances" translationKey="instances.overview"></app-inner-header>
+<app-inner-header name="Instances" translationKey="instances.overview" />
 
-<section class="cpbx-form-panel cpbx-form-panel--stack instance-overview">
-  <div class="instance-overview__toolbar">
-    @if (selected(); as station) {
-      @if ((catalog()?.instances?.length ?? 0) > 1) {
-        <label class="cpbx-field cpbx-field--md">
-          <span class="cpbx-label">{{ 'navigation.instances' | transloco }}</span>
-          <select class="cpbx-select" #instancePicker (change)="choose(instancePicker.value)">
-            @for (option of catalog()?.instances; track option.id) {
-              <option [value]="option.id" [selected]="option.id === station.id">{{ option.display_name || option.name }}{{ option.display_name ? ' · ' + option.name : '' }}</option>
-            }
-          </select>
-        </label>
+<section class="instance-overview">
+  @if (workspace.options().length) {
+    <div class="instance-overview__toolbar">
+      <button type="button" class="cpbx-button cpbx-button--secondary" [disabled]="!connected()" (click)="refresh.next()">
+        {{ 'liveDashboard.refresh' | transloco }}
+      </button>
+      @if (canManagePanel()) {
+        <a class="cpbx-button cpbx-button--secondary" routerLink="/instances">{{ 'navigation.instances' | transloco }}</a>
       }
-      <button type="button" class="cpbx-button cpbx-button--primary-outline"
-        [disabled]="!connected() || overview()?.loading" (click)="refresh()">{{ 'liveDashboard.refresh' | transloco }}</button>
-    }
-    <a class="cpbx-button" routerLink="/instances">{{ 'navigation.instances' | transloco }}</a>
-  </div>
-
-  @if (selected(); as station) {
-    <h2 class="instance-overview__identity">
-      @if (station.accent) {
-        <span class="instance-accent" [attr.data-accent]="station.accent" aria-hidden="true"></span>
+    </div>
+    <div class="instance-overview__grid">
+      @for (station of workspace.options(); track station.id) {
+        @let snapshot = snapshots().get(station.id);
+        @let metrics = snapshot?.dashboard;
+        @let selected = workspace.current()?.id === station.id;
+        @let online = connected() && !snapshot?.unavailable && metrics?.services?.esl;
+        <article class="instance-summary" [class.instance-summary--selected]="selected" [attr.data-accent]="station.accent">
+          <div class="instance-summary__heading">
+            <h2>{{ station.display_name || station.name }}</h2>
+            @if (selected) { <span class="instance-summary__active">{{ 'instances.active' | transloco }}</span> }
+          </div>
+          <p class="instance-summary__status" [attr.data-state]="online ? 'online' : !connected() || snapshot ? 'offline' : 'waiting'" aria-live="polite">
+            ESL · {{ (!connected() || snapshot?.unavailable ? 'liveDashboard.disconnected' : !snapshot ? 'liveDashboard.waiting' : online ? 'liveDashboard.connected' : 'liveDashboard.disconnected') | transloco }}
+          </p>
+          <dl class="instance-summary__metrics">
+            <div><dt>{{ 'liveDashboard.activeChannels' | transloco }}</dt><dd>{{ online ? (metrics?.calls_counter?.total ?? '—') : '—' }}</dd></div>
+            <div><dt>{{ 'dashboard.answered' | transloco }}</dt><dd>{{ online ? (metrics?.calls_counter?.answered ?? '—') : '—' }}</dd></div>
+          </dl>
+          <div class="instance-summary__actions">
+            <a class="cpbx-button cpbx-button--primary-outline" routerLink="/dashboard" [queryParams]="{instance: station.id}">
+              {{ 'navigation.dashboard' | transloco }}
+            </a>
+            <a class="cpbx-button cpbx-button--secondary" routerLink="/configuration/sofia" [queryParams]="{instance: station.id}">
+              {{ 'navigation.sofia' | transloco }}
+            </a>
+            @if (station.read_only) { <small>{{ 'instances.readAccess' | transloco }}</small> }
+          </div>
+        </article>
       }
-      {{ station.display_name || station.name }}
-    </h2>
-    <app-tab-nav [tabs]="['Dashboard', 'Sofia']" [tabKeys]="['navigation.dashboard', 'navigation.sofia']"
-      ariaLabelKey="instances.overview" [selectedIndex]="section()" (selectedIndexChange)="section.set($event)"></app-tab-nav>
-    @if (!connected()) {
-      <p role="status">{{ 'instances.overviewDisconnected' | transloco }}</p>
-    } @else if (overview()?.error) {
-      <p role="status">{{ 'instances.overviewUnavailable' | transloco:{name: station.display_name || station.name} }}</p>
-    } @else if (!overview() || overview()?.loading) {
-      <p role="status">{{ 'instances.overviewLoading' | transloco:{name: station.display_name || station.name} }}</p>
-    } @else if (overview()?.dashboard; as summary) {
-      <dl class="instance-overview__metrics">
-        <div><dt>FreeSWITCH</dt><dd>{{ summary.freeswitch?.hostname || station.name }}</dd></div>
-        <div><dt>ESL</dt><dd>{{ (summary.services?.esl ? 'liveDashboard.connected' : 'liveDashboard.disconnected') | transloco }}</dd></div>
-        <div><dt>{{ 'liveDashboard.activeChannels' | transloco }}</dt><dd>{{ summary.services?.esl ? (summary.calls_counter?.total ?? '—') : '—' }}</dd></div>
-        <div><dt>{{ 'liveDashboard.environment' | transloco }}</dt><dd>{{ summary.hostname || '—' }}</dd></div>
-      </dl>
-    } @else if (overview()?.profiles; as profiles) {
-      @if (profiles.length > 0) {
-        <div class="cpbx-table-scroll">
-          <table class="cpbx-table">
-            <thead>
-              <tr><th scope="col">{{ 'instances.name' | transloco }}</th><th scope="col">{{ 'monitoring.status' | transloco }}</th></tr>
-            </thead>
-            <tbody>
-              @for (profile of profiles; track profile.id) {
-                <tr><th scope="row">{{ profile.name }}</th><td>{{ profile.state || '—' }}</td></tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <p>{{ 'liveDashboard.noSipItems' | transloco }}</p>
-      }
-    } @else {
-      <p>{{ 'instances.overviewUnavailable' | transloco:{name: station.display_name || station.name} }}</p>
-    }
-  } @else if (!connected()) {
-    <p role="status">{{ 'instances.overviewDisconnected' | transloco }}</p>
-  } @else if (catalog()?.error) {
-    <p role="status">{{ 'instances.overviewUnavailable' | transloco:{name: 'CustomPBX'} }}</p>
-  } @else if (catalog()) {
-    <p role="status">{{ 'instances.overviewNoAccess' | transloco }}</p>
+    </div>
+  } @else {
+    <p role="status">{{ (connected() ? 'instances.overviewNoAccess' : 'instances.overviewDisconnected') | transloco }}</p>
   }
 </section>

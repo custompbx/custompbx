@@ -1,18 +1,32 @@
 app-record-browser[hidden] { display: none; }
 
-.log-level { width: 7rem; }
-
-.log-preview,
+.log-stream,
 .log-message {
   font-family: ui-monospace, Consolas, monospace;
 }
 
-.record-table--wide .log-preview {
-  max-inline-size: min(36rem, 70vw);
-  min-inline-size: min(18rem, 60vw);
+.log-stream {
+  background: #10141c;
+  color: #e4e9ef;
+  font-size: .8125rem;
+  line-height: 1.45;
+  max-block-size: min(58dvh, 38rem);
+  overflow: auto;
+  padding: .5rem .65rem;
 }
+.log-stream ul { list-style: none; margin: 0; padding: 0; min-inline-size: max-content; }
+.log-line { display: block; inline-size: 100%; padding: 0 .25rem; border: 0; background: transparent; color: inherit;
+  font: inherit; text-align: start; white-space: pre; cursor: pointer; }
+.log-line:hover, .log-line:focus-visible { background: #263248; }
+.log-line:focus-visible { outline: 1px solid #aebfe0; outline-offset: -1px; }
+.log-line[data-tone='success'] { color: #75db94; }
+.log-line[data-tone='danger'] { color: #ff9396; }
+.log-line[data-tone='warning'] { color: #f0ad73; }
+.log-line[data-level='NOTICE'] { color: #8cdaed; }
+.log-line[data-level^='DEBUG'] { color: #d3d978; }
+.log-stream--wrapped ul { min-inline-size: 0; }
 
-.log-preview--wrapped,
+.log-stream--wrapped .log-line,
 .log-message--wrapped {
   overflow-wrap: anywhere;
   white-space: pre-wrap;

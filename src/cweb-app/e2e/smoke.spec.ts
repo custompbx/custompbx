@@ -36,7 +36,8 @@ test('renders Directory details and exposes edited parameter actions', async ({p
   await page.goto('directory/users');
 
   await page.getByText('1004', {exact: true}).click();
-  await expect(page.getByText('Parameters:', {exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Parameters', exact: true})).toBeVisible();
+  await expect(page.locator('app-users app-disclosure').getByText('Delete/Rename', {exact: true})).toHaveCount(0);
   const value = page.getByRole('textbox', {name: /^value$/i}).first();
   await expect(value).toBeVisible();
   await value.fill('changed-locally');
@@ -456,6 +457,7 @@ test('opens an exact SIP diagram and carries context between all three record pa
       {field: 'body', operand: 'LIKE', field_value: '%' + callId + '%'},
     ],
   });
+  await page.locator('app-logs .log-stream').getByRole('button', {name: /Related log/}).click();
   await page.locator('app-logs .record-links summary').click();
   await page.locator('app-logs .record-links').getByRole('link', {name: 'CDR'}).click();
   await expect(page).toHaveURL(/\/cweb\/cdr$/);

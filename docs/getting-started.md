@@ -190,7 +190,7 @@ docker compose -f compose.multi-instance.yml up -d --build --wait
 docker compose -f compose.multi-instance.yml exec -T custompbx cat /var/lib/custompbx/initial_admin_password
 ```
 
-Sign in as `admin`. Open **Instances → Read access**, select `freeswitch-backup`, enable access for `admin`, and then select **Manage**. Use **Instances → Edit** to give both switches recognizable display names and colors. Open **Dashboard**, select the other instance at the top of the mobile layout or in the desktop sidebar, and check that ESL is connected on both. `CUSTOMPBX_MULTI_WEB_PORT` changes the demo's browser port if `18080` is already taken.
+Sign in as `admin`. Open **Instances → Read access**, select `freeswitch-backup`, enable access for `admin`, and then select **Manage**. Use **Instances → Edit** to give both switches recognizable display names and colors. The selector next to the CustomPBX logo switches the active instance. **Instance overview** shows ESL status and active channels for both switches. `CUSTOMPBX_MULTI_WEB_PORT` changes the demo's browser port if `18080` is already taken.
 
 ### Connect your own instances
 
@@ -210,7 +210,7 @@ Sign in as `admin`. Open **Instances → Read access**, select `freeswitch-backu
 
 4. Restart the affected CustomPBX processes. In **Instances → Read access**, grant individual panel accounts access to each peer. **Read access** is for monitoring. **Management access** allows changes within the account's existing role. To register the built-in phone on the peer, associate a phone account from that instance in the same access table. The panel loads that account's existing SIP or Verto settings. An active call keeps its original connection while the rest of the panel switches.
 
-The selector stays hidden when the account can open only one instance. The chosen name, accent, and `?instance=` appear on instance pages. Changing the selection keeps the current section when the account has access to it. Dashboard, Directory, Dialplan, FreeSWITCH modules and configuration, monitoring, FS CLI, CDR, HEP, and logs use the selected station. **Settings** for accounts and the panel stay with the panel. **Instances → Event Socket settings** changes the selected station's ESL settings and requires a restart of that station's CustomPBX process. Leaving the ESL password blank keeps the current password.
+The selector stays hidden when the account can open only one instance. The header shows the selected name and accent, and `?instance=` identifies the instance in links. Changing the selection keeps the current section when the account has access to it. Dashboard, Directory, Dialplan, FreeSWITCH modules and configuration, monitoring, FS CLI, CDR, HEP, and logs use the selected station. **Settings** for accounts and the panel stay with the panel. When a managed peer is selected, **Settings → Event socket settings** edits that peer's ESL connection. Restart that station's CustomPBX process to apply the change. Leaving the peer's ESL password blank keeps the current password.
 
 The browser uses one WebSocket to the panel. The panel talks to the peer over authenticated HTTPS for requests and live events. Keep each peer's CDR source and recordings configured on that peer. The panel forwards authorized recording requests to the station that owns the CDR.
 

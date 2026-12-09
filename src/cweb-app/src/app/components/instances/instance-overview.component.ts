@@ -1,101 +1,46 @@
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {TranslocoPipe} from '@jsverse/transloco';
-import {combineLatest, concat, filter, map, merge, of, Subject, switchMap, timer, exhaustMap} from 'rxjs';
+import {combineLatest, exhaustMap, from, map, merge, mergeMap, of, scan, Subject, switchMap, timer} from 'rxjs';
 import {InnerHeaderComponent} from '../inner-header/inner-header.component';
-import {TabNavComponent} from '../tab-nav/tab-nav.component';
-import {Idashboard, Iprofile} from '../../store/dataFlow/dataFlow.reducers';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {IMessage, WsDataService} from '../../services/ws-data.service';
+import {Idashboard} from '../../store/dataFlow/dataFlow.reducers';
+import {UserService} from '../../services/user.service';
 
-interface InstanceOption {
-  id: number;
-  name: string;
-  display_name: string;
-  accent: string;
-  inspectable: boolean;
-}
-
-interface InstanceOverviewReply extends IMessage {
-  dashboard_data?: Idashboard;
-  data?: Record<string, Iprofile>;
-}
-
-interface OverviewState {
-  instanceId: number;
-  section: number;
-  loading?: boolean;
-  error?: boolean;
+interface OverviewSnapshot {
   dashboard?: Idashboard;
-  profiles?: Iprofile[];
+  unavailable: boolean;
 }
 
 @Component({
   selector: 'app-instance-overview',
   standalone: true,
-  imports: [InnerHeaderComponent, RouterLink, TabNavComponent, TranslocoPipe],
+  imports: [InnerHeaderComponent, RouterLink, TranslocoPipe],
   templateUrl: './instance-overview.component.html',
-  styleUrls: ['./instance-overview.component.css', './instances.component.css'],
+  styleUrl: './instance-overview.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InstanceOverviewComponent {
   private readonly ws = inject(WsDataService);
-  private readonly refreshRequests = new Subject<void>();
-  private readonly chosenId = signal<number | null>(null);
-
-  readonly section = signal(0);
+  private readonly user = inject(UserService);
+  readonly workspace = inject(InstanceWorkspaceService);
+  readonly refresh = new Subject<void>();
   readonly connected = toSignal(this.ws.status, {initialValue: false});
-  readonly catalog = toSignal(this.ws.status.pipe(
-    filter(Boolean),
-    switchMap(() => this.ws.getAvailableInstances()),
-    map(response => ({
-      localId: response.id,
-      instances: Array.isArray(response.data) ? (response.data as InstanceOption[]).filter(entry => entry.inspectable) : [],
-      error: Boolean(response.error),
-    })),
-  ));
-  readonly selected = computed(() => {
-    const catalog = this.catalog();
-    if (!catalog) return undefined;
-    const id = this.chosenId();
-    if (id !== null) return catalog.instances.find(entry => entry.id === id);
-    return catalog.instances.find(entry => entry.id === catalog.localId) ?? catalog.instances[0];
-  });
+  readonly canManagePanel = () => this.user.userSignal()?.group_id === 1;
 
-  private readonly snapshot = toSignal(combineLatest([
-    toObservable(this.selected),
-    toObservable(this.section),
-    this.ws.status,
-  ]).pipe(
-    switchMap(([instance, section, connected]) => {
-      if (!instance || !connected) return of(undefined);
-      const instanceId = instance.id;
-      const method = section === 0 ? '[Dashboard]' : '[Config] Get_sofia_profiles';
-      const refresh = section === 0 ? timer(0, 10000) : of(0);
-      return concat(
-        of<OverviewState>({instanceId, section, loading: true}),
-        merge(refresh, this.refreshRequests).pipe(
-          exhaustMap(() => this.ws.readInstanceOverview(method, instanceId)),
-          map((response: InstanceOverviewReply): OverviewState => {
-            if (response.error || response.instance_id !== instanceId) return {instanceId, section, error: true};
-            return section === 0
-              ? {instanceId, section, dashboard: response.dashboard_data}
-              : {instanceId, section, profiles: Object.values(response.data ?? {})};
-          }),
-        ),
-      );
-    }),
-  ));
-  readonly overview = computed(() => {
-    const snapshot = this.snapshot();
-    return snapshot?.instanceId === this.selected()?.id && snapshot?.section === this.section() ? snapshot : undefined;
-  });
-
-  choose(id: string): void {
-    this.chosenId.set(Number(id));
-  }
-
-  refresh(): void {
-    this.refreshRequests.next();
-  }
+  readonly snapshots = toSignal(combineLatest([toObservable(this.workspace.options), this.ws.status]).pipe(
+    switchMap(([stations, connected]) => connected ? merge(timer(0, 10000), this.refresh).pipe(
+      exhaustMap(() => from(stations).pipe(mergeMap(station => this.ws.readInstanceOverview(station.id).pipe(
+        map((response: IMessage & {dashboard_data?: Idashboard}) => ({
+          id: station.id,
+          dashboard: response.dashboard_data,
+          unavailable: !!response.error || !response.dashboard_data,
+        })),
+      ), 4))),
+      scan((snapshots, {id, dashboard, unavailable}) => new Map(snapshots).set(id, {dashboard, unavailable}),
+        new Map<number, OverviewSnapshot>()),
+    ) : of(new Map<number, OverviewSnapshot>())),
+  ), {initialValue: new Map<number, OverviewSnapshot>()});
 }

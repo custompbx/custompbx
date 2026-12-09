@@ -15,9 +15,6 @@
     <aside id="primary-navigation" class="app-sidebar" [class.app-sidebar--open]="!compact() || menuOpen"
       [inert]="compact() && !menuOpen"
       [attr.aria-label]="'common.mainNavigation' | transloco">
-      @if (!compact()) {
-        <app-workspace-picker class="sidebar-workspace"></app-workspace-picker>
-      }
       <nav class="menu-sidenav">
         <app-sidenav [collapsed]="!compact() && !menuOpen"></app-sidenav>
       </nav>
@@ -30,21 +27,6 @@
       }
     }
     <main class="app-main" [inert]="workspace.switching()">
-      @if (workspace.selection(); as selected) {
-        @if (workspace.options().length > 1 || selected.instanceId !== workspace.localId()) {
-          <div class="workspace-context" [attr.data-accent]="workspace.current()?.accent" aria-live="polite">
-            <strong>{{ selected.name }}</strong>
-            @if (workspace.current()?.read_only) {
-              <span>{{ 'instances.readAccess' | transloco }}</span>
-            }
-            @if (workspace.status()?.available === false) {
-              <span>{{ 'instances.overviewUnavailable' | transloco:{name: selected.name} }}</span>
-            } @else if (workspace.status()?.esl === false) {
-              <span>{{ 'liveDashboard.heartbeat_offline' | transloco }}</span>
-            }
-          </div>
-        }
-      }
       <router-outlet (activate)="onRouterOutletActivate($event)"></router-outlet>
     </main>
   </div>

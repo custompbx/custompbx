@@ -18,7 +18,6 @@ import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocaleService} from '../../i18n/locale.service';
 import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
-import {ViewportService} from '../../services/viewport.service';
 import {WorkspacePickerComponent} from '../instances/workspace-picker.component';
 import {
   selectHeaderPhoneHidden,
@@ -52,7 +51,6 @@ export class HeaderComponent implements OnDestroy {
   private store = inject(Store<AppState>);
   public readonly localeService = inject(LocaleService);
   readonly workspace = inject(InstanceWorkspaceService);
-  readonly compact = inject(ViewportService).compactNavigation;
   public readonly startPhone = this.store.selectSignal(selectHeaderPhoneStarted);
   public readonly hidePhone = this.store.selectSignal(selectHeaderPhoneHidden);
 

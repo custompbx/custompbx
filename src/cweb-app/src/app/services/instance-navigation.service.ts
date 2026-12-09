@@ -68,16 +68,20 @@ export class InstanceNavigationService {
   activate(route: ActivatedRouteSnapshot): Observable<boolean | UrlTree> {
     return this.catalog().pipe(
       switchMap(() => {
-        const active = isWorkspaceRoute(route.routeConfig?.path);
+        const path = route.routeConfig?.path;
+        const active = isWorkspaceRoute(path);
         const requested = route.queryParamMap.get('instance');
         const explicit = requested === null ? null : Number(requested);
         const options = this.workspace.options();
         const home = this.workspace.localId();
-        const preferred = active ? explicit ?? home : this.workspace.current()?.id ?? home;
+        const preferred = active ? explicit ?? home : explicit ?? this.workspace.current()?.id ?? home;
         const station = options.find(item => item.id === preferred)
           ?? (explicit === null ? options[0] : undefined);
-        if (active && this.workspace.configured() && (!station || (station.read_only && !isMonitoringWorkspaceRoute(route.routeConfig?.path)))) {
+        if (path === 'settings' && explicit !== null && !station) {
           return of(this.router.createUrlTree(['/instances/overview']));
+        }
+        if (active && this.workspace.configured() && (!station || (station.read_only && !isMonitoringWorkspaceRoute(route.routeConfig?.path)))) {
+          return of(this.router.createUrlTree(['/instances/overview'], {queryParams: station ? {instance: station.id} : {}}));
         }
         if (this.workspace.configured() &&
           (station?.id !== this.workspace.current()?.id || active !== this.workspace.isWorkspacePage())) {
@@ -108,13 +112,18 @@ export class InstanceNavigationService {
 
   change(id: number): Promise<boolean> {
     if (!this.workspace.options().some(station => station.id === id)) return Promise.resolve(false);
-    const url = this.workspace.isWorkspacePage() ? this.router.parseUrl(this.router.url) : this.router.createUrlTree(['/dashboard']);
+    const url = this.router.parseUrl(this.router.url);
+    const path = url.root.children['primary']?.segments.map(segment => segment.path).join('/');
+    if (!this.workspace.isWorkspacePage() && path !== 'settings' && path !== 'instances/overview') {
+      return this.router.navigate(['/dashboard'], {queryParams: {instance: id}});
+    }
     url.queryParams = {...url.queryParams, instance: id};
     return this.router.navigateByUrl(url);
   }
 
   confirmSwitch(component: unknown, from: ActivatedRouteSnapshot, to: ActivatedRouteSnapshot): boolean | Observable<boolean> {
-    if (!isWorkspaceRoute(to.routeConfig?.path) || (component && typeof component === 'object' && 'confirmLeave' in component)) {
+    if (from.routeConfig?.path === 'fs-cli' || (!isWorkspaceRoute(to.routeConfig?.path) && to.routeConfig?.path !== 'settings') ||
+      (component && typeof component === 'object' && 'confirmLeave' in component)) {
       return true;
     }
     const nextId = Number(to.queryParamMap.get('instance') ?? this.workspace.localId());

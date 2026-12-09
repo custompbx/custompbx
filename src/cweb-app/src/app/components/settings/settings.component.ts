@@ -1,4 +1,4 @@
-import { Component, inject, effect, viewChild } from '@angular/core';
+import { Component, computed, inject, effect, viewChild } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Store } from '@ngrx/store';
@@ -72,6 +72,8 @@ import {
 } from '../../store/settings/settings.selectors';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {operationMetadata} from '../../services/operation-feedback';
+import {InstanceConnectionComponent} from '../instances/instance-connection.component';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {
   selectDirectoryDomains,
   selectDirectoryError,
@@ -80,7 +82,7 @@ import {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, ResizeInputDirective, CpbxSelectDirective, TabNavComponent, DisclosureComponent, IconComponent, AddNameFormComponent, TranslocoPipe, InstanceConnectionComponent],
   selector: 'app-settings',
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.css']
@@ -98,6 +100,16 @@ export class SettingsComponent {
   private _snackBar = inject(ToastService);
   private localeService = inject(LocaleService);
   private readonly connectionsForm = viewChild<NgForm>('sets');
+  private readonly instanceConnection = viewChild(InstanceConnectionComponent);
+  readonly workspace = inject(InstanceWorkspaceService);
+  readonly remoteInstance = computed(() => {
+    const station = this.workspace.current();
+    return station && station.id !== this.workspace.localId() ? station : undefined;
+  });
+
+  workspaceSaveAction() {
+    return this.connectionsForm()?.dirty ? undefined : this.instanceConnection()?.workspaceSaveAction();
+  }
 
   formatDate(value: Date | number | string): string {
     return this.localeService.formatDate(value, {

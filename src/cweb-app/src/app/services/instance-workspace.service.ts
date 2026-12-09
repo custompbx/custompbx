@@ -25,7 +25,7 @@ export const selectWorkspaceEvent = '[Instance] Select';
 
 export function isWorkspaceRoute(path: string | undefined): boolean {
   return Boolean(path && (path === 'dashboard' || path === 'cdr' || path === 'logs' || path === 'hep' ||
-    path === 'fs-cli' || path === 'global-variables' || path === 'instances/connection' ||
+    path === 'fs-cli' || path === 'global-variables' ||
     /^(directory|configuration|dialplan|monitoring)\//.test(path)));
 }
 

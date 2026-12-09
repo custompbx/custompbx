@@ -1,5 +1,16 @@
 <app-inner-header name="Settings" translationKey="header.settings" [loadCounter]="loadCounter()"></app-inner-header>
 <div class="component-inner">
+  @if (remoteInstance(); as remote) {
+    @if (remote.group_id === 1 && !remote.read_only) {
+      @for (station of [remote]; track station.id) {
+        <app-disclosure [compact]="true" [expanded]="true">
+          <span disclosureTitle>{{ 'settingsPage.eventSocketSettings' | transloco }}</span>
+          <span disclosureDescription>{{ station.display_name || station.name }}</span>
+          <app-instance-connection [instanceId]="station.id" [instanceName]="station.display_name || station.name" />
+        </app-disclosure>
+      }
+    }
+  }
   <app-disclosure (opened)="getConnectionsSettings()">
     <span disclosureTitle>{{ 'settingsPage.connectionsSettings' | transloco }}</span>
     <span disclosureDescription>{{ 'common.clickDetails' | transloco }}</span>
@@ -7,6 +18,7 @@
     <form #sets="ngForm" (ngSubmit)="onSubmit(sets)" ngNativeValidate class="full-form"
           [attr.aria-busy]="savingConnections() > 0">
       <fieldset class="connection-fields" [disabled]="savingConnections() > 0">
+      @if (!remoteInstance()) {
       <div class="setting">
         <div class="setting-title">
           <h3>ESL</h3>
@@ -37,6 +49,7 @@
               </div>
             }
           </div>
+      }
           <div class="setting">
             <div class="setting-title">
               <h3>{{ 'settingsPage.database' | transloco }}</h3>

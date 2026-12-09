@@ -33,13 +33,14 @@ test('saves the local instance name and accent without changing its technical na
   await expectHealthyPage(page, errors);
 });
 
-test('switches read-only Sofia and dashboard snapshots on the same socket', async ({page}) => {
+test('compares instance health and opens Sofia on the corresponding station', async ({page}) => {
   const errors = collectBrowserErrors(page);
   const local = {id: 1, name: 'fs-a1', display_name: 'Office PBX', inspectable: true, enabled: true};
-  const remote = {id: 2, name: 'fs-b2', display_name: 'Standby PBX', inspectable: true, enabled: true};
+  const remote = {id: 2, name: 'fs-b2', display_name: 'Standby PBX', inspectable: true, enabled: true, read_only: true};
   const socket = await installMockWebSocket(page, {
     GetInstances: {id: 1, fs_instances: {1: local, 2: remote}, peer_instance_ids: [2]},
-    GetAvailableInstances: {id: 1, data: [local, remote]},
+    GetAvailableInstances: {id: 1, data: [local, remote], workspace_events: ['[Dashboard]', '[Config] Get_sofia_profiles']},
+    '[Dashboard]': {dashboard_data: {services: {esl: true}, calls_counter: {total: 8}}},
     GetInstanceReaders: {data: [{id: 4, login: 'operator', allowed: false}]},
   });
   await login(page);
@@ -52,24 +53,20 @@ test('switches read-only Sofia and dashboard snapshots on the same socket', asyn
   await expect(page.getByText('Saved for Standby PBX.')).toBeVisible();
   await expect(page.getByRole('button', {name: 'operator · Disable'})).toBeEnabled();
 
-  socket.replyNext('[Dashboard]', {instance_id: 1, dashboard_data: {freeswitch: {hostname: 'office-node'}, services: {esl: true}}});
+  const holdOffice = socket.holdNext('[Dashboard]');
+  socket.replyNext('[Dashboard]', {dashboard_data: {services: {esl: false}, calls_counter: {total: 0}}});
   await page.getByRole('link', {name: 'Instance overview'}).click();
-  await expect(page.getByText('office-node')).toBeVisible();
-  const sofia = '[Config] Get_sofia_profiles';
-  const release = socket.holdNext(sofia);
-  socket.replyNext(sofia, {instance_id: 1, data: {1: {id: 1, name: 'office-sip', state: 'RUNNING'}}});
-  await page.getByRole('tab', {name: 'Sofia', exact: true}).click();
-  await expect.poll(() => socket.received.find(message => message.event === sofia && message.data?.['instance_id'] === 1)).toBeTruthy();
-
-  socket.replyNext(sofia, {instance_id: 2, data: {1: {id: 1, name: 'standby-sip', state: 'RUNNING'}}});
-  await page.locator('.instance-overview select').selectOption('2');
-  await expect(page.getByRole('rowheader', {name: 'standby-sip'})).toBeVisible();
-  release();
-  await expect(page.getByRole('rowheader', {name: 'office-sip'})).toHaveCount(0);
-  await expect(page.getByRole('rowheader', {name: 'standby-sip'})).toBeVisible();
-  socket.replyNext('[Dashboard]', {instance_id: 2, dashboard_data: {freeswitch: {hostname: 'standby-node'}, services: {esl: true}}});
-  await page.getByRole('tab', {name: 'Dashboard', exact: true}).click();
-  await expect(page.getByText('standby-node')).toBeVisible();
+  const standby = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Standby PBX'})});
+  const office = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Office PBX'})});
+  await expect(standby.getByText('ESL · Connected')).toBeVisible();
+  await expect(standby.getByText('8', {exact: true})).toBeVisible();
+  holdOffice();
+  await expect(office.getByText('ESL · Disconnected')).toBeVisible();
+  await expect(page.getByRole('combobox', {name: 'Instances', exact: true})).toHaveCount(1);
+  await standby.getByRole('link', {name: 'Sofia'}).click();
+  await expect(page).toHaveURL(/\/configuration\/sofia\?instance=2$/);
+  await expect.poll(() => socket.received.some(message =>
+    message.event === '[Config] Get_sofia_profiles' && message.data?.['instance_id'] === 2)).toBe(true);
   await expectHealthyPage(page, errors);
 });
 
@@ -92,7 +89,7 @@ test('switches the regular dashboard and rejects push events from an older works
   expect(officeRequest).toBeTruthy();
   const opened = socket.connectionCount;
   socket.replyNext('[Dashboard]', {dashboard_data: dashboard('standby-node')});
-  await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('2');
+  await page.locator('app-header').getByRole('combobox', {name: 'Instances', exact: true}).selectOption('2');
   await expect(page).toHaveURL(/\/dashboard\?instance=2$/);
   await expect(page.locator('.dash-switch').getByText('standby-node')).toBeVisible();
   expect(socket.connectionCount).toBe(opened);
@@ -113,31 +110,32 @@ test('switches the regular dashboard and rejects push events from an older works
 test('keeps the previous station selected until an ESL draft is saved', async ({page}) => {
   const local = {id: 1, name: 'fs-a1', display_name: 'Office PBX', inspectable: true, group_id: 1};
   const remote = {id: 2, name: 'fs-b2', display_name: 'Standby PBX', inspectable: true, group_id: 1};
-  const office = {host: 'office-node', port: 8021, timeout: 10, collect_logs: 7};
-  const standby = {...office, host: 'standby-node'};
+  const standby = {host: 'standby-node', port: 8021, timeout: 10, collect_logs: 7};
   const socket = await installMockWebSocket(page, {
     GetAvailableInstances: {id: 1, data: [local, remote], workspace_events: ['GetInstanceConnection', 'SetInstanceConnection']},
     '[Instance] Select': {peer_available: true, daemon: {esl_connection: true}},
-    GetInstanceConnection: {data: office},
+    GetInstanceConnection: {data: standby},
   });
   await page.setViewportSize({width: 390, height: 844});
   await login(page);
-  await page.goto('instances/connection');
-  const host = page.locator('input[name=host]');
-  await expect(host).toHaveValue('office-node');
-  await host.fill('new-office-node');
-  await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('2');
+  await page.goto('instances/connection?instance=2');
+  await expect(page).toHaveURL(/\/settings\?instance=2$/);
+  const host = page.locator('app-instance-connection input[name=host]');
+  await expect(host).toHaveValue('standby-node');
+  await host.fill('new-standby-node');
+  await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('1');
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Office PBX');
   await expect(dialog).toContainText('Standby PBX');
   const release = socket.holdNext('SetInstanceConnection');
-  socket.replyNext('SetInstanceConnection', {data: {...office, host: 'new-office-node'}});
-  socket.replyNext('GetInstanceConnection', {data: standby});
+  socket.replyNext('SetInstanceConnection', {data: {...standby, host: 'new-standby-node'}});
   await dialog.getByRole('button', {name: 'Save', exact: true}).click();
   await expect.poll(() => socket.received.find(message => message.event === 'SetInstanceConnection')?.data)
-    .toMatchObject({instance_id: 1, payload: {freeswitch: {esl: {host: 'new-office-node'}}}});
-  await expect(page).toHaveURL(/\/instances\/connection$/);
+    .toMatchObject({instance_id: 2, payload: {freeswitch: {esl: {host: 'new-standby-node'}}}});
+  await expect(page).toHaveURL(/\/settings\?instance=2$/);
   release();
-  await expect(host).toHaveValue('standby-node');
-  await expect(page).toHaveURL(/\/instances\/connection\?instance=2$/);
+  await expect(host).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\?instance=1$/);
+  await page.goto('settings?instance=99');
+  await expect(page).toHaveURL(/\/instances\/overview$/);
 });

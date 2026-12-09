@@ -24,9 +24,8 @@
             <header class="cpbx-card__header"><p class="cpbx-card__subtitle">{{'directory.domainLabel' | transloco: {name: domain.value.name} }}</p></header>
             <div class="cpbx-card__content">
               @for (group of onlyValuesByParent(groupList(), Number(domain.key)); track group.id) {
-                <app-disclosure (opened)="getDetails(group.id)" (closed)="clearDetails(group.id)">
+                <app-disclosure [compact]="true" (opened)="getDetails(group.id)" (closed)="clearDetails(group.id)">
                   <span disclosureTitle>{{group.name}}</span>
-                  <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
                   <button class="group-manage-button cpbx-button cpbx-button--secondary"
                     (click)="manageGroup[group.id]=!manageGroup[group.id]">
                     {{manageGroup[group.id] ? ('common.actions.done' | transloco) : ('common.actions.manage' | transloco)}}

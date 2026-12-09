@@ -1,5 +1,5 @@
-import { NgModule } from '@angular/core';
-import { Routes, RouterModule } from '@angular/router';
+import { inject, NgModule } from '@angular/core';
+import { Router, Routes, RouterModule } from '@angular/router';
 import {activateInstanceWorkspace, confirmWorkspaceSwitch} from './services/instance-navigation.service';
 import {isWorkspaceRoute} from './services/instance-workspace.service';
 
@@ -515,10 +515,7 @@ const baseRoutes: Routes = [
   },
   {
     path: 'instances/connection',
-    title: 'instances',
-    canActivate: [AuthGuard],
-    loadComponent: () => import('./components/instances/instance-connection.component').then(m => m.InstanceConnectionComponent),
-    resolve: {reconnectUpdater: UnsubscribeService}
+    redirectTo: ({queryParams}) => inject(Router).createUrlTree(['/settings'], {queryParams}),
   },
   {
     path: 'instances/overview',
@@ -580,12 +577,12 @@ const baseRoutes: Routes = [
 ];
 
 export const routes: Routes = baseRoutes.map(route => {
-  if (!route.path || route.path === 'login' || route.path === '**') return route;
+  if (!route.path || route.redirectTo || route.path === 'login' || route.path === '**') return route;
   const scoped = isWorkspaceRoute(route.path);
   return {
     ...route,
     canActivate: [...(route.canActivate ?? []), activateInstanceWorkspace],
-    ...(scoped ? {
+    ...(scoped || route.path === 'settings' || route.path === 'instances/overview' ? {
       runGuardsAndResolvers: 'paramsOrQueryParamsChange' as const,
       canDeactivate: [confirmWorkspaceSwitch, ...(route.canDeactivate ?? [])],
     } : {}),

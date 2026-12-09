@@ -17,7 +17,6 @@ import {ToastService} from './services/toast.service';
 import {LocaleService} from './i18n/locale.service';
 import {WsErrorMessageService} from './services/ws-error-message.service';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
-import {WorkspacePickerComponent} from './components/instances/workspace-picker.component';
 import {InstanceWorkspaceService} from './services/instance-workspace.service';
 import {InstanceNavigationService} from './services/instance-navigation.service';
 
@@ -27,7 +26,7 @@ export function isUncorrelatedWsError(message: IMessage): boolean {
 
 @Component({
   standalone: true,
-  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent, TranslocoPipe, WorkspacePickerComponent],
+  imports: [RouterOutlet, SidenavComponent, ServiceStatusComponent, HeaderComponent, ConversationsComponent, ToastContainerComponent, ConfirmationDialogComponent, TranslocoPipe],
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.css']

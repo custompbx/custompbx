@@ -172,7 +172,8 @@ export class WsDataService {
     return this.workspace.recovered;
   }
 
-  readInstanceOverview(method: '[Dashboard]' | '[Config] Get_sofia_profiles', instanceId: number): Observable<IMessage> {
+  readInstanceOverview(instanceId: number): Observable<IMessage> {
+    const method = '[Dashboard]';
     return this.request(method, {instance_id: instanceId}, method, 'instances', () => false);
   }
 
@@ -236,7 +237,7 @@ export class WsDataService {
         if (response?.error && reportFailure(response)) {
           this.failureMessages.next({...response, instance_id: response.instance_id ?? workspace?.instanceId} as WsFailure);
         }
-        if (workspace && !response?.error && this.workspace.isWorkspaceEvent(method) && !isSafeReadOperation(method)) {
+        if (workspace && scope !== 'fscli' && !response?.error && this.workspace.isWorkspaceEvent(method) && !isSafeReadOperation(method)) {
           this.scopedWrites.next(workspace);
         }
       }),

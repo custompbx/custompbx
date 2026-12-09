@@ -43,8 +43,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: .875rem;
-  padding: .75rem 0 1.25rem;
+  gap: .625rem;
+  padding: 0 0 .75rem;
   width: 100%;
 }
 
@@ -56,9 +56,9 @@
 
 .directory-user-settings {
   display: grid;
-  gap: .75rem;
+  gap: .55rem;
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 38rem);
+  width: min(100%, 28rem);
 }
 
 .directory-user-setting {
@@ -71,6 +71,7 @@
 
 .directory-user-setting .cpbx-field {
   width: 100%;
+  max-inline-size: none;
 }
 
 .xml-area {
@@ -96,20 +97,4 @@
   .directory-user-settings {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-details.directory-user-actions {
-  margin: var(--cpbx-space-4);
-}
-
-details.directory-user-actions > summary {
-  color: var(--cpbx-primary);
-  cursor: pointer;
-}
-
-.directory-user-actions__controls {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cpbx-space-3);
-  padding-block-start: var(--cpbx-space-3);
 }

@@ -44,21 +44,6 @@
   display: none;
 }
 
-.sidebar-workspace { margin: .55rem .6rem; }
-.app-shell--collapsed .sidebar-workspace { display: none; }
-.workspace-context {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .35rem .75rem;
-  padding: .3rem .6rem;
-  margin-block-end: .5rem;
-  border-inline-start: .2rem solid var(--workspace-accent, transparent);
-  overflow-wrap: anywhere;
-}
-.workspace-context[data-accent='blue'] { --workspace-accent: #4673d2; }
-.workspace-context[data-accent='teal'] { --workspace-accent: #16877d; }
-.workspace-context[data-accent='plum'] { --workspace-accent: #a363b5; }
-
 .nav-backdrop { display: none; }
 
 @media (max-width: 1023px) {

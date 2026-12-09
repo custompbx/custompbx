@@ -56,3 +56,37 @@ test('keeps manual FS_CLI entry and long output usable without the catalog', asy
   expect(ws.received.find(message => message.event === run)?.data?.['name']).toBe('custom_inspect tenant');
   await expectHealthyPage(page, errors);
 });
+
+test('loads the FS_CLI catalog when the selected station connects without a page reload', async ({page}) => {
+  const ws = await installMockWebSocket(page, {
+    GetAvailableInstances: {id: 1, data: [
+      {id: 1, name: 'office', inspectable: true, group_id: 1},
+      {id: 2, name: 'standby', inspectable: true, group_id: 1},
+    ], workspace_events: [catalog, run]},
+    '[Instance] Select': {peer_available: true, daemon: {esl_connection: false}},
+    [catalog]: {data: [{name: 'status', module: 'mod_commands'}]},
+    [run]: {response: 'FreeSWITCH is running.'},
+  });
+  await login(page);
+  await page.getByRole('link', {name: 'FS_CLI', exact: true}).click();
+  const socketCount = ws.connectionCount;
+  await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('2');
+  await expect(page).toHaveURL(/\/fs-cli\?instance=2$/);
+  const input = page.getByRole('combobox', {name: 'Command', exact: true});
+  await input.fill('sta');
+  await expect(page.getByText('The FreeSWITCH command list is unavailable.')).toBeVisible();
+  const selection = ws.received.findLast(message => message.event === '[Instance] Select' && message.data?.['instance_id'] === 2);
+  expect(selection).toBeTruthy();
+  ws.pushWorkspace({MessageType: '[Instance] Status', instance_id: 2, subscription_id: selection?.data?.['subscription_id'],
+    peer_available: true, daemon: {esl_connection: true}});
+  await expect(page.getByRole('option', {name: /^status\b/})).toBeVisible();
+  await input.fill('status');
+  await input.press('Enter');
+  await expect(page.getByRole('region', {name: 'Command output'})).toHaveText('FreeSWITCH is running.');
+  expect(ws.received.find(message => message.event === run)?.data).toMatchObject({instance_id: 2, name: 'status'});
+  await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('1');
+  await expect(page).toHaveURL(/\/fs-cli\?instance=1$/);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByText('Saved for standby.')).toHaveCount(0);
+  expect(ws.connectionCount).toBe(socketCount);
+});

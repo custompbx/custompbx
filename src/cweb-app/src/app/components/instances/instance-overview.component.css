@@ -1,26 +1,32 @@
-.instance-overview__toolbar,
-.instance-overview__metrics {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--cpbx-space-md, 1rem);
-}
+.instance-overview { padding: var(--cpbx-page-gutter); }
+.instance-overview__toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-end: 1rem; }
+.instance-overview__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
 
-.instance-overview__identity {
-  margin: 0;
-  overflow-wrap: anywhere;
+.instance-summary {
+  --instance-accent: var(--cpbx-primary);
+  display: grid;
+  align-content: start;
+  gap: .85rem;
+  padding: 1.15rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-panel-radius);
+  background: var(--cpbx-surface);
+  min-inline-size: 0;
 }
-
-.instance-overview__metrics div {
-  min-inline-size: 8rem;
-}
-
-.instance-overview__metrics dd {
-  margin: 0.25rem 0 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.instance-overview td {
-  overflow-wrap: anywhere;
-}
+.instance-summary[data-accent='blue'] { --instance-accent: #4673d2; }
+.instance-summary[data-accent='teal'] { --instance-accent: #16877d; }
+.instance-summary[data-accent='plum'] { --instance-accent: #a363b5; }
+.instance-summary--selected { border-color: var(--instance-accent); }
+.instance-summary__heading { display: flex; gap: .5rem .75rem; align-items: baseline; flex-wrap: wrap; }
+.instance-summary h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.instance-summary__active { color: var(--instance-accent); font-size: .75rem; font-weight: 600; }
+.instance-summary__status { display: flex; align-items: center; gap: .45rem; color: var(--cpbx-text-muted); margin: 0; font-size: .875rem; }
+.instance-summary__status::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.instance-summary__status[data-state='online'] { color: #16704a; }
+.instance-summary__status[data-state='offline'] { color: #ab2d2d; }
+.instance-summary__metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; padding-block: .7rem; border-block: 1px solid var(--cpbx-border); margin: 0; }
+.instance-summary__metrics dt { color: var(--cpbx-text-muted); font-size: .8rem; }
+.instance-summary__metrics dd { margin: .15rem 0 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.instance-summary__actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.instance-overview a { text-decoration: none; }
+.instance-summary__actions small { color: var(--cpbx-text-muted); }

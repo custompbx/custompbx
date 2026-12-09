@@ -49,9 +49,6 @@ export class SidenavComponent {
       this.menuItems = this.menuItems.map(item => ({...item, subMenu: item.subMenu?.filter(visible) ?? null}))
         .filter(item => item.subMenu ? item.subMenu.length > 0 : visible(item));
     }
-    if (this.workspace.selection() && this.workspace.current()?.group_id === 1 && !this.workspace.current()?.read_only) {
-      this.menuItems.push({route: '/instances/connection', icon: 'settings', name: 'settingsPage.eventSocketSettings', subMenu: null});
-    }
   });
 
   instanceParams(route: string): Record<string, number> {

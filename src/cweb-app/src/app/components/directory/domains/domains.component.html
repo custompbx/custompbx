@@ -21,13 +21,11 @@
     }
     @if (onlyValues(domainsList())?.length) {
       <section class="cpbx-card">
-        <header class="cpbx-card__header"><h2 class="cpbx-card__title">{{'navigation.domains' | transloco}}</h2></header>
         <div class="cpbx-card__content">
           <div class="domains-list">
             @for (domain of onlyValues(domainsList()); track trackByFnId($index, domain)) {
-              <app-disclosure (opened)="getDetails(domain.id)" (closed)="clearDetails(domain.id)">
+              <app-disclosure [compact]="true" (opened)="getDetails(domain.id)" (closed)="clearDetails(domain.id)">
                 <span disclosureTitle>{{domain.name}}</span>
-                <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
                 @if (listDetails()[domain.id] && (listDetails()[domain.id].parameters || listDetails()[domain.id].variables)) {
                   <button class="domains-copy-button cpbx-button cpbx-button--secondary" (click)="copy(domain.id)">
                     {{'common.actions.copy' | transloco}}
