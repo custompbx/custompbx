@@ -8,11 +8,10 @@ import {UpdateInstanceDescription} from '../../store/instances/instances.actions
 import {FormsModule} from '@angular/forms';
 import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TabNavComponent} from '../tab-nav/tab-nav.component';
-import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {RouterLink} from '@angular/router';
 import {InstanceReadAccessComponent} from './instance-read-access.component';
-import {InstanceNavigationService} from '../../services/instance-navigation.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {
   selectCurrentInstanceId,
@@ -30,7 +29,7 @@ interface InstanceForm {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, InnerHeaderComponent, TabNavComponent, IconComponent, TranslocoPipe, RouterLink, InstanceReadAccessComponent],
+  imports: [CommonModule, FormsModule, InnerHeaderComponent, TabNavComponent, TranslocoPipe, RouterLink, InstanceReadAccessComponent],
   selector: 'app-instances',
   templateUrl: './instances.component.html',
   styleUrls: ['./instances.component.css']
@@ -38,13 +37,15 @@ interface InstanceForm {
 export class InstancesComponent {
 
   private readonly requestTracker = inject(WsRequestTrackerService);
-  private readonly navigation = inject(InstanceNavigationService);
+  private readonly workspace = inject(InstanceWorkspaceService);
 
   public selectedIndex = 0;
 
   public readonly list = this.store.selectSignal(selectInstances) as () => Iinstances;
   public readonly loadCounter = this.requestTracker.countSignal('instances');
-  public readonly currentInstanceId = this.store.selectSignal(selectCurrentInstanceId);
+  readonly localInstanceId = this.store.selectSignal(selectCurrentInstanceId);
+  readonly selectedInstanceId = computed(() => this.workspace.current()?.id ?? this.localInstanceId());
+  readonly availableInstanceIds = computed(() => new Set(this.workspace.options().map(station => station.id)));
   private readonly peerIds = this.store.selectSignal(selectPeerInstanceIds);
   public readonly peerInstances = computed(() => this.peerIds().flatMap(id => this.list()[id] ?? []));
   public readonly hasPeerInstances = computed(() => this.peerInstances().length > 0);
@@ -67,28 +68,15 @@ export class InstancesComponent {
     });
   }
 
-  trackByFnId(_index: number, item: {value: {id: number}}): number {
-    return item.value.id;
-  }
-
-  switchInstance(id: number): void {
-    if (this.navigation.workspace.options().some(station => station.id === id)) {
-      void this.navigation.change(id);
-      return;
-    }
-    const instance = this.list()[id];
-    if (!instance) {
-      this._snackBar.open('Error: Wrong instance id!', undefined, {
-        duration: 3000,
-        panelClass: ['error-snack'],
-      });
-      return;
-    }
-    window.open(`https://${instance.host}:${instance.port}/cweb`, '_blank', 'noopener,noreferrer');
+  instanceAddress(instance: Instance): string | undefined {
+    const host = instance.host?.trim();
+    if (!host || ['0.0.0.0', '::', '[::]', '*'].includes(host) || !instance.port) return undefined;
+    const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+    return `${address}:${instance.port}`;
   }
 
   canEdit(instance: Instance): boolean {
-    return instance.id === this.currentInstanceId() || Boolean(instance.editable_appearance) || !this.hasPeerInstances();
+    return instance.id === this.localInstanceId() || Boolean(instance.editable_appearance) || !this.hasPeerInstances();
   }
 
   hasChanges(instance: Instance, form: InstanceForm): boolean {

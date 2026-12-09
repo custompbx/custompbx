@@ -114,7 +114,7 @@ export class InstanceNavigationService {
     if (!this.workspace.options().some(station => station.id === id)) return Promise.resolve(false);
     const url = this.router.parseUrl(this.router.url);
     const path = url.root.children['primary']?.segments.map(segment => segment.path).join('/');
-    if (!this.workspace.isWorkspacePage() && path !== 'settings' && path !== 'instances/overview') {
+    if (!this.workspace.isWorkspacePage() && path !== 'settings' && path !== 'instances' && path !== 'instances/overview') {
       return this.router.navigate(['/dashboard'], {queryParams: {instance: id}});
     }
     url.queryParams = {...url.queryParams, instance: id};

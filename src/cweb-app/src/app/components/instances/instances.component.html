@@ -1,48 +1,45 @@
 <app-inner-header name="Instances" translationKey="navigation.instances" [loadCounter]="loadCounter()"></app-inner-header>
-@if (hasPeerInstances()) {
-  <div class="instances-pad">
-    <a class="cpbx-button cpbx-button--primary-outline" routerLink="/instances/overview">{{ 'instances.overview' | transloco }}</a>
-  </div>
-}
-<app-tab-nav ariaLabel="Instance sections" [tabs]="hasPeerInstances() ? ['List', 'Edit', 'Read access'] : ['List', 'Edit']"
-  [tabKeys]="['', '', 'instances.readAccess']"
-  [(selectedIndex)]="selectedIndex"></app-tab-nav>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
-
-    <div class="instances-pad">
-      @for (instance of list() | keyvalue; track trackByFnId($index, instance)) {
-        <section class="cpbx-card instances-cards">
-          <header class="cpbx-card__header">
-            <div class="cpbx-card__avatar">
-              <app-icon name="multiple_stop"></app-icon>
-            </div>
-            <h3 class="cpbx-card__title">
-              @if (instance.value.accent) {
-                <span class="instance-accent" [attr.data-accent]="instance.value.accent" aria-hidden="true"></span>
-              }
-              {{instance.value.display_name || instance.value.name}}
-          </h3>
-          <span class="card-header-spacer"></span>
-          @if (instance.value.id !== currentInstanceId()) {
-            <button (click)="switchInstance(instance.value.id)" class="instance-switch-button cpbx-button cpbx-button--primary-outline">{{ 'instances.open' | transloco }}</button>
-          }
-          @if (instance.value.id === currentInstanceId()) {
-            <div class="current-instance-check" [title]="'instances.current' | transloco"><span>{{ 'instances.active' | transloco }}</span></div>
-          }
-          @if (instance.value.display_name) {
-            <p class="cpbx-card__subtitle subtitle">{{ instance.value.name }}</p>
-          }
-          @if (instance.value.description) {
-            <p class="cpbx-card__subtitle subtitle">{{ instance.value.description }}</p>
-          }
-        </header>
-        <div class="cpbx-card__content instances-content">
-          <div>{{ 'instances.host' | transloco }}: {{instance.value.host}}</div>
-          <div>{{ 'instances.port' | transloco }}: {{instance.value.port}}</div>
-        </div>
-    </section>
+<div class="instances-toolbar">
+  <app-tab-nav ariaLabel="Instance sections" [tabs]="hasPeerInstances() ? ['List', 'Edit', 'Read access'] : ['List', 'Edit']"
+    [tabKeys]="['common.tabs.list', '', 'instances.readAccess']"
+    [(selectedIndex)]="selectedIndex" />
+  @if (hasPeerInstances()) {
+    <a class="instances-overview-link cpbx-button cpbx-button--secondary" routerLink="/instances/overview">
+      {{ 'instances.overview' | transloco }}
+    </a>
   }
 </div>
+<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
+  <div class="instances-grid">
+    @for (entry of list() | keyvalue; track entry.value.id) {
+      @let station = entry.value;
+      @let selected = station.id === selectedInstanceId();
+      @let address = instanceAddress(station);
+      <article class="instances-cards" [attr.data-accent]="station.accent" [attr.aria-current]="selected ? 'true' : null">
+        <header class="instances-card-heading">
+          <h2>
+            @if (station.accent) {
+              <span class="instance-accent" [attr.data-accent]="station.accent" aria-hidden="true"></span>
+            }
+            {{ station.display_name || station.name }}
+          </h2>
+          @if (selected) { <span class="instances-card-active">{{ 'instances.active' | transloco }}</span> }
+        </header>
+        @if (station.display_name) { <p>{{ station.name }}</p> }
+        @if (station.description) { <p>{{ station.description }}</p> }
+        @if (address) { <p><bdi>{{ address }}</bdi></p> }
+        @if (!selected && station.enabled) {
+          @if (availableInstanceIds().has(station.id)) {
+            <a class="instances-card-open cpbx-button cpbx-button--primary-outline" routerLink="/dashboard"
+              [queryParams]="{instance: station.id}">{{ 'instances.open' | transloco }}</a>
+          } @else if (address) {
+            <a class="instances-card-open cpbx-button cpbx-button--primary-outline" [href]="'https://' + address + '/cweb/'"
+              target="_blank" rel="noopener noreferrer">{{ 'instances.open' | transloco }}</a>
+          }
+        }
+      </article>
+    }
+  </div>
 </div>
 @if (selectedIndex === 2 && hasPeerInstances()) {
   <div class="cpbx-tab-panel cpbx-form-panel cpbx-form-panel--stack">
@@ -52,13 +49,13 @@
 
 <div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
   <div class="cpbx-form-panel cpbx-form-panel--stack">
-    @for (instance of list() | keyvalue; track trackByFnId($index, instance)) {
+    @for (instance of list() | keyvalue; track instance.value.id) {
       <form class="cpbx-edit-row" #instanceForm="ngForm" (ngSubmit)="updateInstance(instance.value, instanceForm.value)">
         <label class="cpbx-field cpbx-field--md">
           <span class="cpbx-label">{{ 'instances.name' | transloco }}</span>
           <input readonly [value]="instance.value.name" class="cpbx-input">
         </label>
-        @if (instance.value.id === currentInstanceId() || instance.value.editable_appearance) {
+        @if (instance.value.id === localInstanceId() || instance.value.editable_appearance) {
           <label class="cpbx-field cpbx-field--md">
             <span class="cpbx-label">{{ 'instances.displayName' | transloco }}</span>
             <input name="display_name" maxlength="80" [ngModel]="instance.value.display_name || ''"

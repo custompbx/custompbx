@@ -1,72 +1,49 @@
-.instances-cards {
-  max-width: 400px;
-  overflow: hidden;
+.instances-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  background: var(--cpbx-surface-muted);
 }
 
-.instances-pad {
+.instances-toolbar app-tab-nav { flex: 1 1 15rem; min-inline-size: 0; }
+.instances-overview-link { margin-block: .45rem; margin-inline: auto var(--cpbx-page-gutter); text-decoration: none; }
+
+.instances-grid {
   display: grid;
-  grid-gap: 25px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
-  overflow: hidden;
-  margin: 15px;
-  padding: 2px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  max-inline-size: 68rem;
+  padding: var(--cpbx-page-gutter);
 }
 
-.subtitle {
-  margin-bottom: 5px;
+.instances-cards {
+  --instance-accent: var(--cpbx-primary);
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  min-inline-size: 0;
+  padding: 1.15rem;
+  border: 1px solid var(--cpbx-border);
+  border-radius: var(--cpbx-panel-radius);
+  background: var(--cpbx-surface);
+  overflow-wrap: anywhere;
 }
+
+.instances-cards[data-accent='blue'] { --instance-accent: #4673d2; }
+.instances-cards[data-accent='teal'] { --instance-accent: #16877d; }
+.instances-cards[data-accent='plum'] { --instance-accent: #a363b5; }
+.instances-cards[aria-current='true'] { border-color: var(--instance-accent); }
+.instances-card-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }
+.instances-card-heading h2 { margin: 0; font-size: 1.125rem; min-inline-size: 0; }
+.instances-card-active { color: var(--instance-accent); font-size: .8rem; font-weight: 600; }
+.instances-cards p { margin: 0; color: var(--cpbx-text-muted); font-size: .875rem; }
+.instances-card-open { align-self: flex-start; margin-block-start: auto; text-decoration: none; }
 
 .instance-accent {
   display: inline-block;
   inline-size: .55em;
   block-size: .55em;
-  border-radius: 50%;
   margin-inline-end: .25em;
+  border-radius: 50%;
+  background: var(--instance-accent);
 }
-
-.instance-accent[data-accent='blue'] {
-  background-color: #4673d2;
-}
-
-.instance-accent[data-accent='teal'] {
-  background-color: #16877d;
-}
-
-.instance-accent[data-accent='plum'] {
-  background-color: #a363b5;
-}
-
-.action-pad {
-  display: grid;
-}
-
-.connect-button {
-  grid-column: 10;
-}
-
-.current-instance-check {
-  color: #56d756;
-  display: inline-block;
-  height: 33px;
-  text-align: center;
-  margin-top: 8px;
-}
-
-.card-header-spacer {
-  flex: 1 1 auto;
-}
-
-.instances-content {
-  margin-top: 15px;
-  margin-left: 55px;
-}
-
-.header-image {
-  font-size: 45px;
-}
-
-.instance-switch-button {
-  margin-top: -15px;
-  margin-right: -15px;
-}
-

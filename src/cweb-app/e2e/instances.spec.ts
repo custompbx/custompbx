@@ -70,6 +70,40 @@ test('compares instance health and opens Sofia on the corresponding station', as
   await expectHealthyPage(page, errors);
 });
 
+test('keeps the active instance and card actions aligned with the header selection', async ({page}) => {
+  const errors = collectBrowserErrors(page);
+  const local = {id: 1, name: 'fs-a1', display_name: 'Office PBX', inspectable: true, enabled: true, group_id: 1,
+    host: '0.0.0.0', port: 8080};
+  const remote = {...local, id: 2, name: 'fs-b2', display_name: 'Standby PBX with a name long enough to wrap on mobile'};
+  await installMockWebSocket(page, {
+    GetInstances: {id: 1, fs_instances: {1: local, 2: remote}, peer_instance_ids: [2]},
+    GetAvailableInstances: {id: 1, data: [local, remote], workspace_events: ['[Dashboard]']},
+  });
+  await login(page);
+  await page.getByRole('link', {name: 'Instances', exact: true}).click();
+  const office = page.getByRole('article').filter({has: page.getByRole('heading', {name: local.display_name})});
+  const standby = page.getByRole('article').filter({has: page.getByRole('heading', {name: remote.display_name})});
+  await expect(office).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByText('0.0.0.0:8080')).toHaveCount(0);
+  const open = standby.getByRole('link', {name: 'Open instance'});
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height: 900});
+    const heading = await standby.getByRole('heading').boundingBox();
+    const action = await open.boundingBox();
+    expect(heading && action && heading.y + heading.height <= action.y).toBe(true);
+  }
+  const picker = page.locator('app-header').getByRole('combobox', {name: 'Instances', exact: true});
+  await picker.selectOption('2');
+  await expect(page).toHaveURL(/\/instances\?instance=2$/);
+  await expect(standby).toHaveAttribute('aria-current', 'true');
+  await expect(office).not.toHaveAttribute('aria-current');
+  await expect(standby.getByRole('link', {name: 'Open instance'})).toHaveCount(0);
+  await office.getByRole('link', {name: 'Open instance'}).click();
+  await expect(page).toHaveURL(/\/dashboard\?instance=1$/);
+  await expect(picker).toHaveValue('1');
+  await expectHealthyPage(page, errors);
+});
+
 test('switches the regular dashboard and rejects push events from an older workspace', async ({page}) => {
   const local = {id: 1, name: 'fs-a1', display_name: 'Office PBX', inspectable: true, group_id: 1};
   const remote = {id: 2, name: 'fs-b2', display_name: 'Standby PBX', inspectable: true, group_id: 1};

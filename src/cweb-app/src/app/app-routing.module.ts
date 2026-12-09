@@ -582,7 +582,7 @@ export const routes: Routes = baseRoutes.map(route => {
   return {
     ...route,
     canActivate: [...(route.canActivate ?? []), activateInstanceWorkspace],
-    ...(scoped || route.path === 'settings' || route.path === 'instances/overview' ? {
+    ...(scoped || route.path === 'settings' || route.path === 'instances' || route.path === 'instances/overview' ? {
       runGuardsAndResolvers: 'paramsOrQueryParamsChange' as const,
       canDeactivate: [confirmWorkspaceSwitch, ...(route.canDeactivate ?? [])],
     } : {}),
