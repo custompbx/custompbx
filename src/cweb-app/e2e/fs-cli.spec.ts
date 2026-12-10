@@ -69,10 +69,11 @@ test('loads the FS_CLI catalog when the selected station connects without a page
   });
   await login(page);
   await page.getByRole('link', {name: 'FS_CLI', exact: true}).click();
+  const input = page.getByRole('combobox', {name: 'Command', exact: true});
+  await expect(input).toBeVisible();
   const socketCount = ws.connectionCount;
   await page.getByRole('combobox', {name: 'Instances', exact: true}).selectOption('2');
   await expect(page).toHaveURL(/\/fs-cli\?instance=2$/);
-  const input = page.getByRole('combobox', {name: 'Command', exact: true});
   await input.fill('sta');
   await expect(page.getByText('The FreeSWITCH command list is unavailable.')).toBeVisible();
   const selection = ws.received.findLast(message => message.event === '[Instance] Select' && message.data?.['instance_id'] === 2);
