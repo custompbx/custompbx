@@ -1,18 +1,18 @@
 <app-inner-header name="Instances" translationKey="navigation.instances" [loadCounter]="loadCounter()"></app-inner-header>
 <div class="instances-toolbar">
-  <app-tab-nav ariaLabel="Instance sections" [tabs]="hasPeerInstances() ? ['List', 'Edit', 'Read access'] : ['List', 'Edit']"
+  <app-tab-nav ariaLabel="Instance sections" [tabs]="tabs()"
     [tabKeys]="['common.tabs.list', '', 'instances.readAccess']"
-    [(selectedIndex)]="selectedIndex" />
-  @if (hasPeerInstances()) {
-    <a class="instances-overview-link cpbx-button cpbx-button--secondary" routerLink="/instances/overview">
-      {{ 'instances.overview' | transloco }}
-    </a>
+    [selectedIndex]="activeTab()" (selectedIndexChange)="selectedIndex.set($event)" />
+  @if (showRefresh()) {
+    <button type="button" class="instances-refresh cpbx-button cpbx-button--secondary" [disabled]="!connected()" (click)="refresh.next()">
+      {{ 'liveDashboard.refresh' | transloco }}
+    </button>
   }
 </div>
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 0">
+<div class="cpbx-tab-panel" [hidden]="activeTab() !== 0">
   <div class="instances-grid">
-    @for (entry of list() | keyvalue; track entry.value.id) {
-      @let station = entry.value;
+    @for (station of cards(); track station.id) {
+      @let access = availableInstances().get(station.id);
       @let selected = station.id === selectedInstanceId();
       @let address = instanceAddress(station);
       <article class="instances-cards" [attr.data-accent]="station.accent" [attr.aria-current]="selected ? 'true' : null">
@@ -24,30 +24,53 @@
             {{ station.display_name || station.name }}
           </h2>
           @if (selected) { <span class="instances-card-active">{{ 'instances.active' | transloco }}</span> }
+          @if (access?.read_only) { <small>{{ 'instances.readAccess' | transloco }}</small> }
         </header>
         @if (station.display_name) { <p>{{ station.name }}</p> }
         @if (station.description) { <p>{{ station.description }}</p> }
         @if (address) { <p><bdi>{{ address }}</bdi></p> }
-        @if (!selected && station.enabled) {
-          @if (availableInstanceIds().has(station.id)) {
-            <a class="instances-card-open cpbx-button cpbx-button--primary-outline" routerLink="/dashboard"
-              [queryParams]="{instance: station.id}">{{ 'instances.open' | transloco }}</a>
-          } @else if (address) {
-            <a class="instances-card-open cpbx-button cpbx-button--primary-outline" [href]="'https://' + address + '/cweb/'"
-              target="_blank" rel="noopener noreferrer">{{ 'instances.open' | transloco }}</a>
-          }
+        @if (access?.group_id === 1) {
+          @let snapshot = snapshots().get(station.id);
+          @let online = connected() && snapshot?.services?.esl === true;
+          @let waiting = connected() && snapshot === undefined;
+          <p class="instances-card-status" [attr.data-state]="online ? 'online' : waiting ? 'waiting' : 'offline'" aria-live="polite">
+            ESL · {{ (online ? 'liveDashboard.connected' : waiting ? 'liveDashboard.waiting' : 'liveDashboard.disconnected') | transloco }}
+          </p>
+          <dl class="instances-card-metrics">
+            <div><dt>{{ 'liveDashboard.activeChannels' | transloco }}</dt><dd>{{ online ? (snapshot?.calls_counter?.total ?? '—') : '—' }}</dd></div>
+            <div><dt>{{ 'dashboard.answered' | transloco }}</dt><dd>{{ online ? (snapshot?.calls_counter?.answered ?? '—') : '—' }}</dd></div>
+          </dl>
+          <div class="instances-card-actions">
+            <a class="cpbx-button cpbx-button--primary-outline" routerLink="/dashboard" [queryParams]="{instance: station.id}">
+              {{ 'navigation.dashboard' | transloco }}
+            </a>
+            <a class="cpbx-button cpbx-button--secondary" routerLink="/configuration/sofia" [queryParams]="{instance: station.id}">
+              {{ 'navigation.sofia' | transloco }}
+            </a>
+          </div>
+        } @else if (!access && !selected && station.enabled && address) {
+          <div class="instances-card-actions">
+            <a class="cpbx-button cpbx-button--primary-outline" [href]="'https://' + address + '/cweb/'" target="_blank" rel="noopener noreferrer">
+              {{ 'instances.open' | transloco }}
+            </a>
+          </div>
         }
       </article>
+    } @empty {
+      @if (loadCounter() === 0) {
+        <p role="status">{{ (connected() ? 'instances.overviewNoAccess' : 'instances.overviewDisconnected') | transloco }}</p>
+      }
     }
   </div>
 </div>
-@if (selectedIndex === 2 && hasPeerInstances()) {
+@if (activeTab() === 2 && hasPeerInstances()) {
   <div class="cpbx-tab-panel cpbx-form-panel cpbx-form-panel--stack">
     <app-instance-read-access [instances]="peerInstances()"></app-instance-read-access>
   </div>
 }
 
-<div class="cpbx-tab-panel" [hidden]="selectedIndex !== 1">
+@if (canManagePanel()) {
+<div class="cpbx-tab-panel" [hidden]="activeTab() !== 1">
   <div class="cpbx-form-panel cpbx-form-panel--stack">
     @for (instance of list() | keyvalue; track instance.value.id) {
       <form class="cpbx-edit-row" #instanceForm="ngForm" (ngSubmit)="updateInstance(instance.value, instanceForm.value)">
@@ -85,3 +108,4 @@
     }
   </div>
 </div>
+}

@@ -88,7 +88,7 @@ export class AppComponent {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(() => {
       if (this.workspace.isWorkspacePage() && !this.workspace.current()) {
-        void router.navigate(['/instances/overview']);
+        void router.navigate(['/instances']);
       }
     });
 

@@ -69,7 +69,6 @@ import { GetConfigOpalDataService } from './services/resolve-route/get-config-op
 import { GetConfigOspDataService } from './services/resolve-route/get-config-osp-data.service';
 import { GetConfigUnicallDataService } from './services/resolve-route/get-config-unicall-data.service';
 import { GetConfigConferenceDataService } from './services/resolve-route/get-config-conference-data.service';
-import { GetInstancesDataService } from './services/resolve-route/get-instances-data.service';
 import { GetGlobalVariablesDataService } from './services/resolve-route/get-global-variables-data.service';
 import { GetPostLoadModulesDataService } from './services/resolve-route/get-post-load-modules-data.service';
 import { GetVoicemailDataService } from './services/resolve-route/get-voicemail-data.service';
@@ -519,17 +518,14 @@ const baseRoutes: Routes = [
   },
   {
     path: 'instances/overview',
-    title: 'instances',
-    canActivate: [AuthGuard],
-    loadComponent: () => import('./components/instances/instance-overview.component').then(m => m.InstanceOverviewComponent),
-    resolve: {reconnectUpdater: UnsubscribeService}
+    redirectTo: ({queryParams}) => inject(Router).createUrlTree(['/instances'], {queryParams}),
   },
   {
     path: 'instances',
     title: 'instances',
     canActivate: [AuthGuard],
     loadComponent: () => import('./components/instances/instances.component').then(m => m.InstancesComponent),
-    resolve: {reconnectUpdater: GetInstancesDataService}
+    resolve: {reconnectUpdater: UnsubscribeService}
   },
   {
     path: 'global-variables',
@@ -582,7 +578,7 @@ export const routes: Routes = baseRoutes.map(route => {
   return {
     ...route,
     canActivate: [...(route.canActivate ?? []), activateInstanceWorkspace],
-    ...(scoped || route.path === 'settings' || route.path === 'instances' || route.path === 'instances/overview' ? {
+    ...(scoped || route.path === 'settings' || route.path === 'instances' ? {
       runGuardsAndResolvers: 'paramsOrQueryParamsChange' as const,
       canDeactivate: [confirmWorkspaceSwitch, ...(route.canDeactivate ?? [])],
     } : {}),

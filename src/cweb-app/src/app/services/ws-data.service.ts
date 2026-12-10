@@ -7,6 +7,7 @@ import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
 import {CreationRequests} from './creation-requests.service';
 import {Iuser} from '../store/auth/auth.reducers';
+import {Idashboard} from '../store/dataFlow/dataFlow.reducers';
 import {InstanceWorkspaceService, selectWorkspaceEvent, WorkspaceSelection, workspaceStatusEvent} from './instance-workspace.service';
 import {
   WsRequestScope,
@@ -172,7 +173,7 @@ export class WsDataService {
     return this.workspace.recovered;
   }
 
-  readInstanceOverview(instanceId: number): Observable<IMessage> {
+  readInstanceDashboard(instanceId: number): Observable<IMessage & {dashboard_data?: Idashboard}> {
     const method = '[Dashboard]';
     return this.request(method, {instance_id: instanceId}, method, 'instances', () => false);
   }

@@ -6,7 +6,7 @@
 }
 
 .instances-toolbar app-tab-nav { flex: 1 1 15rem; min-inline-size: 0; }
-.instances-overview-link { margin-block: .45rem; margin-inline: auto var(--cpbx-page-gutter); text-decoration: none; }
+.instances-refresh { margin-block: .45rem; margin-inline: auto var(--cpbx-page-gutter); }
 
 .instances-grid {
   display: grid;
@@ -37,7 +37,23 @@
 .instances-card-heading h2 { margin: 0; font-size: 1.125rem; min-inline-size: 0; }
 .instances-card-active { color: var(--instance-accent); font-size: .8rem; font-weight: 600; }
 .instances-cards p { margin: 0; color: var(--cpbx-text-muted); font-size: .875rem; }
-.instances-card-open { align-self: flex-start; margin-block-start: auto; text-decoration: none; }
+.instances-card-heading small { color: var(--cpbx-text-muted); }
+.instances-cards .instances-card-status { display: flex; align-items: center; gap: .45rem; padding-block-start: .2rem; }
+.instances-card-status::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.instances-cards .instances-card-status[data-state='online'] { color: #16704a; }
+.instances-cards .instances-card-status[data-state='offline'] { color: #ab2d2d; }
+.instances-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding-block: .6rem;
+  border-block: 1px solid var(--cpbx-border);
+  margin: .2rem 0;
+}
+.instances-card-metrics dt { color: var(--cpbx-text-muted); font-size: .8rem; }
+.instances-card-metrics dd { margin: .1rem 0 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.instances-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block-start: auto; }
+.instances-card-actions a { text-decoration: none; }
 
 .instance-accent {
   display: inline-block;

@@ -190,7 +190,7 @@ docker compose -f compose.multi-instance.yml up -d --build --wait
 docker compose -f compose.multi-instance.yml exec -T custompbx cat /var/lib/custompbx/initial_admin_password
 ```
 
-Sign in as `admin`. Open **Instances → Read access**, select `freeswitch-backup`, enable access for `admin`, and then select **Manage**. Use **Instances → Edit** to give both switches recognizable display names and colors. The selector next to the CustomPBX logo switches the active instance. **Instance overview** shows ESL status and active channels for both switches. `CUSTOMPBX_MULTI_WEB_PORT` changes the demo's browser port if `18080` is already taken.
+Sign in as `admin`. Open **Instances → Read access**, select `freeswitch-backup`, enable access for `admin`, and then select **Manage**. Use **Instances → Edit** to give both switches recognizable display names and colors. The selector next to the CustomPBX logo switches the active instance. **Instances → List** shows ESL status, channel counts, and links to Dashboard and Sofia for both switches. `CUSTOMPBX_MULTI_WEB_PORT` changes the demo's browser port if `18080` is already taken.
 
 ### Connect your own instances
 

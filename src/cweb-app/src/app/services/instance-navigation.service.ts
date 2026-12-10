@@ -78,10 +78,10 @@ export class InstanceNavigationService {
         const station = options.find(item => item.id === preferred)
           ?? (explicit === null ? options[0] : undefined);
         if (path === 'settings' && explicit !== null && !station) {
-          return of(this.router.createUrlTree(['/instances/overview']));
+          return of(this.router.createUrlTree(['/instances']));
         }
         if (active && this.workspace.configured() && (!station || (station.read_only && !isMonitoringWorkspaceRoute(route.routeConfig?.path)))) {
-          return of(this.router.createUrlTree(['/instances/overview'], {queryParams: station ? {instance: station.id} : {}}));
+          return of(this.router.createUrlTree(['/instances'], {queryParams: station ? {instance: station.id} : {}}));
         }
         if (this.workspace.configured() &&
           (station?.id !== this.workspace.current()?.id || active !== this.workspace.isWorkspacePage())) {
@@ -97,7 +97,7 @@ export class InstanceNavigationService {
         if (active && this.workspace.selection()) {
           return this.ws.selectWorkspace().pipe(
             map(response => {
-              if (response.error_code === 'permission_denied') return this.router.createUrlTree(['/instances/overview']);
+              if (response.error_code === 'permission_denied') return this.router.createUrlTree(['/instances']);
               if (changed) this.store.dispatch({type: resetWorkspaceData});
               return true;
             }),
@@ -114,7 +114,7 @@ export class InstanceNavigationService {
     if (!this.workspace.options().some(station => station.id === id)) return Promise.resolve(false);
     const url = this.router.parseUrl(this.router.url);
     const path = url.root.children['primary']?.segments.map(segment => segment.path).join('/');
-    if (!this.workspace.isWorkspacePage() && path !== 'settings' && path !== 'instances' && path !== 'instances/overview') {
+    if (!this.workspace.isWorkspacePage() && path !== 'settings' && path !== 'instances') {
       return this.router.navigate(['/dashboard'], {queryParams: {instance: id}});
     }
     url.queryParams = {...url.queryParams, instance: id};

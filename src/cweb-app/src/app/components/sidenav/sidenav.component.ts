@@ -40,7 +40,10 @@ export class SidenavComponent {
     const user = this.userService.userSignal();
     // b) Perform the side effect logic
     this.user = user;
-    this.menuItems = this.getMenuItems(this.workspace.selection() ? this.workspace.current()?.group_id : user?.group_id);
+    this.menuItems = this.getMenuItems(this.workspace.selection() ? this.workspace.current()?.group_id : user?.group_id) ?? [];
+    if (user && this.workspace.options().length > 1 && !this.menuItems.some(item => item.route === '/instances')) {
+      this.menuItems.push({route: '/instances', icon: 'settings_input_component', name: 'navigation.instances', subMenu: null});
+    }
     if (this.workspace.selection() && this.workspace.current()?.read_only) {
       const visible = (item: IMenuItem) => {
         const path = item.route.replace(/^\//, '');
