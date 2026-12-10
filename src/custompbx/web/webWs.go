@@ -11,8 +11,10 @@ import (
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
 	"custompbx/webcache"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/custompbx/customorm"
 	"golang.org/x/crypto/bcrypt"
@@ -38,21 +40,25 @@ type templateObj struct {
 }
 
 func checkLogin(data *webStruct.MessageData) webStruct.UserResponse {
+	ctx := data.OperationContext()
 	user := webcache.GetWebUser(data.Login)
-	if user == nil {
-		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
+	valid := user != nil && user.Login != "" && user.Enabled && CheckPassword(data.Password, []byte(user.Key))
+	if err := ctx.Err(); err != nil {
+		return dependencyErrorResponse(data.Event, err)
 	}
-
-	if user.Login == "" || !user.Enabled || !CheckPassword(data.Password, []byte(user.Key)) {
+	if !valid {
 		return codedErrorResponse(data.Event, errorCodeAuthenticationFailed, "Wrong Login", false)
 	}
 	token := tokenGenerator()
-	_, err := webcache.SaveWebUserToken(user, token, "gui")
+	_, err := webcache.SaveWebUserToken(ctx, user, token, "gui")
 	if err != nil {
+		if ctx.Err() != nil {
+			return dependencyErrorResponse(data.Event, ctx.Err())
+		}
 		return webStruct.UserResponse{Error: "Cant set token", MessageType: data.Event}
 	}
 
-	data.Context.SetUser(user)
+	data.Context.SetSession(user, db.HashToken(token))
 	return webStruct.UserResponse{User: user, Token: token, MessageType: data.Event}
 }
 
@@ -79,7 +85,7 @@ func createAPIToken(data *webStruct.MessageData) webStruct.UserResponse {
 		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
 	}
 	token := tokenGenerator()
-	tok, err := webcache.SaveWebUserToken(neededUser, token, "api")
+	tok, err := webcache.SaveWebUserToken(data.OperationContext(), neededUser, token, "api")
 	if err != nil {
 		return webStruct.UserResponse{Error: "Cant set token", MessageType: data.Event}
 	}
@@ -97,7 +103,10 @@ func GetUserTokens(data *webStruct.MessageData) webStruct.UserResponse {
 	if neededUser == nil {
 		return webStruct.UserResponse{Error: "user not found", MessageType: data.Event}
 	}
-	staff := webcache.GetWebUserTokens(neededUser)
+	staff, err := db.GetWebUserTokens(data.OperationContext(), neededUser.Id)
+	if err != nil {
+		return dependencyErrorResponse(data.Event, nil)
+	}
 
 	return webStruct.UserResponse{Id: &neededUser.Id, TokensList: &staff, MessageType: data.Event}
 }
@@ -111,11 +120,18 @@ func RemoveUserToken(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 
 	requester := data.Context.User
-	userId, err := webcache.DelWebUserTokenById(data.Id, requester.Id, requester.GroupId == mainStruct.GetAdminId())
-	if err != nil {
+	userId, tokenHash, err := webcache.DelWebUserTokenById(data.OperationContext(), data.Id, requester.Id, requester.GroupId == mainStruct.GetAdminId())
+	if errors.Is(err, sql.ErrNoRows) {
 		return webStruct.UserResponse{Error: "token not found", MessageType: data.Event}
 	}
+	if err != nil {
+		return dependencyErrorResponse(data.Event, nil)
+	}
 
+	if tokenHash == db.HashToken(data.Token) {
+		data.Context.SetUser(nil)
+	}
+	b.RevokeSession(tokenHash)
 	return webStruct.UserResponse{Id: &userId, AffectedId: &data.Id, MessageType: data.Event}
 }
 
@@ -123,27 +139,35 @@ func UserGetOwnTokens(data *webStruct.MessageData) webStruct.UserResponse {
 	if data.Context == nil || data.Context.User == nil {
 		return webStruct.UserResponse{Error: "no access", MessageType: data.Event}
 	}
-	staff := webcache.GetWebUserTokens(data.Context.User)
+	staff, err := db.GetWebUserTokens(data.OperationContext(), data.Context.User.Id)
+	if err != nil {
+		return dependencyErrorResponse(data.Event, nil)
+	}
 
 	return webStruct.UserResponse{Id: &data.Context.User.Id, TokensList: &staff, MessageType: data.Event}
 }
 
 func loginOut(data *webStruct.MessageData) webStruct.UserResponse {
-	err := webcache.DelWebUserToken(data.Context.User, data.Token)
+	err := webcache.DelWebUserToken(data.OperationContext(), data.Context.User, data.Token)
 	if err != nil {
 		return webStruct.UserResponse{Error: "Cant delete token", MessageType: data.Event}
 	}
 
 	data.Context.SetUser(nil)
+	b.RevokeSession(db.HashToken(data.Token))
 	return successResponse(data.Event)
 }
 
 func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
-	user, err := webcache.GetWebUserByToken(data.Token)
+	ctx := data.OperationContext()
+	user, err := webcache.GetWebUserByToken(ctx, data.Token)
+	if ctx.Err() != nil {
+		return nil, dependencyErrorResponse(data.Event, ctx.Err())
+	}
 	if err != nil || user == nil || user.Login == "" {
 		logAuthorizationEvent(data, "denied", "invalid_session", 0)
 		if data.Context != nil {
-			data.Context.Subscriptions.Clear()
+			data.Context.SetUser(nil)
 		}
 		noToken := true
 		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
@@ -153,15 +177,13 @@ func findUser(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserR
 	}
 	if data.Context.User != nil && user.Id != data.Context.User.Id {
 		logAuthorizationEvent(data, "denied", "connection_identity_changed", user.GroupId)
+		data.Context.SetUser(nil)
 		noToken := true
 		response := codedErrorResponse("connection", errorCodeAuthenticationRequired, "authentication required", false)
 		response.Daemon = daemonCache.Snapshot()
 		response.NoToken = &noToken
 		return nil, response
 	}
-	// Refresh the connection identity on every message so role, locale, and
-	// enabled-state changes take effect without reconnecting.
-	data.Context.SetUser(user)
 	return user, webStruct.UserResponse{}
 }
 
@@ -179,18 +201,6 @@ func checkAccessGroup(data *webStruct.MessageData, groupList []int) *webStruct.U
 		return &resp
 	}
 
-	return nil
-}
-
-func subscribeUser(data *webStruct.MessageData) *webStruct.UserResponse {
-	if data.Context.User == nil {
-		logAuthorizationEvent(data, "denied", "missing_user", 0)
-		response := noAccessResponse()
-		return &response
-	}
-	if data.KeepSubscription != nil && *data.KeepSubscription {
-		data.Context.Subscriptions.Set(data.Event)
-	}
 	return nil
 }
 
@@ -290,6 +300,7 @@ func deleteWebUsers(data *webStruct.MessageData) webStruct.UserResponse {
 	if !ok {
 		return webStruct.UserResponse{Error: "can't delete", MessageType: data.Event}
 	}
+	b.CloseUserSessions(webUser.Id)
 
 	return webStruct.UserResponse{MessageType: data.Event, Id: &webUser.Id}
 }
@@ -321,6 +332,9 @@ func switchWebUser(data *webStruct.MessageData) webStruct.UserResponse {
 			mes = "can't enable"
 		}
 		return webStruct.UserResponse{Error: mes, MessageType: data.Event}
+	}
+	if !*data.Enabled {
+		b.CloseUserSessions(webUser.Id)
 	}
 
 	items := map[int64]*mainStruct.WebUser{webUser.Id: webUser}
@@ -582,18 +596,10 @@ func SaveWebSettings(data *webStruct.MessageData) webStruct.UserResponse {
 	if args == nil {
 		return webStruct.UserResponse{Error: "empty request", MessageType: data.Event}
 	}
-	webSettings := map[string]string{}
-	for key, value := range args {
-		oldValue := webcache.GetWebSetting(key)
-		if value != oldValue {
-			err := webcache.AddWebSetting(key, value, cache.GetCurrentInstanceId())
-			if err != nil {
-				continue
-			}
-		}
-		webSettings[key] = value
+	if err := webcache.SaveWebSettings(data.OperationContext(), args, cache.GetCurrentInstanceId()); err != nil {
+		return dependencyErrorResponse(data.Event, err)
 	}
-	return webStruct.UserResponse{WebSettings: &webSettings, MessageType: data.Event}
+	return webStruct.UserResponse{WebSettings: &args, MessageType: data.Event}
 }
 
 func UpdateWebUserGroup(data *webStruct.MessageData) webStruct.UserResponse {
@@ -609,9 +615,13 @@ func UpdateWebUserGroup(data *webStruct.MessageData) webStruct.UserResponse {
 	}
 	group := mainStruct.GetWebUserGroup(data.GroupId)
 
+	groupChanged := webUser.GroupId != group.Id
 	ok := webcache.ChangeWebUserGroup(webUser, group.Id)
 	if !ok {
 		return webStruct.UserResponse{Error: "can't change", MessageType: data.Event}
+	}
+	if groupChanged {
+		b.CloseUserSessions(webUser.Id)
 	}
 
 	items := map[int64]*mainStruct.WebUser{webUser.Id: webUser}

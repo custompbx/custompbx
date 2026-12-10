@@ -9,7 +9,9 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { StoreModule } from '@ngrx/store';
 import { EffectsModule } from '@ngrx/effects';
 
-import { reducers } from './store/app.states';
+import {reducers, resetInstanceResources} from './store/app.states';
+import {RouteReuseStrategy} from '@angular/router';
+import {WorkspaceRouteReuseStrategy} from './services/instance-navigation.service';
 import { AuthEffects } from './store/auth/auth.effects';
 // ... all your effects here
 
@@ -84,6 +86,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
 
     provideRouter(routes),
+    {provide: RouteReuseStrategy, useClass: WorkspaceRouteReuseStrategy},
     provideZonelessChangeDetection(),
 
     importProvidersFrom(
@@ -99,7 +102,7 @@ export const appConfig: ApplicationConfig = {
 
       }),
 
-      StoreModule.forFeature('app', reducers),
+      StoreModule.forFeature('app', reducers, {metaReducers: [resetInstanceResources]}),
 
       EffectsModule.forRoot([
         AuthEffects,

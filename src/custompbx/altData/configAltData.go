@@ -1,6 +1,7 @@
 package altData
 
 import (
+	"context"
 	"custompbx/altStruct"
 	"custompbx/cache"
 	"custompbx/intermediateDB"
@@ -119,117 +120,121 @@ func GetConfigSection(confName string, post map[string]string) *mainStruct.Confi
 }
 
 func GetModuleByName(name string) (*altStruct.ConfigurationsList, error) {
+	return GetModuleByNameContext(context.Background(), name)
+}
+
+func GetModuleByNameContext(ctx context.Context, name string) (*altStruct.ConfigurationsList, error) {
 	switch name {
 	case mainStruct.ModCdrPgCsv:
-		return getCurrentModule(mainStruct.ConfCdrPgCsv, name)
+		return getCurrentModule(ctx, mainStruct.ConfCdrPgCsv, name)
 	case mainStruct.ModSofiaAlias:
-		return getCurrentModule(mainStruct.ConfSofia, name)
+		return getCurrentModule(ctx, mainStruct.ConfSofia, name)
 	case mainStruct.ModSofia:
-		return getCurrentModule(mainStruct.ConfSofia, name)
+		return getCurrentModule(ctx, mainStruct.ConfSofia, name)
 	case mainStruct.ModAcl:
-		return getCurrentModule(mainStruct.ConfAcl, name)
+		return getCurrentModule(ctx, mainStruct.ConfAcl, name)
 	case mainStruct.ModVerto:
-		return getCurrentModule(mainStruct.ConfVerto, name)
+		return getCurrentModule(ctx, mainStruct.ConfVerto, name)
 	case mainStruct.ModVertoAlias:
-		return getCurrentModule(mainStruct.ConfVerto, name)
+		return getCurrentModule(ctx, mainStruct.ConfVerto, name)
 	case mainStruct.ModCallcenter:
-		return getCurrentModule(mainStruct.ConfCallcenter, name)
+		return getCurrentModule(ctx, mainStruct.ConfCallcenter, name)
 	case mainStruct.ModCallcenterAlias:
-		return getCurrentModule(mainStruct.ConfCallcenter, name)
+		return getCurrentModule(ctx, mainStruct.ConfCallcenter, name)
 	case mainStruct.ModOdbcCdr:
-		return getCurrentModule(mainStruct.ConfOdbcCdr, name)
+		return getCurrentModule(ctx, mainStruct.ConfOdbcCdr, name)
 	case mainStruct.ModLcrAlias:
-		return getCurrentModule(mainStruct.ConfLcr, name)
+		return getCurrentModule(ctx, mainStruct.ConfLcr, name)
 	case mainStruct.ModLcr:
-		return getCurrentModule(mainStruct.ConfLcr, name)
+		return getCurrentModule(ctx, mainStruct.ConfLcr, name)
 	case mainStruct.ModShout:
-		return getCurrentModule(mainStruct.ConfShout, name)
+		return getCurrentModule(ctx, mainStruct.ConfShout, name)
 	case mainStruct.ModRedis:
-		return getCurrentModule(mainStruct.ConfRedis, name)
+		return getCurrentModule(ctx, mainStruct.ConfRedis, name)
 	case mainStruct.ModNibblebill:
-		return getCurrentModule(mainStruct.ConfNibblebill, name)
+		return getCurrentModule(ctx, mainStruct.ConfNibblebill, name)
 	case mainStruct.ModDb:
-		return getCurrentModule(mainStruct.ConfDb, name)
+		return getCurrentModule(ctx, mainStruct.ConfDb, name)
 	case mainStruct.ModMemcache:
-		return getCurrentModule(mainStruct.ConfMemcache, name)
+		return getCurrentModule(ctx, mainStruct.ConfMemcache, name)
 	case mainStruct.ModAvmd:
-		return getCurrentModule(mainStruct.ConfAvmd, name)
+		return getCurrentModule(ctx, mainStruct.ConfAvmd, name)
 	case mainStruct.ModTtsCommandline:
-		return getCurrentModule(mainStruct.ConfTtsCommandline, name)
+		return getCurrentModule(ctx, mainStruct.ConfTtsCommandline, name)
 	case mainStruct.ModCdrMongodb:
-		return getCurrentModule(mainStruct.ConfCdrMongodb, name)
+		return getCurrentModule(ctx, mainStruct.ConfCdrMongodb, name)
 	case mainStruct.ModHttpCache:
-		return getCurrentModule(mainStruct.ConfHttpCache, name)
+		return getCurrentModule(ctx, mainStruct.ConfHttpCache, name)
 	case mainStruct.ModOpus:
-		return getCurrentModule(mainStruct.ConfOpus, name)
+		return getCurrentModule(ctx, mainStruct.ConfOpus, name)
 	case mainStruct.ModPython:
-		return getCurrentModule(mainStruct.ConfPython, name)
+		return getCurrentModule(ctx, mainStruct.ConfPython, name)
 	case mainStruct.ModAlsa:
-		return getCurrentModule(mainStruct.ConfAlsa, name)
+		return getCurrentModule(ctx, mainStruct.ConfAlsa, name)
 	case mainStruct.ModAmr:
-		return getCurrentModule(mainStruct.ConfAmr, name)
+		return getCurrentModule(ctx, mainStruct.ConfAmr, name)
 	case mainStruct.ModAmrwb:
-		return getCurrentModule(mainStruct.ConfAmrwb, name)
+		return getCurrentModule(ctx, mainStruct.ConfAmrwb, name)
 	case mainStruct.ModCepstral:
-		return getCurrentModule(mainStruct.ConfCepstral, name)
+		return getCurrentModule(ctx, mainStruct.ConfCepstral, name)
 	case mainStruct.ModCidlookup:
-		return getCurrentModule(mainStruct.ConfCidlookup, name)
+		return getCurrentModule(ctx, mainStruct.ConfCidlookup, name)
 	case mainStruct.ModCurl:
-		return getCurrentModule(mainStruct.ConfCurl, name)
+		return getCurrentModule(ctx, mainStruct.ConfCurl, name)
 	case mainStruct.ModDialplanDirectory:
-		return getCurrentModule(mainStruct.ConfDialplanDirectory, name)
+		return getCurrentModule(ctx, mainStruct.ConfDialplanDirectory, name)
 	case mainStruct.ModEasyroute:
-		return getCurrentModule(mainStruct.ConfEasyroute, name)
+		return getCurrentModule(ctx, mainStruct.ConfEasyroute, name)
 	case mainStruct.ModErlangEvent:
-		return getCurrentModule(mainStruct.ConfErlangEvent, name)
+		return getCurrentModule(ctx, mainStruct.ConfErlangEvent, name)
 	case mainStruct.ModEventMulticast:
-		return getCurrentModule(mainStruct.ConfEventMulticast, name)
+		return getCurrentModule(ctx, mainStruct.ConfEventMulticast, name)
 	case mainStruct.ModFax:
-		return getCurrentModule(mainStruct.ConfFax, name)
+		return getCurrentModule(ctx, mainStruct.ConfFax, name)
 	case mainStruct.ModLua:
-		return getCurrentModule(mainStruct.ConfLua, name)
+		return getCurrentModule(ctx, mainStruct.ConfLua, name)
 	case mainStruct.ModMongo:
-		return getCurrentModule(mainStruct.ConfMongo, name)
+		return getCurrentModule(ctx, mainStruct.ConfMongo, name)
 	case mainStruct.ModMsrp:
-		return getCurrentModule(mainStruct.ConfMsrp, name)
+		return getCurrentModule(ctx, mainStruct.ConfMsrp, name)
 	case mainStruct.ModOreka:
-		return getCurrentModule(mainStruct.ConfOreka, name)
+		return getCurrentModule(ctx, mainStruct.ConfOreka, name)
 	case mainStruct.ModPerl:
-		return getCurrentModule(mainStruct.ConfPerl, name)
+		return getCurrentModule(ctx, mainStruct.ConfPerl, name)
 	case mainStruct.ModPocketsphinx:
-		return getCurrentModule(mainStruct.ConfPocketsphinx, name)
+		return getCurrentModule(ctx, mainStruct.ConfPocketsphinx, name)
 	case mainStruct.ModSangomaCodec:
-		return getCurrentModule(mainStruct.ConfSangomaCodec, name)
+		return getCurrentModule(ctx, mainStruct.ConfSangomaCodec, name)
 	case mainStruct.ModSndfile:
-		return getCurrentModule(mainStruct.ConfSndfile, name)
+		return getCurrentModule(ctx, mainStruct.ConfSndfile, name)
 	case mainStruct.ModXmlCdr:
-		return getCurrentModule(mainStruct.ConfXmlCdr, name)
+		return getCurrentModule(ctx, mainStruct.ConfXmlCdr, name)
 	case mainStruct.ModXmlRpc:
-		return getCurrentModule(mainStruct.ConfXmlRpc, name)
+		return getCurrentModule(ctx, mainStruct.ConfXmlRpc, name)
 	case mainStruct.ModZeroconf:
-		return getCurrentModule(mainStruct.ConfZeroconf, name)
+		return getCurrentModule(ctx, mainStruct.ConfZeroconf, name)
 	case mainStruct.ModDistributor:
-		return getCurrentModule(mainStruct.ConfDistributor, name)
+		return getCurrentModule(ctx, mainStruct.ConfDistributor, name)
 	case mainStruct.ModOpal:
-		return getCurrentModule(mainStruct.ConfOpal, name)
+		return getCurrentModule(ctx, mainStruct.ConfOpal, name)
 	case mainStruct.ModUnicall:
-		return getCurrentModule(mainStruct.ConfUnicall, name)
+		return getCurrentModule(ctx, mainStruct.ConfUnicall, name)
 	case mainStruct.ModDirectory:
-		return getCurrentModule(mainStruct.ConfDirectory, name)
+		return getCurrentModule(ctx, mainStruct.ConfDirectory, name)
 	case mainStruct.ModFifo:
-		return getCurrentModule(mainStruct.ConfFifo, name)
+		return getCurrentModule(ctx, mainStruct.ConfFifo, name)
 	case mainStruct.ModOsp:
-		return getCurrentModule(mainStruct.ConfOsp, name)
+		return getCurrentModule(ctx, mainStruct.ConfOsp, name)
 	case mainStruct.ModConference:
-		return getCurrentModule(mainStruct.ConfConference, name)
+		return getCurrentModule(ctx, mainStruct.ConfConference, name)
 	case mainStruct.ModConferenceLayouts:
-		return getCurrentModule(mainStruct.ConfConferenceLayouts, name)
+		return getCurrentModule(ctx, mainStruct.ConfConferenceLayouts, name)
 	case mainStruct.ModPostLoadModules:
-		return getCurrentModule(mainStruct.ConfPostLoadModules, name)
+		return getCurrentModule(ctx, mainStruct.ConfPostLoadModules, name)
 	case mainStruct.ModPostLoadSwitch:
-		return getCurrentModule(mainStruct.ConfPostLoadSwitch, name)
+		return getCurrentModule(ctx, mainStruct.ConfPostLoadSwitch, name)
 	case mainStruct.ModVoicemail:
-		return getCurrentModule(mainStruct.ConfVoicemail, name)
+		return getCurrentModule(ctx, mainStruct.ConfVoicemail, name)
 	default:
 		return nil, errors.New("no config")
 	}
@@ -913,8 +918,8 @@ func castConfigurationsList(par interface{}) *altStruct.ConfigurationsList {
 	return nil
 }
 
-func getCurrentModule(confName, modName string) (*altStruct.ConfigurationsList, error) {
-	conf, err := GetCurrentConfigByName(confName)
+func getCurrentModule(ctx context.Context, confName, modName string) (*altStruct.ConfigurationsList, error) {
+	conf, err := GetCurrentConfigByNameContext(ctx, confName)
 	if err != nil {
 		return nil, err
 	}
@@ -926,10 +931,14 @@ func getCurrentModule(confName, modName string) (*altStruct.ConfigurationsList, 
 }
 
 func GetCurrentConfigByName(name string) (*altStruct.ConfigurationsList, error) {
+	return GetCurrentConfigByNameContext(context.Background(), name)
+}
+
+func GetCurrentConfigByNameContext(ctx context.Context, name string) (*altStruct.ConfigurationsList, error) {
 	if name == "" {
 		return nil, errors.New("no name")
 	}
-	res, err := intermediateDB.GetByValue(
+	res, err := intermediateDB.GetByValueContext(ctx,
 		&altStruct.ConfigurationsList{Parent: &mainStruct.FsInstance{Id: cache.GetCurrentInstanceId()}, Name: name},
 		map[string]bool{"Parent": true, "Name": true},
 	)

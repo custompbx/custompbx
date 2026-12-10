@@ -10,16 +10,24 @@
       <div class="confirmation-dialog__icon" aria-hidden="true">!</div>
       <div>
         <h2 id="confirmation-title">{{ title() }}</h2>
+        @if (workspace.selection(); as selected) {
+          @if (!workspace.switching() && workspace.options().length > 1) {
+            <strong>{{ selected.name }}</strong>
+          }
+        }
         <p id="confirmation-message">{{ message() }}</p>
       </div>
       <div class="confirmation-dialog__actions">
-        <button class="cpbx-button cpbx-button--secondary" type="button" data-initial-focus (click)="close(false)">
+        <button class="cpbx-button cpbx-button--secondary" type="button" data-initial-focus [disabled]="saving()" (click)="close(false)">
           {{ request.data.cancelText || 'Cancel' }}
         </button>
         @if (!request.data.dismissOnly) {
-          <button class="cpbx-button cpbx-button--danger" type="button" (click)="close(true)">
+          <button class="cpbx-button cpbx-button--danger" type="button" [disabled]="saving()" (click)="close(true)">
             {{ request.data.confirmText || 'Confirm' }}
           </button>
+        }
+        @if (request.data.saveAction) {
+          <button class="cpbx-button cpbx-button--primary" type="button" [disabled]="saving()" (click)="save()">{{ request.data.saveText }}</button>
         }
       </div>
     </section>

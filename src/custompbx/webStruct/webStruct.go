@@ -49,7 +49,11 @@ func (m *Message) Validate() error {
 }
 
 type MessageData struct {
+	DisplayName      *string                                   `json:"display_name,omitempty"`
+	Accent           *string                                   `json:"accent,omitempty"`
 	RequestID        string                                    `json:"request_id,omitempty"`
+	InstanceID       *int64                                    `json:"instance_id,omitempty"`
+	SubscriptionID   int64                                     `json:"subscription_id,omitempty"`
 	Login            string                                    `json:"login"`
 	Payload          cfg.GeneralCfg                            `json:"payload,omitempty"`
 	Password         string                                    `json:"password"`
@@ -104,9 +108,10 @@ type MessageData struct {
 	//WebDirectoryUsersTemplateParameter mainStruct.WebDirectoryUsersTemplateParameter `json:"web_directory_users_template_parameter,omitempty"`
 	//WebDirectoryUsersTemplateVariable  mainStruct.WebDirectoryUsersTemplateVariable  `json:"web_directory_users_template_variable,omitempty"`
 
-	Event          string
-	Context        *WsContext
-	RequestContext context.Context `json:"-"`
+	Event           string          `json:"-"`
+	Context         *WsContext      `json:"-"`
+	RequestContext  context.Context `json:"-"`
+	PeerSessionHash string          `json:"-"`
 }
 
 // OperationContext supplies a background context for callers outside a transport.
@@ -163,7 +168,7 @@ func (s *Subscriptions) Del(name string) {
 	delete(s.persistent, name)
 }
 
-// Clear removes all subscriptions.
+// Clear removes temporary subscriptions when the client changes views.
 func (s *Subscriptions) Clear() {
 	s.mx.Lock()
 	defer s.mx.Unlock()
@@ -171,6 +176,14 @@ func (s *Subscriptions) Clear() {
 	for name := range s.persistent {
 		s.byName[name] = true
 	}
+}
+
+// Reset removes all subscriptions when the session ends or changes.
+func (s *Subscriptions) Reset() {
+	s.mx.Lock()
+	defer s.mx.Unlock()
+	clear(s.byName)
+	clear(s.persistent)
 }
 
 type Param struct {
@@ -184,11 +197,17 @@ type Param struct {
 type UserResponse struct {
 	MessageType          string                              `json:"MessageType"`
 	RequestID            string                              `json:"request_id,omitempty"`
+	InstanceID           *int64                              `json:"instance_id,omitempty"`
+	SubscriptionID       int64                               `json:"subscription_id,omitempty"`
 	Token                string                              `json:"token,omitempty"`
 	TokensList           *[]mainStruct.WebUserToken          `json:"tokens_list,omitempty"`
 	Uuid                 *string                             `json:"uuid,omitempty"`
 	Response             *string                             `json:"response,omitempty"`
 	FSInstances          *map[int64]*mainStruct.FsInstance   `json:"fs_instances,omitempty"`
+	PeerInstanceIDs      []int64                             `json:"peer_instance_ids,omitempty"`
+	WorkspaceEvents      []string                            `json:"workspace_events,omitempty"`
+	PeerAvailable        *bool                               `json:"peer_available,omitempty"`
+	InstancePhoneUsers   interface{}                         `json:"instance_phone_users,omitempty"`
 	DirectoryUsers       interface{}                         `json:"directory_users,omitempty"`
 	User                 *mainStruct.WebUser                 `json:"user,omitempty"`
 	Settings             *cfg.GeneralCfg                     `json:"settings,omitempty"`
@@ -270,17 +289,32 @@ type ErroeResponse struct {
 	MessageType string `json:"MessageType"`
 }
 
+type wsSession struct {
+	userID    int64
+	groupID   int
+	tokenHash string
+}
+
+type outboundMessage struct {
+	response  *UserResponse
+	session   *wsSession
+	groups    []int
+	workspace *workspaceSubscription
+}
+
+type SessionGroupLookup func(ctx context.Context, tokenHash string, userID int64) (groupID int, valid bool, err error)
+
 // WsContext represents a WebSocket context with its connection, subscriptions, and send channel.
 type WsContext struct {
 	ws               *websocket.Conn
 	Subscriptions    *Subscriptions
 	ID               uint64
 	User             *mainStruct.WebUser
-	userID           atomic.Int64
-	userGroup        atomic.Int64
-	send             chan *UserResponse
+	sessionMu        sync.Mutex
+	session          atomic.Pointer[wsSession]
+	workspace        atomic.Pointer[workspaceSubscription]
+	send             chan outboundMessage
 	done             chan struct{}
-	closeOnce        sync.Once
 	onClose          func(*WsContext)
 	onWriteFailure   func()
 	onHandlerFailure func()
@@ -309,36 +343,77 @@ func (c *WsContext) Close() error {
 
 }
 
-func (c *WsContext) CloseWithReason(reason string) (closeErr error) {
-	c.closeOnce.Do(func() {
-		close(c.done)
-		if c.ws != nil {
-			closeErr = c.ws.Close()
-		}
-		if c.onClose != nil {
-			c.onClose(c)
-		}
-		log.Printf("component=websocket connection_id=%d user_id=%d operation=close reason=%q", c.ID, c.UserID(), reason)
-	})
+func (c *WsContext) CloseWithReason(reason string) error {
+	return c.closeSession(reason, nil)
+}
+
+func (c *WsContext) closeSession(reason string, expected *wsSession) (closeErr error) {
+	c.sessionMu.Lock()
+	defer c.sessionMu.Unlock()
+	if expected != nil && c.session.Load() != expected {
+		return nil
+	}
+	select {
+	case <-c.done:
+		return nil
+	default:
+	}
+	userID := c.UserID()
+	close(c.done)
+	c.session.Store(nil)
+	c.Subscriptions.Reset()
+	c.workspace.Store(nil)
+	if c.ws != nil {
+		closeErr = c.ws.Close()
+	}
+	if c.onClose != nil {
+		c.onClose(c)
+	}
+	log.Printf("component=websocket connection_id=%d user_id=%d operation=close reason=%q", c.ID, userID, reason)
 	return closeErr
 }
 
 func (c *WsContext) SetUser(user *mainStruct.WebUser) {
-	c.User = user
-	if user == nil {
-		c.userGroup.Store(0)
-		c.userID.Store(0)
-		return
+	c.SetSession(user, "")
+}
+
+// SetSession is called by the request handler, which also owns User.
+// The writer only reads the immutable session snapshot.
+func (c *WsContext) SetSession(user *mainStruct.WebUser, tokenHash string) bool {
+	c.sessionMu.Lock()
+	defer c.sessionMu.Unlock()
+	select {
+	case <-c.done:
+		return false
+	default:
 	}
-	c.userID.Store(user.Id)
-	c.userGroup.Store(int64(user.GroupId))
+	c.User = user
+	var next *wsSession
+	if user != nil {
+		next = &wsSession{userID: user.Id, groupID: user.GroupId, tokenHash: tokenHash}
+		if previous := c.session.Load(); previous != nil && *previous == *next {
+			return true
+		}
+	}
+	c.session.Store(nil)
+	c.Subscriptions.Reset()
+	c.workspace.Store(nil)
+	c.session.Store(next)
+	return true
 }
 
 func (c *WsContext) UserID() int64 {
-	return c.userID.Load()
+	if session := c.session.Load(); session != nil {
+		return session.userID
+	}
+	return 0
 }
 
 func (c *WsContext) Enqueue(event *UserResponse) bool {
+	return c.enqueue(outboundMessage{response: event})
+}
+
+func (c *WsContext) enqueue(event outboundMessage) bool {
 	select {
 	case <-c.done:
 		return false
@@ -359,7 +434,7 @@ func (c *WsContext) RecordHandlerFailure() {
 }
 
 // SendWaiter listens on the SendChannel and sends messages through the WebSocket connection.
-func (c *WsContext) SendWaiter() {
+func (c *WsContext) SendWaiter(lookup SessionGroupLookup, workspace ...WorkspacePushLookup) {
 	if !c.writeLoopStarted.CompareAndSwap(false, true) {
 		log.Printf("component=websocket connection_id=%d user_id=%d operation=start_write_loop result=already_started", c.ID, c.UserID())
 		return
@@ -383,6 +458,9 @@ func (c *WsContext) SendWaiter() {
 				return
 			}
 		case event := <-c.send:
+			if event.session != nil && !c.authorizePush(event, lookup, workspace...) {
+				continue
+			}
 			// log.Printf("[WEBSOCKET] Send message: %+v\n", v)
 			err := c.ws.SetWriteDeadline(time.Now().Add(c.writeTimeout))
 			if err != nil {
@@ -393,7 +471,7 @@ func (c *WsContext) SendWaiter() {
 				c.CloseWithReason("write deadline failure")
 				return
 			}
-			eventMsg, err := json.Marshal(event)
+			eventMsg, err := json.Marshal(event.response)
 			if err != nil {
 				if c.onWriteFailure != nil {
 					c.onWriteFailure()
@@ -402,6 +480,12 @@ func (c *WsContext) SendWaiter() {
 				continue
 			}
 
+			if event.session != nil && event.session != c.session.Load() {
+				continue
+			}
+			if event.workspace != nil && event.workspace != c.workspace.Load() {
+				continue
+			}
 			err = c.ws.WriteMessage(websocket.TextMessage, eventMsg)
 			// err = c.ws.WriteJSON(event)
 			if err != nil {
@@ -412,6 +496,41 @@ func (c *WsContext) SendWaiter() {
 			}
 		}
 	}
+}
+
+func (c *WsContext) authorizePush(event outboundMessage, lookup SessionGroupLookup, workspace ...WorkspacePushLookup) bool {
+	if lookup == nil || c.session.Load() != event.session {
+		return false
+	}
+	if event.groups != nil && !c.Subscriptions.Get(event.response.MessageType) {
+		return false
+	}
+	// Each writer checks its own queued pushes. A slow database must not
+	// block the hub or the writers for other connections.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	groupID, valid, err := lookup(ctx, event.session.tokenHash, event.session.userID)
+	if err != nil || c.session.Load() != event.session {
+		return false
+	}
+	if !valid || groupID != event.session.groupID {
+		c.sessionMu.Lock()
+		if c.session.CompareAndSwap(event.session, nil) {
+			c.Subscriptions.Reset()
+			c.workspace.Store(nil)
+		}
+		c.sessionMu.Unlock()
+		return false
+	}
+	if event.workspace != nil {
+		return len(workspace) == 1 && workspace[0](ctx, event.session.userID, event.workspace.instanceID,
+			event.response.MessageType) && event.workspace == c.workspace.Load()
+	}
+	if event.groups == nil {
+		return true // Unicast already checks the intended user.
+	}
+	group := mainStruct.GetWebUserGroup(groupID)
+	return group.ValidateGroupAccess(event.groups) && c.Subscriptions.Get(event.response.MessageType)
 }
 
 // ReadWaiter listens for incoming messages on the WebSocket connection and handles them using the provided handler function.
@@ -583,24 +702,25 @@ func (h *WsHub) Shutdown() {
 	})
 }
 
-// Broadcast sends a UserResponse message to all subscribed WebSocket contexts in the hub.
-func (h *WsHub) Broadcast(data UserResponse) {
+// Broadcast sends status to every connection and other events to authorized subscribers.
+func (h *WsHub) Broadcast(data UserResponse, groups []int) {
 	if h.shuttingDown.Load() {
 		return
 	}
 	h.broadcasts.Add(1)
 	for _, connection := range h.snapshot() {
-		subscribed := connection.Subscriptions.Get(data.MessageType)
-		if !subscribed && data.MessageType != BroadcastConnection {
-			// fmt.Println("NOT Subscribed")
+		if data.MessageType == BroadcastConnection {
+			h.enqueueOrDrop(connection, outboundMessage{response: &data})
 			continue
 		}
-		if data.MessageType == GetDashboard &&
-			(connection.UserID() == 0 || connection.userGroup.Load() != int64(mainStruct.GetAdminId())) {
+		session := connection.session.Load()
+		if session == nil || session.tokenHash == "" || !connection.Subscriptions.Get(data.MessageType) {
 			continue
 		}
-
-		h.enqueueOrDrop(connection, &data)
+		group := mainStruct.GetWebUserGroup(session.groupID)
+		if group.ValidateGroupAccess(groups) {
+			h.enqueueOrDrop(connection, outboundMessage{response: &data, session: session, groups: groups})
+		}
 	}
 }
 
@@ -616,18 +736,40 @@ func (h *WsHub) Unicast(data UserResponse, users []*mainStruct.WebUser) []int64 
 
 	var sent []int64
 	for _, connection := range h.snapshot() {
-		connectionUserID := connection.UserID()
-		if connectionUserID != 0 && userIDs[connectionUserID] {
-			if h.enqueueOrDrop(connection, &data) {
-				sent = append(sent, connectionUserID)
+		session := connection.session.Load()
+		if session != nil && session.tokenHash != "" && session.groupID != mainStruct.GetBlockedId() && userIDs[session.userID] {
+			if h.enqueueOrDrop(connection, outboundMessage{response: &data, session: session}) {
+				sent = append(sent, session.userID)
 			}
 		}
 	}
 	return sent
 }
 
-func (h *WsHub) enqueueOrDrop(connection *WsContext, data *UserResponse) bool {
-	if connection.Enqueue(data) {
+// RevokeSession closes connections still bound to the revoked token.
+func (h *WsHub) RevokeSession(tokenHash string) {
+	if tokenHash == "" {
+		return
+	}
+	for _, connection := range h.snapshot() {
+		session := connection.session.Load()
+		if session != nil && session.tokenHash == tokenHash {
+			_ = connection.closeSession("session revoked", session)
+		}
+	}
+}
+
+func (h *WsHub) CloseUserSessions(userID int64) {
+	for _, connection := range h.snapshot() {
+		session := connection.session.Load()
+		if session != nil && session.userID == userID {
+			_ = connection.closeSession("user access changed", session)
+		}
+	}
+}
+
+func (h *WsHub) enqueueOrDrop(connection *WsContext, data outboundMessage) bool {
+	if connection.enqueue(data) {
 		return true
 	}
 	h.queueOverflows.Add(1)
@@ -714,7 +856,7 @@ func CreateWsContext(ws *websocket.Conn) *WsContext {
 		ws:            ws,
 		ID:            nextConnectionID.Add(1),
 		Subscriptions: newSubscriptions(),
-		send:          make(chan *UserResponse, queueSize),
+		send:          make(chan outboundMessage, queueSize),
 		done:          make(chan struct{}),
 		writeTimeout:  durationFromConfig(cfg.CustomPbx.Web.WriteTimeoutSeconds, 10*time.Second),
 		readTimeout:   durationFromConfig(cfg.CustomPbx.Web.ReadTimeoutSeconds, 60*time.Second),

@@ -2,16 +2,12 @@ package cdrDb
 
 import (
 	"context"
-	"custompbx/altData"
-	"custompbx/altStruct"
-	"custompbx/fsesl"
-	"custompbx/intermediateDB"
 	"custompbx/mainStruct"
 	"custompbx/sqlutil"
-	"custompbx/webcache"
 	"errors"
 	"github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
@@ -20,113 +16,36 @@ import (
 	"strings"
 )
 
-func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
-	ctx := context.Background()
-	pool := getCDRPool(ctx)
-	if pool == nil {
-		return nil, 0, errors.New("no db connection")
-	}
-	moduleName := webcache.GetWebSetting(webcache.CdrModule)
-	var mod *altStruct.ConfigurationsList
-	table := ""
-	var fieldsArr []string
-	if moduleName != "odbc_cdr" {
-		mod, _ = altData.GetModuleByName(mainStruct.ModCdrPgCsv)
-		setI, err := intermediateDB.GetByValue(
-			&altStruct.ConfigCdrPgCsvSetting{Parent: mod, Enabled: true, Name: "db-table"},
-			map[string]bool{"Parent": true, "Enabled": true, "Name": true},
-		)
-		if err == nil && len(setI) > 0 {
-			set, ok := setI[0].(altStruct.ConfigCdrPgCsvSetting)
-			if ok {
-				table = fsesl.ParseGlobalVars(set.Value)
-			}
-		}
-	}
-	if mod == nil {
-		mod, _ = altData.GetModuleByName(mainStruct.ModOdbcCdr)
-		table = webcache.GetWebSetting(webcache.CdrTable)
-	}
-
-	if mod == nil {
-		return nil, 0, errors.New("no config")
-	}
-
-	if table == "" {
-		table = "cdr"
-	}
-
-	if mod.Module == mainStruct.ModCdrPgCsv {
-		list, err := intermediateDB.GetByValue(
-			&altStruct.ConfigCdrPgCsvSchema{Parent: mod, Enabled: true},
-			map[string]bool{"Parent": true, "Enabled": true},
-		)
-		if err != nil {
-			return nil, 0, errors.New("no schema")
-		}
-		for _, fieldI := range list {
-			field, ok := fieldI.(altStruct.ConfigCdrPgCsvSchema)
-			if !ok {
-				continue
-			}
-			if field.Column != "" {
-				fieldsArr = append(fieldsArr, field.Column)
-			} else if field.Var != "" {
-				fieldsArr = append(fieldsArr, field.Var)
-			}
-		}
-	} else {
-		odbcTableI, err := intermediateDB.GetByValue(
-			&altStruct.ConfigOdbcCdrTable{Parent: mod, Enabled: true, Name: table},
-			map[string]bool{"Parent": true, "Enabled": true, "Name": true},
-		)
-		if err != nil || len(odbcTableI) == 0 {
-			return nil, 0, errors.New("table not found")
-		}
-		odbcTable, ok := odbcTableI[0].(altStruct.ConfigOdbcCdrTable)
-		if !ok {
-			return nil, 0, errors.New("table not found")
-		}
-
-		list, err := intermediateDB.GetByValue(
-			&altStruct.ConfigOdbcCdrTableField{Parent: &odbcTable, Enabled: true},
-			map[string]bool{"Parent": true, "Enabled": true},
-		)
-		if list == nil {
-			return nil, 0, errors.New("no schema")
-		}
-		for _, fieldI := range list {
-			field, ok := fieldI.(altStruct.ConfigOdbcCdrTableField)
-			if !ok {
-				continue
-			}
-			if field.Name != "" {
-				fieldsArr = append(fieldsArr, field.Name)
-			} else if field.ChanVarName != "" {
-				fieldsArr = append(fieldsArr, field.ChanVarName)
-			}
-		}
-	}
-
-	if len(fieldsArr) == 0 {
-		return nil, 0, errors.New("no columns to select")
-	}
-	rows, total, err := selectCDRPage(ctx, pool, table, fieldsArr, limit, offset, filters, order)
+func GetList(ctx context.Context, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
+	source, conn, err := acquireSource(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	recordColumn := webcache.GetWebSetting(webcache.CdrFileServeColumn)
-	recordPath := webcache.GetWebSetting(webcache.CdrFileServerPath)
+	defer conn.Release()
+
+	rows, total, err := selectCDRPage(ctx, conn, source.table, source.fields, limit, offset, filters, order)
+	if err != nil {
+		return nil, 0, err
+	}
 	for _, row := range rows {
-		if path, ok := row[recordColumn].(string); ok && strings.TrimSpace(path) != "" {
-			row[recordColumn] = "./cdr/records/" + strings.TrimPrefix(path, recordPath)
+		if path, ok := row[source.config.recordColumn].(string); ok && strings.TrimSpace(path) != "" {
+			row[source.config.recordColumn] = "./cdr/records/" + strings.TrimPrefix(path, source.config.recordPath)
 		}
 	}
 	return rows, total, nil
 }
 
-func selectCDRPage(ctx context.Context, pool *pgxpool.Pool, table string, fieldsArr []string, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
+func cdrColumnSQL(fields []string) []string {
+	columns := make([]string, len(fields))
+	for i, field := range fields {
+		columns[i] = pgx.Identifier{field}.Sanitize()
+	}
+	return columns
+}
+
+func selectCDRPage(ctx context.Context, conn *pgxpool.Conn, table string, fieldsArr []string, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]interface{}, int, error) {
 	base := squirrel.Select().From(table).PlaceholderFormat(squirrel.Dollar)
+	columns := cdrColumnSQL(fieldsArr)
 	for _, filter := range filters {
 		if predicate := sqlutil.RecordFilter(filter.Field, filter.Operand, filter.FieldValue, fieldsArr, "start_stamp"); predicate != nil {
 			base = base.Where(predicate)
@@ -144,17 +63,17 @@ func selectCDRPage(ctx context.Context, pool *pgxpool.Pool, table string, fields
 	}
 	if len(ties) == 0 {
 		// Configured CDR sources can omit both identifiers or point to a view.
-		ties = append(ties, "ROW("+strings.Join(fieldsArr, ", ")+")::text COLLATE \"C\"")
+		ties = append(ties, "ROW("+strings.Join(columns, ", ")+")::text COLLATE \"C\"")
 	}
 	sorting := sqlutil.RecordOrder(order.Fields, order.Desc, fieldsArr, defaults, ties)
-	query, args, err := base.Columns(fieldsArr...).Column(sqlutil.RecordCountColumn).
+	query, args, err := base.Columns(columns...).Column(sqlutil.RecordCountColumn).
 		OrderBy(sorting...).Limit(uint64(limit)).Offset(uint64(offset)).ToSql()
 	if err != nil {
-		return nil, 0, cdrSelectError(err)
+		return nil, 0, cdrSelectError(ctx, err)
 	}
-	cdrs, err := pool.Query(ctx, query, args...)
+	cdrs, err := conn.Query(ctx, query, args...)
 	if err != nil {
-		return nil, 0, cdrSelectError(err)
+		return nil, 0, cdrSelectError(ctx, err)
 	}
 	defer cdrs.Close()
 
@@ -164,7 +83,7 @@ func selectCDRPage(ctx context.Context, pool *pgxpool.Pool, table string, fields
 	for cdrs.Next() {
 		values, err := cdrs.Values()
 		if err != nil {
-			return nil, 0, cdrSelectError(err)
+			return nil, 0, cdrSelectError(ctx, err)
 		}
 		total = int(values[len(fieldsArr)].(int64))
 		result := make(map[string]interface{}, len(fieldDescriptions))
@@ -191,22 +110,25 @@ func selectCDRPage(ctx context.Context, pool *pgxpool.Pool, table string, fields
 		results = append(results, result)
 	}
 	if err := cdrs.Err(); err != nil {
-		return nil, 0, cdrSelectError(err)
+		return nil, 0, cdrSelectError(ctx, err)
 	}
 	if len(results) == 0 && offset > 0 {
 		cdrs.Close()
 		query, args, err := base.Column("COUNT(*)").ToSql()
 		if err != nil {
-			return nil, 0, cdrSelectError(err)
+			return nil, 0, cdrSelectError(ctx, err)
 		}
-		if err := pool.QueryRow(ctx, query, args...).Scan(&total); err != nil {
-			return nil, 0, cdrSelectError(err)
+		if err := conn.QueryRow(ctx, query, args...).Scan(&total); err != nil {
+			return nil, 0, cdrSelectError(ctx, err)
 		}
 	}
 	return results, total, nil
 }
 
-func cdrSelectError(err error) error {
+func cdrSelectError(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	log.Println(err)
 	return errors.New("error on select")
 }

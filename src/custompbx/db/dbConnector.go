@@ -16,9 +16,7 @@ var db *sql.DB
 
 func DBConnect() {
 	var err error
-	dbinfo := fmt.Sprintf("user=%s password=%s dbname=%s host=%s port=%s fallback_application_name=%s sslmode=disable",
-		cfg.CustomPbx.Db.User, cfg.CustomPbx.Db.Pass, cfg.CustomPbx.Db.Name, cfg.CustomPbx.Db.Host, strconv.Itoa(cfg.CustomPbx.Db.Port), cfg.AppName)
-	db, err = sql.Open("postgres", dbinfo)
+	db, err = sql.Open("postgres", connectionString())
 	if err != nil || db == nil {
 		daemonCache.SetDatabase(false, err)
 		return
@@ -27,13 +25,21 @@ func DBConnect() {
 		daemonCache.SetDatabase(false, err)
 		return
 	}
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(25)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	configurePool(db)
 
 	daemonCache.SetDatabase(true, nil)
 }
 
+func connectionString() string {
+	return fmt.Sprintf("user=%s password=%s dbname=%s host=%s port=%s fallback_application_name=%s sslmode=disable",
+		cfg.CustomPbx.Db.User, cfg.CustomPbx.Db.Pass, cfg.CustomPbx.Db.Name, cfg.CustomPbx.Db.Host, strconv.Itoa(cfg.CustomPbx.Db.Port), cfg.AppName)
+}
+
+func configurePool(pool *sql.DB) {
+	pool.SetMaxOpenConns(25)
+	pool.SetMaxIdleConns(25)
+	pool.SetConnMaxLifetime(5 * time.Minute)
+}
 func StartDB() {
 	DBConnect()
 	failures := 0
@@ -105,12 +111,7 @@ func panicErr(err error) {
 	}
 }
 
-func InitRootDB() {
-	createInstancesTable(db)
-}
-
-func createInstancesTable(db *sql.DB) {
-	_, err := db.Exec(`
+const createInstancesTableSQL = `
 	CREATE TABLE IF NOT EXISTS fs_instances(
 		id serial NOT NULL PRIMARY KEY,
 		instance_name VARCHAR UNIQUE,
@@ -120,14 +121,13 @@ func createInstancesTable(db *sql.DB) {
 		token VARCHAR,
 		description VARCHAR,
 		enabled BOOLEAN NOT NULL DEFAULT TRUE 
-	)
-	WITH (OIDS=FALSE);
-	`)
-	panicErr(err)
-}
+	);
+`
 
 func GetFsInstances(fsInstances *mainStruct.FsInstances) {
-	instances, err := db.Query(`SELECT id, instance_name, host, port, auth, token, description, enabled FROM fs_instances;`)
+	instances, err := db.Query(`SELECT id, instance_name, COALESCE(host, ''), COALESCE(port, 0),
+		COALESCE(description, ''), enabled, display_name, accent
+		FROM fs_instances;`)
 	if err != nil {
 		log.Printf("%+v", err)
 		return
@@ -135,7 +135,8 @@ func GetFsInstances(fsInstances *mainStruct.FsInstances) {
 	defer instances.Close()
 	for instances.Next() {
 		var instance mainStruct.FsInstance
-		err := instances.Scan(&instance.Id, &instance.Name, &instance.Host, &instance.Port, &instance.Auth, &instance.Token, &instance.Description, &instance.Enabled)
+		err := instances.Scan(&instance.Id, &instance.Name, &instance.Host, &instance.Port,
+			&instance.Description, &instance.Enabled, &instance.DisplayName, &instance.Accent)
 		if err != nil {
 			log.Printf("%+v", err)
 			return
@@ -144,9 +145,14 @@ func GetFsInstances(fsInstances *mainStruct.FsInstances) {
 	}
 }
 
+const insertFSInstanceSQL = `
+	INSERT INTO fs_instances(instance_name, host, port, auth, token, description)
+	VALUES($1, $2, $3, 'blank', 'token', 'new instance') RETURNING id
+`
+
 func SetFSInstance(switchName string) (int64, error) {
 	var instanceId int64
-	err := db.QueryRow("INSERT INTO fs_instances(instance_name, host, port, auth, token, description) VALUES($1, $2, $3, 'blank', 'token', 'new instance') RETURNING id",
+	err := db.QueryRow(insertFSInstanceSQL,
 		switchName,
 		cfg.CustomPbx.Web.Host,
 		cfg.CustomPbx.Web.Port,
@@ -155,17 +161,6 @@ func SetFSInstance(switchName string) (int64, error) {
 		return instanceId, err
 	}
 	return instanceId, nil
-}
-
-func UpdateFSInstanceDescription(id int64, description string) error {
-	_, err := db.Exec("UPDATE fs_instances SET description = $1 WHERE id = $2",
-		description,
-		id,
-	)
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func GetDB() *sql.DB {

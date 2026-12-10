@@ -3,6 +3,7 @@ import {FormsModule} from '@angular/forms';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {Store} from '@ngrx/store';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {AppState} from '../../store/app.states';
 import {selectCdrSettings} from '../../store/operational.selectors';
 import {GetWebSettings, SaveWebSettings} from '../../store/settings/settings.actions';
@@ -40,6 +41,7 @@ const standardFields = [...compactFields, 'answer_stamp', 'end_stamp', 'billsec'
 export class CdrComponent {
   private readonly store = inject(Store<AppState>);
   private readonly requestTracker = inject(WsRequestTrackerService);
+  private readonly workspace = inject(InstanceWorkspaceService);
   private readonly storeSettings = this.store.selectSignal(selectCdrSettings);
 
   readonly paginationScale = [25, 50, 100, 250];
@@ -47,7 +49,11 @@ export class CdrComponent {
   readonly list = this.query.rows;
   readonly inspection = createRecordInspection(this.list);
   readonly selectedTab = signal(0);
-  readonly activeTab = computed(() => this.selectedTab() === 1 && !this.inspection.row() ? 0 : this.selectedTab());
+  readonly canConfigure = computed(() => !this.workspace.current()?.read_only);
+  readonly activeTab = computed(() => {
+    const tab = this.selectedTab();
+    return (tab === 1 && !this.inspection.row()) || (tab === 2 && !this.canConfigure()) ? 0 : tab;
+  });
   readonly showAllColumns = signal(false);
   readonly loadCounter = computed(() => Number(this.query.loading()) + this.requestTracker.count('settings'));
 
@@ -132,6 +138,7 @@ export class CdrComponent {
   }
 
   saveSettings(): void {
+    if (!this.canConfigure()) return;
     const settings = this.settings();
     const webSettings = Object.fromEntries(this.settingKeys.map(key => [key, settings[key]]));
     this.store.dispatch(new SaveWebSettings({web_settings: webSettings}));

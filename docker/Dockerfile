@@ -99,7 +99,7 @@ RUN go test -race ./web ./webStruct ./cfg ./db
 FROM backend-base AS integration-test
 COPY docker/test-config.json /test/config.json
 ENV CUSTOMPBX_CONFIG=/test/config.json
-CMD ["sh", "-c", "go test -tags=integration ./db && go test -tags=integration ./intermediateDB ./cdrDb && go test -tags=integration ./web"]
+CMD ["sh", "-c", "go test -tags=integration ./db && go test -tags=integration ./intermediateDB ./cdrDb ./xmlcurl && go test -tags=integration ./web && go test -tags=integration ."]
 
 FROM backend-base AS backend
 # Copy frontend assets and compile them into the binary.

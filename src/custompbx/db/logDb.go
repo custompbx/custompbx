@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"custompbx/mainStruct"
 	"custompbx/sqlutil"
 	"database/sql"
@@ -14,41 +15,8 @@ import (
 
 const ConstTotal = "total"
 
-func InitLogDB() {
-	createLogTable(db)
-	createLogTableIndex(db)
-	go dbCron()
-}
-
-func createLogTable(db *sql.DB) {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS freeswitch_logs(
-		created TIMESTAMP DEFAULT now(),
-		log_file VARCHAR,
-		log_func VARCHAR,
-		log_line INTEGER,
-		log_level INTEGER,
-		text_channel INTEGER,
-		user_data VARCHAR,
-		body VARCHAR,
-		instance_id bigint NOT NULL REFERENCES fs_instances (id) ON DELETE CASCADE
-	)
-	WITH (OIDS=FALSE);`,
-	)
-	panicErr(err)
-}
-
-func createLogTableIndex(db *sql.DB) {
-	_, err := db.Exec(`
-	CREATE INDEX IF NOT EXISTS x_log_created ON freeswitch_logs(
-		created
-	);`,
-	)
-	panicErr(err)
-}
-
 func SetLogLine(logLine mainStruct.LogType) error {
-	_, err := db.Exec(
+	_, err := DataDB().Exec(
 		`INSERT INTO freeswitch_logs(log_file, log_func, log_line, log_level, text_channel, user_data, body) VALUES($1, $2, $3, $4, $5, $6, $7);`,
 		logLine.LogFile, logLine.LogFunc, logLine.LogLine, logLine.LogLevel, logLine.TextChannel, logLine.UserData, logLine.Body)
 	if err != nil {
@@ -77,7 +45,7 @@ func SetLogLines(logLines []mainStruct.LogType, instanceId int64) error {
 		query = query[:len(query)-1] + `),`
 	}
 	query = query[:len(query)-1]
-	_, err := db.Exec(query, values...)
+	_, err := DataDB().Exec(query, values...)
 	if err != nil {
 		log.Printf("%+v", err.Error())
 		return err
@@ -86,7 +54,7 @@ func SetLogLines(logLines []mainStruct.LogType, instanceId int64) error {
 }
 
 func GetLogs() ([]mainStruct.LogType, error) {
-	logs, err := db.Query(
+	logs, err := DataDB().Query(
 		`SELECT
 					created,
 					log_file,
@@ -121,7 +89,7 @@ func GetLogs() ([]mainStruct.LogType, error) {
 }
 
 func clearOldLogs() {
-	_, err := db.Exec(
+	_, err := DataDB().Exec(
 		`DELETE from freeswitch_logs
                WHERE created < now() - INTERVAL '1 day'`)
 	if err != nil {
@@ -129,26 +97,23 @@ func clearOldLogs() {
 	}
 }
 
-func dbCron() {
-	everyHourTick := time.Tick(1 * time.Hour)
-
-	for {
-		select {
-		case <-everyHourTick:
-			clearOldLogs()
-			// at hepDb.go
-			clearOldHEPs()
-		}
+// RunCaptureRetention removes expired data after the schema is ready.
+func RunCaptureRetention() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for range ticker.C {
+		clearOldLogs()
+		clearOldHEPs()
 	}
 }
 
-func GetList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order, instanceID int64) ([]map[string]*interface{}, int, error) {
+func GetList(ctx context.Context, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order, instanceID int64) ([]map[string]*interface{}, int, error) {
 	fields := []string{"created", "log_file", "log_func", "log_line", "log_level", "text_channel", "user_data", "body"}
 	base := squirrel.Select().From("freeswitch_logs").Where(squirrel.Eq{"instance_id": instanceID})
-	return getRecordPage(base, fields, limit, offset, filters, order)
+	return getRecordPage(ctx, base, fields, limit, offset, filters, order)
 }
 
-func GetHEPList(limit, offset int, filters []mainStruct.Filter, order mainStruct.Order, instanceID int64) ([]map[string]*interface{}, int, error) {
+func GetHEPList(ctx context.Context, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order, instanceID int64) ([]map[string]*interface{}, int, error) {
 	fields := []string{
 		"hep_timestamp", "sip_first_method", "sip_call_id", "hep_dst_ip", "hep_dst_port",
 		"hep_src_ip", "hep_src_port", "sip_from_host", "sip_from_user", "sip_uri_user",
@@ -156,11 +121,11 @@ func GetHEPList(limit, offset int, filters []mainStruct.Filter, order mainStruct
 	}
 	base := squirrel.Select().From("hep_packets").Where(squirrel.Eq{"instance_id": instanceID}).
 		Where("sip_first_method IN ('INVITE', 'ACK', 'BYE', 'CANCEL', 'REGISTER', 'OPTIONS', 'PRACK', 'SUBSCRIBE', 'NOTIFY', 'PUBLISH', 'INFO', 'REFER', 'MESSAGE', 'UPDATE')")
-	return getRecordPage(base, fields, limit, offset, filters, order)
+	return getRecordPage(ctx, base, fields, limit, offset, filters, order)
 }
 
-func getRecordPage(base squirrel.SelectBuilder, fields []string, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]*interface{}, int, error) {
-	base = base.PlaceholderFormat(squirrel.Dollar).RunWith(db)
+func getRecordPage(ctx context.Context, base squirrel.SelectBuilder, fields []string, limit, offset int, filters []mainStruct.Filter, order mainStruct.Order) ([]map[string]*interface{}, int, error) {
+	base = base.PlaceholderFormat(squirrel.Dollar).RunWith(DataDB())
 	timestamp := fields[0]
 	for _, filter := range filters {
 		if predicate := sqlutil.RecordFilter(filter.Field, filter.Operand, filter.FieldValue, fields, timestamp); predicate != nil {
@@ -173,9 +138,9 @@ func getRecordPage(base squirrel.SelectBuilder, fields []string, limit, offset i
 	// as the final tie-breaker for identical timestamps and other sort values.
 	sorting := sqlutil.RecordOrder(order.Fields, order.Desc, fields, []string{timestamp + " DESC NULLS LAST"}, []string{"tableoid DESC", "ctid DESC"})
 	rows, err := base.Column(formattedTime).Columns(fields[1:]...).Column(timestamp + "::timestamptz").Column(sqlutil.RecordCountColumn).
-		OrderBy(sorting...).Limit(uint64(limit)).Offset(uint64(offset)).Query()
+		OrderBy(sorting...).Limit(uint64(limit)).Offset(uint64(offset)).QueryContext(ctx)
 	if err != nil {
-		return nil, 0, recordPageError(err)
+		return nil, 0, recordPageError(ctx, err)
 	}
 	defer rows.Close()
 
@@ -191,7 +156,7 @@ func getRecordPage(base squirrel.SelectBuilder, fields []string, limit, offset i
 		}
 		var recordTimestamp sql.NullTime
 		if err := rows.Scan(append(values, &recordTimestamp, &total)...); err != nil {
-			return nil, 0, recordPageError(err)
+			return nil, 0, recordPageError(ctx, err)
 		}
 		if recordTimestamp.Valid {
 			var instant interface{} = recordTimestamp.Time.UTC().Format(time.RFC3339Nano)
@@ -202,18 +167,21 @@ func getRecordPage(base squirrel.SelectBuilder, fields []string, limit, offset i
 		results = append(results, result)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, recordPageError(err)
+		return nil, 0, recordPageError(ctx, err)
 	}
 	if len(results) == 0 && offset > 0 {
 		rows.Close()
-		if err := base.Column("COUNT(*)").QueryRow().Scan(&total); err != nil {
-			return nil, 0, recordPageError(err)
+		if err := base.Column("COUNT(*)").QueryRowContext(ctx).Scan(&total); err != nil {
+			return nil, 0, recordPageError(ctx, err)
 		}
 	}
 	return results, total, nil
 }
 
-func recordPageError(err error) error {
+func recordPageError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	log.Println(err)
 	return errors.New("error on select")
 }

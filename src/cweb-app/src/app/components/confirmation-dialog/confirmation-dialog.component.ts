@@ -1,6 +1,8 @@
-import {ChangeDetectionStrategy, Component, effect, ElementRef, HostListener, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, ElementRef, HostListener, inject, signal} from '@angular/core';
 import {DOCUMENT} from '@angular/common';
+import {finalize, take} from 'rxjs';
 import {ConfirmationService} from '../../services/confirmation.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 
 @Component({
   selector: 'app-confirmation-dialog',
@@ -11,6 +13,8 @@ import {ConfirmationService} from '../../services/confirmation.service';
 })
 export class ConfirmationDialogComponent {
   readonly confirmation = inject(ConfirmationService);
+  readonly workspace = inject(InstanceWorkspaceService);
+  readonly saving = signal(false);
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly document = inject(DOCUMENT);
   private previouslyFocused: HTMLElement | null = null;
@@ -45,7 +49,17 @@ export class ConfirmationDialogComponent {
   }
 
   close(confirmed: boolean): void {
-    this.confirmation.close(confirmed);
+    if (!this.saving()) this.confirmation.close(confirmed);
+  }
+
+  save(): void {
+    const request = this.confirmation.request();
+    const action = request?.data.saveAction;
+    if (!action || this.saving()) return;
+    this.saving.set(true);
+    action().pipe(take(1), finalize(() => this.saving.set(false))).subscribe(saved => {
+      if (saved && this.confirmation.request() === request) this.confirmation.close(true);
+    });
   }
 
   title(): string {

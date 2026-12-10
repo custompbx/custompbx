@@ -7,7 +7,7 @@ func GetDirectoryVariableNames(instanceID int64) ([]string, error) {
 	if db == nil {
 		return nil, errors.New("database is not initialized")
 	}
-	rows, err := db.Query(`
+	rows, err := DataDB().Query(`
 		SELECT variable.name
 		FROM directory_domain_variables AS variable
 		JOIN directory_domains AS domain ON domain.id = variable.parent_id

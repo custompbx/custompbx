@@ -26,7 +26,7 @@ export class StoreGetInstances implements Action {
 
 export class UpdateInstanceDescription implements Action {
   readonly type = ConfigActionTypes.UpdateInstanceDescription;
-  constructor(public payload: any) {}
+  constructor(public payload: {id: number; value: string; display_name?: string; accent?: string}) {}
 }
 
 export class StoreUpdateInstanceDescription implements Action {

@@ -53,7 +53,6 @@ func newWebsocketIntegrationEnv(t *testing.T) websocketIntegrationEnv {
 		default:
 			return nil, webStruct.UserResponse{MessageType: "connection", Error: "invalid token"}
 		}
-		data.Context.SetUser(user)
 		return user, webStruct.UserResponse{}
 	}
 	b = webStruct.NewWsHub()

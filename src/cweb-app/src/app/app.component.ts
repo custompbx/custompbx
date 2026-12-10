@@ -1,7 +1,7 @@
 import {Component, DestroyRef, ElementRef, HostListener, inject} from '@angular/core';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {filter} from 'rxjs/operators';
+import {filter, switchMap} from 'rxjs/operators';
 import {UserService} from './services/user.service';
 import {ViewportService} from './services/viewport.service';
 
@@ -16,7 +16,9 @@ import {IMessage, WsDataService} from './services/ws-data.service';
 import {ToastService} from './services/toast.service';
 import {LocaleService} from './i18n/locale.service';
 import {WsErrorMessageService} from './services/ws-error-message.service';
-import {TranslocoPipe} from '@jsverse/transloco';
+import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
+import {InstanceWorkspaceService} from './services/instance-workspace.service';
+import {InstanceNavigationService} from './services/instance-navigation.service';
 
 export function isUncorrelatedWsError(message: IMessage): boolean {
   return !message?.request_id && typeof message?.error === 'string' && message.error.length > 0;
@@ -39,6 +41,7 @@ export class AppComponent {
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly workspace = inject(InstanceWorkspaceService);
 
   constructor(
     private router: Router,
@@ -49,6 +52,8 @@ export class AppComponent {
     toast: ToastService,
     locale: LocaleService,
     errorMessages: WsErrorMessageService,
+    transloco: TranslocoService,
+    navigation: InstanceNavigationService,
   ) {
     iconSprite.load();
     router.events
@@ -64,7 +69,28 @@ export class AppComponent {
 
     wsData.failures
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(message => toast.error(errorMessages.message(message)));
+      .subscribe(message => {
+        const error = errorMessages.message(message);
+        toast.error(message.instance_id ? `${this.workspace.name(message.instance_id)} · ${error}` : error);
+      });
+
+    wsData.workspaceWrites.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
+      toast.success(transloco.translate('instances.saved', {name: result.name}));
+    });
+
+    wsData.status.pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.workspace.selection()) wsData.selectWorkspace().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    });
+
+    wsData.observePush('[Instance] Catalog changed').pipe(
+      filter(message => !(message as IMessage).request_id),
+      switchMap(() => navigation.refreshCatalog()),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => {
+      if (this.workspace.isWorkspacePage() && !this.workspace.current()) {
+        void router.navigate(['/instances']);
+      }
+    });
 
     wsData.observePush('none')
       .pipe(

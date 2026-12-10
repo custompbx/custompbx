@@ -7,7 +7,7 @@
           <p>{{'directory.domainRequiredForGateways' | transloco}}</p>
         </div>
       <button class="switch-button cpbx-button cpbx-button--secondary"
-        routerLink="/directory/domains">
+        routerLink="/directory/domains" queryParamsHandling="preserve">
         {{'common.actions.goToDomains' | transloco}}
       </button>
       </div>
@@ -28,12 +28,11 @@
                   <h4>{{'directory.userLabel' | transloco: {name: user.name} }}</h4>
                 }
                 @for (gateway of onlyValuesByParent(gatewayList(), user.id); track gateway.id) {
-                  <app-disclosure (opened)="getDetails(gateway.id)" (closed)="clearDetails(gateway.id)">
+                  <app-disclosure [compact]="true" (opened)="getDetails(gateway.id)" (closed)="clearDetails(gateway.id)">
                     <span disclosureTitle class="vert-centered">
                       <app-icon class="icon-spacer" name="swap_horizontal_circle"></app-icon>
                       <span>{{gateway.name}}</span>
                     </span>
-                    <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
                     <form #details="ngForm">
                       @if (listDetails()[gateway.id] && (listDetails()[gateway.id].parameters || listDetails()[gateway.id].variables)) {
                         <button class="directory-copy-button cpbx-button cpbx-button--secondary" (click)="copy(gateway.id)">

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"custompbx/altStruct"
+	"custompbx/cache"
 	"custompbx/cfg"
 	"custompbx/daemonCache"
+	"custompbx/db"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
 	"encoding/json"
@@ -60,6 +62,22 @@ func SetBroadcastChannel(brChannel chan interface{}) {
 
 var b = webStruct.NewWsHub()
 
+func broadcastEvent(data webStruct.UserResponse) {
+	b.Broadcast(data, coreEvents.allowedGroups(data.MessageType))
+	if data.MessageType == webStruct.BroadcastConnection {
+		data = localWorkspaceStatus()
+	} else if coreEvents.workspaceOperation(data.MessageType) {
+		instanceID := cache.GetCurrentInstanceId()
+		data.InstanceID = &instanceID
+	} else {
+		return
+	}
+	b.BroadcastWorkspace(data)
+	if instanceReadPeers.inbound != nil {
+		peerFeed.publish(data)
+	}
+}
+
 func TimeEvents() {
 	twoSecondsTick := time.Tick(2 * time.Second)
 
@@ -68,31 +86,31 @@ func TimeEvents() {
 		case event := <-eventChannel:
 			switch event.(type) {
 			case *mainStruct.Dashboard:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: event.(*mainStruct.Dashboard)})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: event.(*mainStruct.Dashboard)})
 			case *altStruct.ConfigSofiaProfile:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetSofiaProfiles, Data: map[int64]*altStruct.ConfigSofiaProfile{event.(*altStruct.ConfigSofiaProfile).Id: event.(*altStruct.ConfigSofiaProfile)}})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetSofiaProfiles, Data: map[int64]*altStruct.ConfigSofiaProfile{event.(*altStruct.ConfigSofiaProfile).Id: event.(*altStruct.ConfigSofiaProfile)}})
 			case *altStruct.ConfigSofiaProfileGateway:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetSofiaProfileGateways, Data: map[int64]*altStruct.ConfigSofiaProfileGateway{event.(*altStruct.ConfigSofiaProfileGateway).Id: event.(*altStruct.ConfigSofiaProfileGateway)}})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetSofiaProfileGateways, Data: map[int64]*altStruct.ConfigSofiaProfileGateway{event.(*altStruct.ConfigSofiaProfileGateway).Id: event.(*altStruct.ConfigSofiaProfileGateway)}})
 			case *altStruct.Configurations:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetModules, Module: event.(*altStruct.Configurations)})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetModules, Module: event.(*altStruct.Configurations)})
 			case *mainStruct.DialplanDebug:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.DialplanDebug, DialplanDebug: event.(*mainStruct.DialplanDebug)})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.DialplanDebug, DialplanDebug: event.(*mainStruct.DialplanDebug)})
 			case *altStruct.DirectoryDomainUser:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDirectoryUser, Data: struct {
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetDirectoryUser, Data: struct {
 					A interface{} `json:"directory_users"`
 				}{A: event.(*altStruct.DirectoryDomainUser)}})
 			case *map[int64]*mainStruct.Agent:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.SubscribeCallcenterAgents, CallcenterAgentsList: event.(*map[int64]*mainStruct.Agent)})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.SubscribeCallcenterAgents, CallcenterAgentsList: event.(*map[int64]*mainStruct.Agent)})
 			case *mainStruct.DaemonState:
-				b.Broadcast(webStruct.UserResponse{MessageType: webStruct.BroadcastConnection, Daemon: event.(*mainStruct.DaemonState)})
+				broadcastEvent(webStruct.UserResponse{MessageType: webStruct.BroadcastConnection, Daemon: event.(*mainStruct.DaemonState)})
 			case *hepparser.HEP:
-				// b.Broadcast(webStruct.UserResponse{MessageType: webStruct.SubscribeHepPackages, HEPs: event.(*hepparser.HEP)})
+				// broadcastEvent(webStruct.UserResponse{MessageType: webStruct.SubscribeHepPackages, HEPs: event.(*hepparser.HEP)})
 			default:
 				log.Printf("Unknown event type: %T - %+v\n", event, event)
 			}
 
 		case <-twoSecondsTick:
-			b.Broadcast(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: dashboardSnapshot()})
+			broadcastEvent(webStruct.UserResponse{MessageType: webStruct.GetDashboard, Dashboard: dashboardSnapshot()})
 		}
 	}
 }
@@ -108,7 +126,7 @@ func StartWS(w http.ResponseWriter, r *http.Request) {
 	b.Register(wsContext)
 
 	fmt.Println("STARTING GOROUTINES")
-	go wsContext.SendWaiter()
+	go wsContext.SendWaiter(db.LookupWebSessionGroup, authorizeWorkspacePush)
 	go wsContext.ReadWaiter(messageHandler)
 }
 
@@ -183,6 +201,15 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 	msg.Data.Trim()
 	msg.Data.Event = msg.Event
 	msg.Data.Context = wsContext
+	ctx, cancel := context.WithTimeout(context.Background(), websocketOperationTimeout)
+	defer cancel()
+	msg.Data.RequestContext = ctx
+
+	if msg.Data.InstanceID != nil && (msg.Event == eventLogin || msg.Event == "get_status") {
+		resp := invalidRequestResponse(msg.Event, "this operation has no instance scope")
+		sendWSResponse(wsContext, &resp, requestID)
+		return
+	}
 
 	// first check if it login request
 	if msg.Event == eventLogin {
@@ -204,23 +231,41 @@ func messageHandler(msg *webStruct.Message, wsContext *webStruct.WsContext) {
 		sendWSResponse(wsContext, &response, requestID)
 		return
 	}
-	subsResp := subscribeUser(msg.Data)
-	if subsResp != nil {
-		sendWSResponse(wsContext, subsResp, requestID)
+	if !wsContext.SetSession(user, db.HashToken(msg.Data.Token)) {
 		return
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), websocketOperationTimeout)
-	defer cancel()
-	msg.Data.RequestContext = ctx
 	resp := messageDispatcher(msg.Data, wsContext)
+	resp.InstanceID = msg.Data.InstanceID
+	resp.SubscriptionID = msg.Data.SubscriptionID
+	if resp.Error == "" && msg.Data.KeepSubscription != nil && *msg.Data.KeepSubscription {
+		if msg.Data.InstanceID != nil && msg.Data.SubscriptionID > 0 && coreEvents.workspaceOperation(msg.Event) {
+			wsContext.UpdateWorkspaceEvent(*msg.Data.InstanceID, msg.Data.SubscriptionID, msg.Event, true)
+		} else if msg.Data.InstanceID == nil && coreEvents.maySubscribe(user, msg.Event) {
+			wsContext.Subscriptions.Set(msg.Event)
+		}
+	}
 	sendWSResponse(wsContext, &resp, requestID)
 }
 func dispatchMessage(data *webStruct.MessageData, wsContext *webStruct.WsContext) webStruct.UserResponse {
-	if registeredResponse, ok := coreEvents.Dispatch(data, wsContext); ok {
-		return registeredResponse
+	ctx := data.OperationContext()
+	if err := ctx.Err(); err != nil {
+		return dependencyErrorResponse(data.Event, err)
 	}
-	return correlateEventResponse(data.Event, messageMainHandler(data))
+	if data.InstanceID != nil && isWorkspaceControl(data.Event) {
+		return controlWorkspace(data, wsContext)
+	}
+	if data.InstanceID != nil && (*data.InstanceID <= 0 || *data.InstanceID != cache.GetCurrentInstanceId()) {
+		return instanceReadPeers.read(data)
+	}
+	response, ok := coreEvents.Dispatch(data, wsContext)
+	if !ok {
+		response = correlateEventResponse(data.Event, messageMainHandler(data))
+	}
+	// Drivers can return a PostgreSQL error instead of the context error.
+	if err := ctx.Err(); err != nil && response.Error != "" {
+		return dependencyErrorResponse(data.Event, err)
+	}
+	return response
 }
 
 func sendWSResponse(wsContext *webStruct.WsContext, resp *webStruct.UserResponse, requestID string) {

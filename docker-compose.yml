@@ -66,9 +66,9 @@ services:
       # Quick-start only: replace the unusable stock FreeSWITCH CDR sample DSN
       # when it is imported unchanged. User-configured CDR databases are preserved.
       CUSTOMPBX_DEMO_CDR_BOOTSTRAP: "true"
+      CUSTOMPBX_XML_CURL_TRUSTED_HOST: freeswitch-host
     ports:
       - 8080:8080
-      - 8081:8081
       - 8082:8082
       - 3478:3478
     volumes:

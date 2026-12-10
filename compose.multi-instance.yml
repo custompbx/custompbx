@@ -1,0 +1,137 @@
+name: custompbx-multi
+
+x-custompbx: &custompbx
+  image: ${CUSTOMPBX_MULTI_IMAGE:-custompbx:multi}
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  working_dir: /var/lib/custompbx
+  command: ["/usr/local/bin/cpbx"]
+  # Reap orphaned TLS helpers from the HTTPS health check.
+  init: true
+  healthcheck:
+    test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8080/readyz"]
+    interval: 3s
+    timeout: 3s
+    retries: 25
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: custompbx
+      POSTGRES_PASSWORD: local-multi-only
+      POSTGRES_DB: custompbx
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - multi-postgres:/var/lib/postgresql
+    networks:
+      default:
+        aliases: [postgres-host]
+
+  prepare:
+    image: golang:1.26.11
+    command: ["sh", "/demo/prepare.sh"]
+    volumes:
+      - ./docker/multi-demo:/demo:ro
+      - ./docker/config.example.json:/config.example.json:ro
+      - ./docker/fs_conf:/fs-conf:ro
+      - office-config:/office
+      - backup-config:/backup
+      - peer-credentials:/peer
+      - backup-fs-config:/backup-fs
+
+  # Register the backup before generating the panel's outbound peer manifest.
+  backup:
+    <<: *custompbx
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      CUSTOMPBX_CONFIG: /var/lib/custompbx/config.json
+      CUSTOMPBX_INSTANCE_PEER_TOKEN_FILE: /peer/backup-token
+      CUSTOMPBX_XML_CURL_TRUSTED_HOST: freeswitch-backup
+    volumes:
+      - backup-config:/var/lib/custompbx
+      - peer-credentials:/peer:ro
+      - backup-recordings:/var/lib/custompbx/recordings
+    networks:
+      default:
+        aliases: [custompbx-backup]
+
+  peer-catalog:
+    image: postgres:18
+    depends_on:
+      backup:
+        condition: service_started
+    environment:
+      PGHOST: postgres
+      PGUSER: custompbx
+      PGPASSWORD: local-multi-only
+      PGDATABASE: custompbx
+    command: ["sh", "/demo/register-backup.sh"]
+    volumes:
+      - ./docker/multi-demo:/demo:ro
+      - peer-credentials:/peer
+
+  custompbx:
+    <<: *custompbx
+    depends_on:
+      peer-catalog:
+        condition: service_completed_successfully
+    environment:
+      CUSTOMPBX_CONFIG: /var/lib/custompbx/config.json
+      CUSTOMPBX_INSTANCE_PEERS_FILE: /peer/peers.json
+      CUSTOMPBX_XML_CURL_TRUSTED_HOST: freeswitch-host
+    ports:
+      - "127.0.0.1:${CUSTOMPBX_MULTI_WEB_PORT:-18080}:8080/tcp"
+    volumes:
+      - office-config:/var/lib/custompbx
+      - peer-credentials:/peer:ro
+      - office-recordings:/var/lib/custompbx/recordings
+    networks:
+      default:
+        aliases: [custompbx-host]
+
+  freeswitch:
+    image: ghcr.io/custompbx/freeswitch:v0.4.0
+    hostname: freeswitch-host
+    depends_on:
+      custompbx:
+        condition: service_started
+    volumes:
+      - office-recordings:/var/lib/freeswitch/recordings
+    networks:
+      default:
+        aliases: [freeswitch-host]
+
+  freeswitch-backup:
+    image: ghcr.io/custompbx/freeswitch:v0.4.0
+    hostname: freeswitch-backup
+    depends_on:
+      backup:
+        condition: service_started
+    volumes:
+      - backup-recordings:/var/lib/freeswitch/recordings
+      - backup-fs-config:/demo-config:ro
+    command:
+      - sh
+      - -ec
+      - |
+        cp /demo-config/*.xml /etc/freeswitch/autoload_configs/
+        exec freeswitch -nonat
+
+volumes:
+  multi-postgres:
+  office-config:
+  backup-config:
+  peer-credentials:
+  backup-fs-config:
+  office-recordings:
+  backup-recordings:

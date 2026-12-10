@@ -1,8 +1,11 @@
-import {Component, computed, effect, inject, OnDestroy, OnInit, signal} from '@angular/core';
+import {Component, computed, DestroyRef, effect, inject, OnDestroy, OnInit, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {finalize} from 'rxjs';
 import {CommonModule} from "@angular/common";
 import {Iusers} from '../../../store/directory/directory.reducers';
 import {Store} from '@ngrx/store';
 import {AppState} from '../../../store/app.states';
+import {InstanceWorkspaceService} from '../../../services/instance-workspace.service';
 import {ToastService} from '../../../services/toast.service';
 import {ActivatedRoute} from '@angular/router';
 import {StoreCommand} from '../../../store/phone/phone.actions';
@@ -22,7 +25,8 @@ import {
   selectDirectoryUsers,
 } from '../../../store/directory/directory.selectors';
 import {WsRequestTrackerService} from '../../../services/ws-request-tracker.service';
-import {selectPhoneIsRunning, selectPhoneUserName} from '../../../store/phone/phone.selectors';
+import {selectPhoneIsRunning, selectPhoneStatus, selectPhoneUserName} from '../../../store/phone/phone.selectors';
+import {WsDataService} from '../../../services/ws-data.service';
 import {selectCallcenter, selectConfigurationError} from '../../../store/config/config.selectors';
 import {CpbxSelectDirective} from '../../../directives/cpbx-select.directive';
 import {TabNavComponent} from '../../tab-nav/tab-nav.component';
@@ -32,6 +36,15 @@ import {TranslocoPipe} from '@jsverse/transloco';
 interface UserStatusTimer {
   status: string;
   startedAt: number;
+}
+
+interface MonitoringUser {
+  name: string;
+  in_call?: boolean;
+  talking?: boolean;
+  last_uuid?: string;
+  sip_register?: boolean;
+  verto_register?: boolean;
 }
 
 @Component({
@@ -66,6 +79,10 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   public chosenAgentStatuses: Array<string> = [];
 
   private store = inject(Store<AppState>);
+  private readonly workspace = inject(InstanceWorkspaceService);
+  private readonly ws = inject(WsDataService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly monitorRequestPending = signal(false);
   private requestTracker = inject(WsRequestTrackerService);
   private _snackBar = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -81,6 +98,7 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
   public loadCounter = this.requestTracker.countSignal('directory');
   public phoneStatus = this.store.selectSignal(selectPhoneIsRunning);
   public phoneUser = this.store.selectSignal(selectPhoneUserName);
+  private readonly phoneCallStatus = this.store.selectSignal(selectPhoneStatus);
   public queuesList = computed(() => this.callcenter().queues || {});
   public agentsList = computed(() => this.callcenter().agents?.list || {});
 
@@ -322,18 +340,39 @@ export class UsersPanelComponent implements OnInit, OnDestroy {
     return res.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  connectToUser(user: object, domainName: string) {
-    // Read signal values
-    if (!this.phoneStatus() || this.phoneUser() === user['name'] || user['name'] === '') {
+  canConnectToUser(user: MonitoringUser): boolean {
+    const scope = this.workspace.selection();
+    if (scope && this.workspace.phoneInstance() !== scope.instanceId) return false;
+    if (!this.phoneStatus() || this.phoneCallStatus()?.inCall || this.monitorRequestPending() ||
+        !user.name || this.phoneUser() === user.name) {
+      return false;
+    }
+    return user.in_call || user.talking
+      ? Boolean(user.last_uuid)
+      : Boolean(user.sip_register || user.verto_register);
+  }
+
+  connectToUser(user: MonitoringUser, domainName: string) {
+    if (!this.canConnectToUser(user)) {
       return;
     }
-    const fullName = user['name'] + '@' + domainName;
 
-    if (user['in_call'] && user['last_uuid']) {
-      this.store.dispatch(StoreCommand({callTo: 'eavesdrop::' + user['last_uuid']}));
-    } else if (user['sip_register'] || user['verto_register']) {
-      this.store.dispatch(StoreCommand({callTo: fullName}));
+    if (user.in_call || user.talking) {
+      this.monitorRequestPending.set(true);
+      this.ws.universalSender('[Phone][Prepare] Call monitor', {uuid: user.last_uuid})
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.monitorRequestPending.set(false)),
+        )
+        .subscribe(response => {
+          const destination = response?.data?.destination;
+          if (!response?.error && typeof destination === 'string') {
+            this.store.dispatch(StoreCommand({callTo: destination}));
+          }
+        });
+      return;
     }
+    this.store.dispatch(StoreCommand({callTo: user.name + '@' + domainName}));
   }
 
   agentsListChange() {

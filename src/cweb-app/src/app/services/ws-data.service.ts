@@ -7,6 +7,8 @@ import { WS } from './websocket.events';
 import {CookiesStorageService} from './cookies-storage.service';
 import {CreationRequests} from './creation-requests.service';
 import {Iuser} from '../store/auth/auth.reducers';
+import {Idashboard} from '../store/dataFlow/dataFlow.reducers';
+import {InstanceWorkspaceService, selectWorkspaceEvent, WorkspaceSelection, workspaceStatusEvent} from './instance-workspace.service';
 import {
   WsRequestScope,
   WsRequestTrackerService,
@@ -16,6 +18,10 @@ import {
 export interface IMessage {
   MessageType: string;
   request_id?: string;
+  instance_id?: number;
+  subscription_id?: number;
+  peer_available?: boolean;
+  daemon?: {esl_connection?: boolean; ESLConnection?: boolean};
   error?: string;
   error_code?: string;
   retryable?: boolean;
@@ -34,6 +40,10 @@ export const LOGIN_RATE_LIMITED = 'login_rate_limited';
 export function isSafeReadOperation(method: string): boolean {
   const normalized = method.trim();
   return normalized === 'get_settings'
+    || normalized === '[Dashboard]'
+    || normalized === '[CDR] Get'
+    || normalized === 'DialplanGetSettings'
+    || normalized.startsWith('[Config] Get_')
     || normalized.startsWith('Get')
     || /\[get\]/i.test(normalized)
     || /^get_/i.test(normalized);
@@ -68,10 +78,12 @@ export function stableRequestKey(method: string, responseType: string, data: Rec
 
 export class WsDataService {
   private readonly failureMessages = new Subject<WsFailure>();
+  private readonly scopedWrites = new Subject<WorkspaceSelection>();
   private readonly connected = signal(false);
   private readonly inFlightReads = new Map<string, Observable<IMessage>>();
 
   readonly failures = this.failureMessages.asObservable();
+  readonly workspaceWrites = this.scopedWrites.asObservable();
   readonly status: Observable<boolean>;
 
   public get isConnected(): boolean {
@@ -83,9 +95,11 @@ export class WsDataService {
     private cookie: CookiesStorageService,
     private requestTracker: WsRequestTrackerService,
     private creationRequests: CreationRequests = new CreationRequests(),
+    private workspace: InstanceWorkspaceService = new InstanceWorkspaceService(),
   ) {
     this.status = this.wsService.status;
     this.status.subscribe(connected => this.connected.set(connected));
+    this.wsService.on<IMessage>(workspaceStatusEvent).subscribe(message => this.recordWorkspaceStatus(message as IMessage));
   }
 
   logIn(login: string, password: string): Observable<IMessage & {token?: string; user?: Iuser}> {
@@ -130,6 +144,48 @@ export class WsDataService {
     return this.request(method, {}, method, 'directory', () => false);
   }
 
+  getAvailableInstances(): Observable<IMessage & {data?: unknown; id?: number; workspace_events?: string[]}> {
+    const method = 'GetAvailableInstances';
+    return this.request(method, {}, method, 'instances', () => false);
+  }
+
+  selectWorkspace(): Observable<IMessage> {
+    return this.request(selectWorkspaceEvent, {}, selectWorkspaceEvent, 'instances', () => false).pipe(
+      tap(message => this.recordWorkspaceStatus(message)),
+    );
+  }
+
+  private recordWorkspaceStatus(message: IMessage): void {
+    if (typeof message.peer_available !== 'boolean') return;
+    this.workspace.setStatus(message.instance_id, message.subscription_id, message.peer_available,
+      message.daemon?.esl_connection ?? message.daemon?.ESLConnection);
+  }
+
+  leaveWorkspace(): Observable<IMessage> {
+    const method = '[Instance] Leave';
+    const current = this.workspace.selection();
+    if (!current) return of({MessageType: method});
+    return this.request(method, {instance_id: current.instanceId, subscription_id: current.subscriptionId},
+      method, 'instances', () => false);
+  }
+
+  get workspaceRecovered(): Observable<void> {
+    return this.workspace.recovered;
+  }
+
+  readInstanceDashboard(instanceId: number): Observable<IMessage & {dashboard_data?: Idashboard}> {
+    const method = '[Dashboard]';
+    return this.request(method, {instance_id: instanceId}, method, 'instances', () => false);
+  }
+
+  instanceReaders(instanceId: number, change?: {userId: number; allowed?: boolean; role?: 'read' | 'manage'; phoneId?: number})
+    : Observable<IMessage & {data?: unknown; instance_phone_users?: Array<{id: number; login: string}>}> {
+    const method = change?.phoneId !== undefined ? 'SetInstancePhone' : change ? 'SetInstanceReadAccess' : 'GetInstanceReaders';
+    const data = change ? {id: instanceId, id_int: change.userId, enabled: change.allowed,
+      value: change.role, param_id: change.phoneId} : {id: instanceId};
+    return this.request(method, data, method, 'instances', () => false);
+  }
+
   universalSender(method: string, data: any): Observable<any> {
     const receipt = this.creationRequests.claim(method, data);
     const request = this.request(method, {token: this.cookie.getToken(), ...data}, method,
@@ -144,14 +200,23 @@ export class WsDataService {
     scope: WsRequestScope = classifyWsRequestScope(method),
     reportFailure: (response: IMessage) => boolean = () => true,
   ): Observable<any> {
-    if (!isSafeReadOperation(method)) return this.createRequest(method, data, responseType, scope, reportFailure);
+    const workspace = data['instance_id'] === undefined ? this.workspace.scopeFor(method) : null;
+    if (workspace) {
+      data = {...data, token: data['token'] ?? this.cookie.getToken(),
+        instance_id: workspace.instanceId, subscription_id: workspace.subscriptionId};
+    }
+    if (!isSafeReadOperation(method)) {
+      const request = this.createRequest(method, data, responseType, scope, reportFailure, workspace);
+      return workspace && this.workspace.isWorkspaceEvent(method)
+        ? request.pipe(shareReplay({bufferSize: 1, refCount: false})) : request;
+    }
 
     const key = stableRequestKey(method, responseType, data);
     return defer(() => {
       const existing = this.inFlightReads.get(key);
       if (existing) return existing;
 
-      const request$ = this.createRequest(method, data, responseType, scope, reportFailure).pipe(
+      const request$ = this.createRequest(method, data, responseType, scope, reportFailure, workspace).pipe(
         finalize(() => this.inFlightReads.delete(key)),
         shareReplay({bufferSize: 1, refCount: true})
       );
@@ -166,11 +231,18 @@ export class WsDataService {
     responseType: string,
     scope: WsRequestScope,
     reportFailure: (response: IMessage) => boolean,
+    workspace: WorkspaceSelection | null,
   ): Observable<IMessage> {
     return this.requestAttempt(method, data, responseType, scope, 0).pipe(
       tap(response => {
-        if (response?.error && reportFailure(response)) this.failureMessages.next(response as WsFailure);
-      })
+        if (response?.error && reportFailure(response)) {
+          this.failureMessages.next({...response, instance_id: response.instance_id ?? workspace?.instanceId} as WsFailure);
+        }
+        if (workspace && scope !== 'fscli' && !response?.error && this.workspace.isWorkspaceEvent(method) && !isSafeReadOperation(method)) {
+          this.scopedWrites.next(workspace);
+        }
+      }),
+      filter(() => !workspace || this.workspace.accepts(workspace.instanceId, workspace.subscriptionId)),
     );
   }
 
@@ -215,7 +287,9 @@ export class WsDataService {
       // which must still terminate the request that produced them.
       const matchingResponse$ = this.wsService.messages.pipe(
         map(message => message as IMessage),
-        filter(message => message.request_id === requestId)
+        filter(message => message.request_id === requestId &&
+          (data['instance_id'] === undefined || (message.error && message.instance_id === undefined) ||
+            (message.instance_id === data['instance_id'] && message.subscription_id === data['subscription_id'])))
       );
       const disconnected$ = sent.pipe(
         take(1),
@@ -260,11 +334,14 @@ export class WsDataService {
 
   subscriptionSender(method: string, data: any): Observable<any> {
     return new Observable(subscriber => {
-      const messages = this.wsService.on<IMessage>(method).subscribe(subscriber);
+      const workspace = this.workspace.scopeFor(method);
+      const messages = this.observePush<IMessage>(method).subscribe(subscriber);
       const generations = this.wsService.generation.pipe(distinctUntilChanged()).subscribe(() => {
+        if (workspace && !this.workspace.accepts(workspace.instanceId, workspace.subscriptionId)) return;
         this.wsService.send(method, {
           token: this.cookie.getToken(),
           ...data,
+          ...(workspace ? {instance_id: workspace.instanceId, subscription_id: workspace.subscriptionId} : {}),
           keep_subscription: true
         });
       });
@@ -276,7 +353,8 @@ export class WsDataService {
   }
 
   observePush<T = unknown>(method: string): Observable<IWsMessage<T>> {
-    return this.wsService.on<T>(method);
+    return this.wsService.on<T>(method).pipe(filter(message => !this.workspace.isWorkspaceEvent(method) ||
+      this.workspace.accepts((message as IMessage).instance_id, (message as IMessage).subscription_id)));
   }
 
   watchDaemonStatus(): Observable<IMessage> {

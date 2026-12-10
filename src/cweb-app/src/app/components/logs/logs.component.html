@@ -7,54 +7,19 @@
     <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="wrapLines()" (ngModelChange)="wrapLines.set($event)">
     <span>{{'ui.wrapLines' | transloco}}</span>
   </label>
-  <label record-options class="cpbx-checkbox">
-    <input class="cpbx-checkbox__input" type="checkbox" [ngModel]="showAllColumns()" (ngModelChange)="showAllColumns.set($event)">
-    <span>{{'ui.allColumns' | transloco}}</span>
-  </label>
-  <div record-table class="record-table-window" tabindex="0" role="region" [attr.aria-label]="'recordsUx.results' | transloco">
-    <table class="cpbx-data-table record-table log-table" role="table"
-      [class.record-table--wide]="showAllColumns()" [class.record-table--compact]="!showAllColumns()">
-      <thead>
-        <tr>
-          <th class="record-time" scope="col">{{'workspaceUx.time' | transloco}}</th>
-          <th class="log-level" scope="col">{{'recordsUx.logLevel' | transloco}}</th>
-          <th scope="col">{{'ui.logText' | transloco}}</th>
-          @if (showAllColumns()) {
-            @for (field of metadataColumns; track field) {
-              <th scope="col">{{field}}</th>
-            }
-          }
-          <th class="record-actions" scope="col"><span class="sr-only">{{'common.pageActions' | transloco}}</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of list(); track $index; let index = $index) {
-          @let severity = level(row['log_level']);
-          <tr>
-            <td class="record-time"><bdi>{{displayValue(row['created'] ?? row['record_timestamp'])}}</bdi></td>
-            <td class="log-level">
-              <span class="status-badge" [class.danger]="severity.tone === 'danger'" [class.warning]="severity.tone === 'warning'"
-                [class.success]="severity.tone === 'success'">{{severity.label}}</span>
-            </td>
-            <td class="record-mobile-full">
-              <bdi class="record-ellipsis log-preview" [class.log-preview--wrapped]="wrapLines()">{{row.body || '—'}}</bdi>
-            </td>
-            @if (showAllColumns()) {
-              @for (field of metadataColumns; track field) {
-                <td><bdi class="record-ellipsis" [title]="displayValue(row[field])">{{displayValue(row[field])}}</bdi></td>
-              }
-            }
-            <td class="record-actions record-mobile-full">
-              <div class="record-row-actions">
-                <button class="cpbx-button cpbx-button--secondary record-row-open" type="button"
-                  [disabled]="query.loading()" (click)="openDetails(index)">{{'common.tabs.details' | transloco}}</button>
-                <app-record-links mode="logs" [row]="row" />
-              </div>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
+  <div record-table class="log-stream" [class.log-stream--wrapped]="wrapLines()" dir="ltr"
+    tabindex="0" role="region" [attr.aria-label]="'recordsUx.results' | transloco">
+    <ul>
+      @for (row of list(); track $index; let index = $index) {
+        @let severity = level(row['log_level']);
+        <li>
+          <button type="button" class="log-line" [attr.data-level]="severity.label" [attr.data-tone]="severity.tone"
+            [title]="row['user_data'] || severity.label" [disabled]="query.loading()" (click)="openDetails(index)">
+            <span class="sr-only">{{ severity.label }} </span><span>{{row.body || '—'}}</span>
+          </button>
+        </li>
+      }
+    </ul>
   </div>
 </app-record-browser>
 

@@ -12,6 +12,7 @@ import {FormsModule} from "@angular/forms";
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {selectPhoneViewModel} from '../../store/phone/phone.selectors';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 
 @Component({
   standalone: true,
@@ -25,6 +26,7 @@ import {selectPhoneViewModel} from '../../store/phone/phone.selectors';
 export class PhoneComponent implements OnInit, OnDestroy {
   // --- Dependency Injection ---
   private store = inject(Store<AppState>);
+  readonly workspace = inject(InstanceWorkspaceService);
 
   // --- Reactive View State (Signals) ---
   public inCall = signal(false);
@@ -115,7 +117,7 @@ export class PhoneComponent implements OnInit, OnDestroy {
     });
     this.preLoadSound('./assets/sounds/phone_2.wav', 'ring');
 
-    this.store.dispatch(new GetPhoneCreds(null));
+    this.requestPhone();
   }
 
   /**
@@ -210,6 +212,7 @@ export class PhoneComponent implements OnInit, OnDestroy {
   });
 
   ngOnDestroy() {
+    this.workspace.phoneInstance.set(null);
     this.hangup();
     if (this.data.UA) {
       this.data.UA.stop();
@@ -236,10 +239,12 @@ export class PhoneComponent implements OnInit, OnDestroy {
   });
 
   restartUS() {
+    if (this.inCall() || this.ringing()) return;
     if (this.data.UA) {
       this.data.UA.transport.disconnect();
       this.data.UA.stop();
       this.data.UA = null;
+      this.data.registerer = null;
       this.isSipJsTransportConnected.set(false); // Cleanup signal
       this.store.dispatch(new StorePhoneStatus({ phoneStatus: { isRunning: false } }));
     } else if (this.data.vertoUA) {
@@ -248,7 +253,13 @@ export class PhoneComponent implements OnInit, OnDestroy {
       this.isVertoClientLogged.set(false); // Cleanup signal
       this.store.dispatch(new StorePhoneStatus({ phoneStatus: { isRunning: false } }));
     }
-    this.store.dispatch(new GetPhoneCreds(null));
+    this.requestPhone();
+  }
+
+  private requestPhone(): void {
+    const id = this.workspace.selection()?.instanceId ?? this.workspace.localId();
+    this.workspace.phoneInstance.set(id || null);
+    this.store.dispatch(new GetPhoneCreds(id ? {instance_id: id} : null));
   }
 
   sipjsInit() {
@@ -600,7 +611,7 @@ export class PhoneComponent implements OnInit, OnDestroy {
     this.startTimer();
     this.store.dispatch(new StorePhoneStatus({ phoneStatus: { inCall: true } }));
     if (this.libName === this.sipjsLib) {
-      this.sipjsCaller(user);
+      this.sipjsCaller(user.includes('@') ? user : user + '@' + this.domain);
     } else if (this.libName === this.vertoLib) {
       this.vertoCall(user);
     }

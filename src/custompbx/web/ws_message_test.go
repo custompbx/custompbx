@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"custompbx/cache"
 	"custompbx/daemonCache"
 	"custompbx/mainStruct"
 	"custompbx/webStruct"
@@ -24,7 +26,7 @@ func TestCorrelateRequestResponse(t *testing.T) {
 
 func TestMessageHandlerRejectsInvalidMessage(t *testing.T) {
 	context, client := testMessageHandlerContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 
 	messageHandler(&webStruct.Message{Event: "bad"}, context)
 
@@ -36,7 +38,7 @@ func TestMessageHandlerRejectsInvalidMessage(t *testing.T) {
 
 func TestMessageHandlerRejectsNilMessage(t *testing.T) {
 	context, client := testMessageHandlerContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 
 	messageHandler(nil, context)
 
@@ -61,7 +63,7 @@ func TestMessageHandlerCorrelatesLegacyAuthenticationFailure(t *testing.T) {
 	t.Cleanup(func() { messageUserLookup = oldLookup })
 
 	context, client := testMessageHandlerContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 	messageHandler(&webStruct.Message{
 		Event: "UpdateAclList",
 		Data:  &webStruct.MessageData{RequestID: "request-auth"},
@@ -73,10 +75,70 @@ func TestMessageHandlerCorrelatesLegacyAuthenticationFailure(t *testing.T) {
 	}
 }
 
+func TestMessageHandlerUsesOneDeadlineForAuthorizationAndDispatch(t *testing.T) {
+	oldState := daemonCache.Snapshot()
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true, ESLConnection: true})
+	t.Cleanup(func() { daemonCache.SetState(*oldState) })
+
+	oldLookup, oldDispatcher := messageUserLookup, messageDispatcher
+	t.Cleanup(func() { messageUserLookup, messageDispatcher = oldLookup, oldDispatcher })
+	var authContext context.Context
+	messageUserLookup = func(data *webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+		authContext = data.OperationContext()
+		if deadline, ok := authContext.Deadline(); !ok || time.Until(deadline) > websocketOperationTimeout {
+			t.Fatalf("authorization did not receive the operation deadline: %v", deadline)
+		}
+		return &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}, webStruct.UserResponse{}
+	}
+	messageDispatcher = func(data *webStruct.MessageData, _ *webStruct.WsContext) webStruct.UserResponse {
+		if data.OperationContext() != authContext {
+			t.Fatal("dispatch started with a different context from authorization")
+		}
+		return successResponse(data.Event)
+	}
+	wsContext, client := testMessageHandlerContext(t)
+	go wsContext.SendWaiter(nil)
+	messageHandler(&webStruct.Message{Event: eventGetCDR, Data: &webStruct.MessageData{RequestID: "shared-deadline"}}, wsContext)
+	if response := readWSResponse(t, client); response.RequestID != "shared-deadline" || response.Error != "" {
+		t.Fatalf("unexpected response: %+v", response)
+	}
+	if authContext.Err() != context.Canceled {
+		t.Fatalf("operation context was not released: %v", authContext.Err())
+	}
+}
+
 func TestNoAccessResponseUsesStableCode(t *testing.T) {
 	response := noAccessResponse()
 	if response.MessageType != "no_access" || response.ErrorCode != errorCodePermissionDenied || response.Error != "access denied" || response.Retryable {
 		t.Fatalf("unexpected authorization response: %+v", response)
+	}
+}
+
+func TestMessageHandlerRejectsForeignInstanceWithoutSubscribing(t *testing.T) {
+	oldState := daemonCache.Snapshot()
+	daemonCache.SetState(mainStruct.DaemonState{DatabaseConnection: true})
+	t.Cleanup(func() { daemonCache.SetState(*oldState) })
+	oldLookup := messageUserLookup
+	t.Cleanup(func() { messageUserLookup = oldLookup })
+	messageUserLookup = func(*webStruct.MessageData) (*mainStruct.WebUser, webStruct.UserResponse) {
+		return &mainStruct.WebUser{Id: 1, GroupId: mainStruct.GetAdminId()}, webStruct.UserResponse{}
+	}
+
+	wsContext, client := testMessageHandlerContext(t)
+	go wsContext.SendWaiter(nil)
+	foreignID := cache.GetCurrentInstanceId() + 1
+	keep := true
+	messageHandler(&webStruct.Message{
+		Event: eventGetInstances,
+		Data:  &webStruct.MessageData{InstanceID: &foreignID, RequestID: "foreign-node", KeepSubscription: &keep},
+	}, wsContext)
+	response := readWSResponse(t, client)
+	if response.ErrorCode != errorCodeNotFound || response.RequestID != "foreign-node" ||
+		response.InstanceID == nil || *response.InstanceID != foreignID {
+		t.Fatalf("unexpected response for foreign instance: %+v", response)
+	}
+	if wsContext.Subscriptions.Get(eventGetInstances) {
+		t.Fatal("foreign instance request subscribed to the local instance")
 	}
 }
 
@@ -86,7 +148,7 @@ func TestMessageHandlerReturnsDaemonStatusWhenDatabaseDown(t *testing.T) {
 	t.Cleanup(func() { daemonCache.SetState(*oldState) })
 
 	context, client := testMessageHandlerContext(t)
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 
 	messageHandler(&webStruct.Message{Event: "anything", Data: &webStruct.MessageData{RequestID: "request-db"}}, context)
 
@@ -112,7 +174,7 @@ func TestMessageHandlerCorrelatesUnknownEventFailure(t *testing.T) {
 
 	context, client := testMessageHandlerContext(t)
 	context.User = &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 	messageHandler(&webStruct.Message{
 		Event: "MissingOperation",
 		Data:  &webStruct.MessageData{RequestID: "request-missing"},
@@ -142,7 +204,7 @@ func TestMessageHandlerReturnsTerminalResponseAfterPanic(t *testing.T) {
 		return context.User, webStruct.UserResponse{}
 	}
 	t.Cleanup(func() { messageUserLookup = oldLookup })
-	go context.SendWaiter()
+	go context.SendWaiter(nil)
 
 	messageHandler(&webStruct.Message{Event: "panic-event", Data: &webStruct.MessageData{RequestID: "request-panic"}}, context)
 

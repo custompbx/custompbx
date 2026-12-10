@@ -4,7 +4,6 @@ import (
 	"custompbx/cache"
 	"custompbx/db"
 	"custompbx/mainStruct"
-	"errors"
 )
 
 var dialplan *mainStruct.Dialplans
@@ -15,10 +14,6 @@ func InitCacheObjects() {
 	dialplan = mainStruct.NewDialplanItems()
 	channels = mainStruct.NewChannelsCache()
 	globalVariables = mainStruct.NewGlobalVariables()
-}
-
-func InitRootDB() {
-	db.InitRootDB()
 }
 
 func InitPBXCache() {
@@ -63,19 +58,6 @@ func GetGlobalVariableNotDynamicsProps() []*mainStruct.GlobalVariable {
 		return nil
 	}
 	return globalVariables.NotDynamicsProps()
-}
-
-func UpdateFSInstanceDescription(instance *mainStruct.FsInstance, description string) error {
-	if instance == nil {
-		return errors.New("no id")
-	}
-
-	err := db.UpdateFSInstanceDescription(instance.Id, description)
-	if err != nil {
-		return err
-	}
-	instance.Description = description
-	return nil
 }
 
 func InitGlobalVariablesCache() {

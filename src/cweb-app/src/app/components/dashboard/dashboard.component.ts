@@ -112,12 +112,20 @@ export class DashboardComponent implements OnDestroy {
 
   protected readonly processFacts = computed(() => {
     const process = this.data().custompbx;
-    return [
+    const facts = [
       {key: 'processCpu', value: this.percent(process?.cpu_percent), hint: 'processCpuHint'},
       {key: 'processMemory', value: this.bytes(process?.rss_bytes)},
       {key: 'uptime', value: this.duration(process?.uptime_seconds)},
       {key: 'goroutines', value: this.number(process?.goroutines)},
     ];
+    const hep = process?.hep_collector;
+    if (hep) {
+      facts.push(
+        {key: 'hepQueue', value: `${this.number(hep.queue_depth)} / ${this.number(hep.queue_capacity)}`},
+        {key: 'hepDropped', value: this.number(hep.dropped_packets)},
+      );
+    }
+    return facts;
   });
 
   protected readonly environment = computed(() => {

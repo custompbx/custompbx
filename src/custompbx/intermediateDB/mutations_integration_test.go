@@ -7,20 +7,28 @@ import (
 	"custompbx/cfg"
 	"custompbx/daemonCache"
 	"custompbx/db"
+	"custompbx/integrationtest"
 	"custompbx/mainStruct"
 	"fmt"
-	"net/url"
-	"os"
 	"strconv"
 	"testing"
 	"time"
 )
 
 func TestConfigurationMutationLifecycles(t *testing.T) {
-	configureIntegrationDatabase(t)
-	db.InitRootDB()
-	InitDirectoryDB()
-	InitConfDB()
+	schema := integrationtest.NewPostgresSchema(t)
+	t.Setenv("PGOPTIONS", schema.PGOptions)
+	originalConfig, originalState := cfg.CustomPbx.Db, *daemonCache.Snapshot()
+	cfg.CustomPbx.Db = schema.Config
+	db.DBConnect()
+	t.Cleanup(func() {
+		_ = db.GetDB().Close()
+		cfg.CustomPbx.Db = originalConfig
+		daemonCache.SetState(originalState)
+	})
+	if _, err := db.Migrate(t.Context(), "mutation-schema"); err != nil {
+		t.Fatal(err)
+	}
 
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
 	instanceID, err := db.SetFSInstance("mutation-" + suffix)
@@ -134,31 +142,5 @@ func setMutationIdentity(item namedEnabledItem, id int64, name string, enabled b
 		value.Id, value.Name, value.Enabled = id, name, enabled
 	case *altStruct.ConfigSofiaProfile:
 		value.Id, value.Name, value.Enabled = id, name, enabled
-	}
-}
-
-func configureIntegrationDatabase(t *testing.T) {
-	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-	u, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	password, _ := u.User.Password()
-	port, err := strconv.Atoi(u.Port())
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.CustomPbx.Db = cfg.Database{
-		Name: u.Path[1:], Host: u.Hostname(), Port: port,
-		User: u.User.Username(), Pass: password,
-	}
-	daemonCache.SetState(mainStruct.DaemonState{})
-	db.DBConnect()
-	if err = db.GetDB().Ping(); err != nil {
-		t.Fatal(err)
 	}
 }

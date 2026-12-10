@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"custompbx/cfg"
@@ -17,46 +18,17 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func InitWebDB(instanceId int64) {
-	createWebUsersTable(db, instanceId)
-	created, err := createInitialAdmin(db, instanceId)
-	panicErr(err)
-	if created {
-		passwordPath, pathErr := cfg.InitialAdminPasswordPath()
-		panicErr(pathErr)
-		log.Printf("Initial administrator password written to %s", passwordPath)
+func EnsureInitialAdmin(instanceID int64) error {
+	created, err := createInitialAdmin(db, instanceID)
+	if err != nil || !created {
+		return err
 	}
-	migrateWebUserLocales(db)
-	createWebUsersTokensTable(db)
-	migrateWebUserTokens(db)
-
-	//corm := customOrm.Init(db)
-	//corm.CreateTable(mainStruct.WebDirectoryUsersTemplate{})
-	//CreateTableByStruct(&mainStruct.WebDirectoryUsersTemplate{})
-}
-
-func createWebUsersTable(db *sql.DB, instanceId int64) {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS web_users(
-		id serial NOT NULL PRIMARY KEY,
-		login VARCHAR UNIQUE,
-		group_id INTEGER NOT NULL DEFAULT 0,
-		sip_id BIGINT REFERENCES directory_domain_users (id) ON DELETE SET NULL,
-		webrtc_lib VARCHAR DEFAULT '` + mainStruct.WebRTCLibSipJs + `',
-		ws VARCHAR DEFAULT '',
-		verto_ws VARCHAR DEFAULT '',
-		stun VARCHAR DEFAULT '',
-		key VARCHAR,
-		lang INTEGER DEFAULT 0,
-		locale VARCHAR(16) NOT NULL DEFAULT 'en',
-		avatar TEXT DEFAULT '',
-		avatar_format VARCHAR DEFAULT '',
-		enabled BOOLEAN NOT NULL DEFAULT TRUE,
-		instance_id bigint NOT NULL REFERENCES fs_instances (id) ON DELETE CASCADE
-	)
-	WITH (OIDS=FALSE);`,
-	)
-	panicErr(err)
+	passwordPath, err := cfg.InitialAdminPasswordPath()
+	if err != nil {
+		return err
+	}
+	log.Printf("Initial administrator password written to %s", passwordPath)
+	return nil
 }
 
 const initialAdminPasswordBytes = 18
@@ -122,7 +94,8 @@ func createInitialAdmin(database *sql.DB, instanceId int64) (created bool, err e
 	}
 
 	var exists bool
-	if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM web_users WHERE group_id = $1)`, mainStruct.GetAdminId()).Scan(&exists); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM web_users WHERE group_id = $1 AND instance_id = $2)`,
+		mainStruct.GetAdminId(), instanceId).Scan(&exists); err != nil {
 		return false, fmt.Errorf("check for existing administrator: %w", err)
 	}
 	if exists {
@@ -162,65 +135,9 @@ func createInitialAdmin(database *sql.DB, instanceId int64) (created bool, err e
 	return true, nil
 }
 
-func migrateWebUserLocales(db *sql.DB) {
-	_, err := db.Exec(`ALTER TABLE web_users ADD COLUMN IF NOT EXISTS locale VARCHAR(16) NOT NULL DEFAULT 'en'`)
-	panicErr(err)
-	_, err = db.Exec(`UPDATE web_users SET locale = CASE WHEN lang = 1 THEN 'ru' ELSE 'en' END WHERE locale IS NULL OR locale = '' OR (locale = 'en' AND lang = 1)`)
-	panicErr(err)
-	_, err = db.Exec(`UPDATE web_users SET locale = 'en' WHERE locale NOT IN ('en','fr','de','es','pt-BR','it','tr','ru','ar','fa','hi','zh-Hans','ja','ko')`)
-	panicErr(err)
-}
-
-func createWebUsersTokensTable(db *sql.DB) {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS web_users_tokens(
-		id serial NOT NULL PRIMARY KEY,
-		user_id BIGINT REFERENCES web_users (id) ON DELETE CASCADE,
-		token VARCHAR,
-		token_hash CHAR(64),
-		created TIMESTAMP DEFAULT now(),
-		expires_at TIMESTAMP,
-		last_used TIMESTAMP,
-		purpose VARCHAR DEFAULT 'gui',
-		UNIQUE (user_id, token)
-	)
-	WITH (OIDS=FALSE);`,
-	)
-	panicErr(err)
-}
-
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-func migrateWebUserTokens(db *sql.DB) {
-	_, err := db.Exec(`ALTER TABLE web_users_tokens ADD COLUMN IF NOT EXISTS token_hash CHAR(64), ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP, ADD COLUMN IF NOT EXISTS last_used TIMESTAMP`)
-	panicErr(err)
-	_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS web_users_tokens_hash_idx ON web_users_tokens(token_hash)`)
-	panicErr(err)
-	rows, err := db.Query(`SELECT id, token, purpose, created FROM web_users_tokens WHERE token_hash IS NULL AND token IS NOT NULL`)
-	panicErr(err)
-	type legacyToken struct {
-		id             int64
-		token, purpose string
-		created        time.Time
-	}
-	var legacy []legacyToken
-	for rows.Next() {
-		var item legacyToken
-		panicErr(rows.Scan(&item.id, &item.token, &item.purpose, &item.created))
-		legacy = append(legacy, item)
-	}
-	panicErr(rows.Close())
-	for _, item := range legacy {
-		ttl := 24 * time.Hour
-		if item.purpose == "api" {
-			ttl = 90 * 24 * time.Hour
-		}
-		_, err = db.Exec(`UPDATE web_users_tokens SET token_hash=$1, token=NULL, expires_at=COALESCE(expires_at,$2) WHERE id=$3`, HashToken(item.token), time.Now().Add(ttl), item.id)
-		panicErr(err)
-	}
 }
 
 func GetWebUser(login string, instanceId int64) (*mainStruct.WebUser, error) {
@@ -297,7 +214,7 @@ func GetWebUsers(users *mainStruct.WebUsers, instanceId int64) {
 	}
 }
 
-func SaveWebUserToken(userId int64, tokenValue, purpose string) (mainStruct.WebUserToken, error) {
+func SaveWebUserToken(ctx context.Context, userId int64, tokenValue, purpose string) (mainStruct.WebUserToken, error) {
 	if purpose != "gui" && purpose != "api" {
 		purpose = "gui"
 	}
@@ -306,7 +223,7 @@ func SaveWebUserToken(userId int64, tokenValue, purpose string) (mainStruct.WebU
 	if purpose == "api" {
 		ttl = 90 * 24 * time.Hour
 	}
-	err := db.QueryRow("INSERT INTO web_users_tokens(user_id, token_hash, purpose, expires_at) values($1, $2, $3, $4) returning id, to_char(created, 'YYYY-MM-DD HH24:MI:SS.MS'), purpose, to_char(expires_at, 'YYYY-MM-DD HH24:MI:SS.MS')", userId, HashToken(tokenValue), purpose, time.Now().Add(ttl)).Scan(&token.Id, &token.Created, &token.Purpose, &token.Expires)
+	err := db.QueryRowContext(ctx, "INSERT INTO web_users_tokens(user_id, token_hash, purpose, expires_at) values($1, $2, $3, $4) returning id, to_char(created, 'YYYY-MM-DD HH24:MI:SS.MS'), purpose, to_char(expires_at, 'YYYY-MM-DD HH24:MI:SS.MS')", userId, HashToken(tokenValue), purpose, time.Now().Add(ttl)).Scan(&token.Id, &token.Created, &token.Purpose, &token.Expires)
 	if err != nil {
 		return mainStruct.WebUserToken{}, err
 	}
@@ -315,33 +232,62 @@ func SaveWebUserToken(userId int64, tokenValue, purpose string) (mainStruct.WebU
 	return token, err
 }
 
-func DelWebUserToken(userId int64, token string) error {
-	_, err := db.Exec("DELETE FROM web_users_tokens WHERE user_id = $1 AND token_hash = $2", userId, HashToken(token))
-	if err != nil {
-		return err
-	}
-	return nil
+func DelWebUserToken(ctx context.Context, userId int64, token string) error {
+	_, err := db.ExecContext(ctx, "DELETE FROM web_users_tokens WHERE user_id = $1 AND token_hash = $2", userId, HashToken(token))
+	return err
 }
 
-func DelWebUserTokenById(id, requesterUserID int64, allowAnyUser bool) (string, int64) {
+func DelWebUserTokenById(ctx context.Context, id, requesterUserID int64, allowAnyUser bool) (string, int64, error) {
+	var tokenHash string
 	var userId int64
-	err := db.QueryRow(
-		"DELETE FROM web_users_tokens WHERE id = $1 AND ($2 OR user_id = $3) returning user_id",
+	err := db.QueryRowContext(ctx,
+		"DELETE FROM web_users_tokens WHERE id = $1 AND ($2 OR user_id = $3) RETURNING COALESCE(token_hash::text, ''), user_id",
 		id,
 		allowAnyUser,
 		requesterUserID,
-	).Scan(&userId)
+	).Scan(&tokenHash, &userId)
 	if err != nil {
-		if err != sql.ErrNoRows {
-			log.Printf("%+v", err)
-		}
-		return "", 0
+		return "", 0, err
 	}
-	return "deleted", userId
+	return tokenHash, userId, nil
 }
 
-func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
-	user, err := db.Query(
+// LookupWebSessionGroup checks a socket's session without updating last_used
+// for passive delivery. The caller supplies the hash bound at sign-in.
+func LookupWebSessionGroup(ctx context.Context, tokenHash string, userID int64) (int, bool, error) {
+	return lookupWebSessionGroup(ctx, tokenHash, userID, nil)
+}
+
+// LookupWebSessionGroupForInstance also checks which FreeSWITCH instance owns the user.
+func LookupWebSessionGroupForInstance(ctx context.Context, tokenHash string, userID, instanceID int64) (int, bool, error) {
+	return lookupWebSessionGroup(ctx, tokenHash, userID, &instanceID)
+}
+
+func lookupWebSessionGroup(ctx context.Context, tokenHash string, userID int64, instanceID *int64) (groupID int, valid bool, err error) {
+	err = db.QueryRowContext(ctx, `
+		SELECT wu.group_id
+		FROM web_users_tokens wt JOIN web_users wu ON wu.id = wt.user_id
+		WHERE wt.token_hash = $1 AND wt.user_id = $2 AND wu.enabled
+		  AND ($3::bigint IS NULL OR wu.instance_id = $3)
+		  AND (wt.expires_at IS NULL OR wt.expires_at > now())
+	`, tokenHash, userID, instanceID).Scan(&groupID)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	return groupID, err == nil, err
+}
+
+func GetWebUserByToken(ctx context.Context, token string) (*mainStruct.WebUser, error) {
+	return getWebUserByToken(ctx, token, nil)
+}
+
+func GetWebUserByTokenForInstance(ctx context.Context, token string, instanceID int64) (*mainStruct.WebUser, error) {
+	return getWebUserByToken(ctx, token, &instanceID)
+}
+
+func getWebUserByToken(ctx context.Context, token string, instanceID *int64) (*mainStruct.WebUser, error) {
+	var wUser mainStruct.WebUser
+	err := db.QueryRowContext(ctx,
 		`WITH valid_token AS (
 			UPDATE web_users_tokens wt SET last_used=now()
 			FROM web_users wu
@@ -349,6 +295,7 @@ func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
 				AND (wt.expires_at IS NULL OR wt.expires_at > now())
 				AND wu.id = wt.user_id
 				AND wu.enabled = TRUE
+				AND ($2::bigint IS NULL OR wu.instance_id = $2)
 			RETURNING wt.user_id
 		) SELECT
 					wu.id as id,
@@ -368,22 +315,18 @@ func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
 				FROM web_users wu
 				JOIN valid_token vt ON wu.id = vt.user_id
 					LIMIT 1`,
-		HashToken(token),
-	)
+		HashToken(token), instanceID,
+	).Scan(&wUser.Id, &wUser.Login, &wUser.GroupId, &wUser.SipId, &wUser.WebRTCLib, &wUser.Ws, &wUser.VertoWs, &wUser.Stun, &wUser.Key, &wUser.Lang, &wUser.Locale, &wUser.Avatar, &wUser.AvatarFormat, &wUser.Enabled)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
 	if err != nil {
-		log.Printf("%+v", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, err
 	}
-	defer user.Close()
-	var wUser mainStruct.WebUser
 	wUser.Tokens = mainStruct.NewWebUserTokens()
-	for user.Next() {
-		err := user.Scan(&wUser.Id, &wUser.Login, &wUser.GroupId, &wUser.SipId, &wUser.WebRTCLib, &wUser.Ws, &wUser.VertoWs, &wUser.Stun, &wUser.Key, &wUser.Lang, &wUser.Locale, &wUser.Avatar, &wUser.AvatarFormat, &wUser.Enabled)
-		if err != nil {
-			log.Printf("%+v", err)
-			return nil, err
-		}
-	}
 	return &wUser, nil
 }
 
@@ -520,8 +463,8 @@ func UpdateWebUserAvatar(id int64, avatar, avatarFormat string) bool {
 	return true
 }
 
-func GetWebUserTokens(userId int64) ([]mainStruct.WebUserToken, error) {
-	user, err := db.Query(
+func GetWebUserTokens(ctx context.Context, userId int64) ([]mainStruct.WebUserToken, error) {
+	user, err := db.QueryContext(ctx,
 		`SELECT
 					id,
 					to_char(created, 'YYYY-MM-DD HH24:MI:SS.MS'),
@@ -550,7 +493,7 @@ func GetWebUserTokens(userId int64) ([]mainStruct.WebUserToken, error) {
 		tokens = append(tokens, token)
 	}
 
-	return tokens, nil
+	return tokens, user.Err()
 }
 
 func UpdateWebUserGroup(id int64, groupId int) bool {

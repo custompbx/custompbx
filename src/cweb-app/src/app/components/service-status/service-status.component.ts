@@ -9,6 +9,7 @@ import { ReLogIn } from '../../store/auth/auth.actions';
 import { CookiesStorageService } from '../../services/cookies-storage.service';
 import { UserService } from '../../services/user.service';
 import { WsDataService } from '../../services/ws-data.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import { filter } from 'rxjs';
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe, TranslocoService} from '@jsverse/transloco';
@@ -37,8 +38,15 @@ export class ServiceStatusComponent {
   public userService = inject(UserService);
   private destroyRef = inject(DestroyRef);
   private i18n = inject(TranslocoService);
+  private readonly workspace = inject(InstanceWorkspaceService);
 
-  private readonly eslConnection = this.store.selectSignal(selectEslConnection);
+  private readonly panelEsl = this.store.selectSignal(selectEslConnection);
+  private readonly eslConnection = computed(() => {
+    const active = this.workspace.selection();
+    return active && active.instanceId !== this.workspace.localId() ? this.workspace.status()?.esl : this.panelEsl();
+  });
+  readonly eslStation = computed(() => this.workspace.options().length > 1 ? this.workspace.selection()?.name : undefined);
+  readonly eslOnline = computed(() => this.daemonStatusReceived() && this.eslConnection() === true);
   private readonly databaseConnection = this.store.selectSignal(selectDatabaseConnection);
   private readonly daemonTokenFailed = this.store.selectSignal(selectDaemonTokenFailed);
 
@@ -51,7 +59,7 @@ export class ServiceStatusComponent {
   // Component State Signals
   public readonly isAuthenticated = this.store.selectSignal(selectIsAuthenticated);
   public noConnect = computed(() => this.isConnected() === false);
-  public noESL = computed(() => this.daemonStatusReceived() && !this.eslConnection());
+  public noESL = computed(() => this.daemonStatusReceived() && this.eslConnection() === false);
   public noDB = computed(() => this.daemonStatusReceived() && !this.databaseConnection());
   public tokenFailed = signal(false);
   public detailsOpen = signal(false);
@@ -104,7 +112,7 @@ export class ServiceStatusComponent {
         this.trackDaemonState();
         if (this.cookie.getToken() && !this.isAuthenticated()) {
           const payload = {
-            route: window.location.pathname.replace('cweb/', ''),
+            route: window.location.pathname.replace('cweb/', '') + window.location.search + window.location.hash,
           };
           this.store.dispatch(new ReLogIn(payload));
         }
@@ -129,8 +137,10 @@ export class ServiceStatusComponent {
 
       // SnackBar for FreeSwitch/DB connection issues
       if (this.noESL() || this.noDB()) {
+        const station = this.eslStation();
+        const esl = eslConnection === undefined ? 'unknown' : eslConnection ? 'connected' : 'unavailable';
         const warning = 'Backend service issue. Database: ' + (dbConnection ? 'connected' : 'unavailable') +
-          '. FreeSWITCH ESL: ' + (eslConnection ? 'connected' : 'unavailable') + '.';
+          '. FreeSWITCH ESL' + (station ? ` (${station})` : '') + ': ' + esl + '.';
         if (warning !== this.lastServiceWarning) {
           this.lastServiceWarning = warning;
           this._snackBar.open(warning, null, { duration: 10000, tone: 'warning' });
@@ -176,8 +186,8 @@ export class ServiceStatusComponent {
     this.detailsOpen.set(false);
   }
 
-  private serviceLabel(available: boolean): string {
-    if (!this.isConnected() || !this.daemonStatusReceived()) return 'Unknown';
+  private serviceLabel(available: boolean | undefined): string {
+    if (!this.isConnected() || !this.daemonStatusReceived() || available === undefined) return 'Unknown';
     return available ? 'Connected' : 'Unavailable';
   }
 }

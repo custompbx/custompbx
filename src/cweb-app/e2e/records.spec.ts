@@ -60,13 +60,14 @@ test('filters logs by level and channel and reads a long message on mobile', asy
   await page.getByRole('combobox', {name: 'Log level'}).selectOption({label: 'ERROR'});
   ws.replyNext('GetLogs', {logs: rows, total: rows.length});
   await page.getByRole('button', {name: /get records/i}).click();
-  await expect(page.getByRole('row').filter({hasText: 'SIP response:'})).toBeVisible();
+  const logLine = page.locator('.log-stream').getByRole('button', {name: /SIP response:/});
+  await expect(logLine).toBeVisible();
   expect(ws.received.find(entry => entry.event === 'GetLogs')?.data?.['db_request']).toMatchObject({
     filters: [{field: 'user_data', operand: '=', field_value: channel}, {field: 'log_level', operand: '=', field_value: '3'}],
   });
   await expectHealthyPage(page, errors);
 
-  await page.getByRole('row').filter({hasText: 'SIP response:'}).getByRole('button', {name: 'Details'}).click();
+  await logLine.click();
   const inspector = page.locator('app-record-details');
   await expect(inspector.locator('pre')).toHaveText(message);
   await expect(inspector.getByText('sofia.c:440')).toBeVisible();

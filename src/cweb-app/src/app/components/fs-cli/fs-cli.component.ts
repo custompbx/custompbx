@@ -1,5 +1,5 @@
-import {Component, DestroyRef, computed, effect, inject, signal} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {Component, DestroyRef, computed, effect, inject, signal, untracked} from '@angular/core';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 
 import {Store} from '@ngrx/store';
 import {AppState} from '../../store/app.states';
@@ -10,6 +10,7 @@ import {InnerHeaderComponent} from "../inner-header/inner-header.component";
 import {TranslocoPipe} from '@jsverse/transloco';
 import {WsRequestTrackerService} from '../../services/ws-request-tracker.service';
 import {WsDataService} from '../../services/ws-data.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
 import {NameAutocompleteComponent, NameSuggestion, SuggestionState} from '../name-autocomplete/name-autocomplete.component';
 import {
   selectFsCliData,
@@ -30,6 +31,13 @@ export class FsCliComponent {
   private readonly requestTracker = inject(WsRequestTrackerService);
   private readonly ws = inject(WsDataService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly workspace = inject(InstanceWorkspaceService);
+  private readonly connected = toSignal(this.ws.status, {initialValue: this.ws.isConnected});
+  private readonly catalogReachable = computed(() => {
+    const status = this.workspace.status();
+    return this.connected() && status?.available !== false && status?.esl !== false;
+  });
+  private readonly catalogRequested = signal(false);
   private nextCatalogLoad = 0;
 
   readonly list = this.store.selectSignal(selectFsCliData);
@@ -39,7 +47,7 @@ export class FsCliComponent {
   readonly command = signal('');
   readonly commands = signal<readonly NameSuggestion[]>([]);
   readonly catalogStatus = signal<SuggestionState>('idle');
-  readonly canRun = computed(() => !!this.command().trim() &&
+  readonly canRun = computed(() => this.connected() && this.workspace.status()?.available !== false && !!this.command().trim() &&
     !this.requestTracker.isPending('fscli', FSCLIActionTypes.SendFSCLICommand));
   readonly syntax = computed(() => {
     const [name] = this.command().trimStart().toLowerCase().split(/\s+/, 1);
@@ -57,7 +65,18 @@ export class FsCliComponent {
     }
   });
 
+  private readonly catalogRecovery = effect(() => {
+    if (this.catalogRequested() && this.catalogReachable()) {
+      untracked(() => this.loadCommands());
+    }
+  });
+
   loadCommands(): void {
+    this.catalogRequested.set(true);
+    if (!this.catalogReachable()) {
+      this.catalogStatus.set('failed');
+      return;
+    }
     if (this.catalogStatus() === 'loading' || Date.now() < this.nextCatalogLoad) return;
     this.catalogStatus.set('loading');
     this.ws.getFsCliCommands().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

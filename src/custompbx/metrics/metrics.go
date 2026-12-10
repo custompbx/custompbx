@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"custompbx/cfg"
+	"custompbx/hepHandler"
 	"custompbx/mainStruct"
 	"custompbx/webcache"
 	"os"
@@ -36,6 +37,7 @@ func UpdateMetrics() {
 		local.DynamicMetrics = systemMetrics(diskPath)
 		runtimeSample := mainStruct.CustomPBXMetrics{
 			Version: mainStruct.Version, UptimeSeconds: uint64(time.Since(startedAt) / time.Second), Goroutines: runtime.NumGoroutine(),
+			HEPCollector: hepHandler.Snapshot(),
 		}
 		if self != nil {
 			if value, err := self.Percent(0); err == nil && cpuIntervalReady && value >= 0 {

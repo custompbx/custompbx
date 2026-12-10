@@ -17,6 +17,13 @@
   box-shadow: 0 4px 18px rgba(15, 23, 42, .06);
 }
 
+.header-workspace {
+  margin-inline-start: .4rem;
+  max-inline-size: min(17rem, 34vw);
+  min-inline-size: 0;
+  flex: 0 1 auto;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -235,4 +242,6 @@
   .app-toolbar .header-secondary-action { display: none; }
   .user-menu__item.mobile-view-action { display: flex; }
   .locale-menu, .user-menu, .user-block { margin-inline-start: 0; }
+  .header-workspace { flex: 1 1 auto; max-inline-size: 15rem; margin-inline-start: .2rem; }
+  .header-workspace + .example-spacer { flex: 0 1 .25rem; }
 }

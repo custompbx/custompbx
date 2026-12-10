@@ -5,9 +5,7 @@ package db
 import (
 	"custompbx/mainStruct"
 	"custompbx/xmlStruct"
-	"database/sql"
 	"errors"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,21 +15,11 @@ import (
 )
 
 func TestDialplanContextMutationLifecycle(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-	conn, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-	if err = conn.Ping(); err != nil {
-		t.Fatal(err)
-	}
+	conn := migrationTestDB(t)
+	expectMigrations(t, conn, "dialplan-schema", len(schemaMigrations))
+	previousDB := db
 	db = conn
-	InitRootDB()
-	InitDialplanDB()
+	t.Cleanup(func() { db = previousDB })
 
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
 	instanceID, err := SetFSInstance("dialplan-mutation-" + suffix)
@@ -70,22 +58,11 @@ func TestDialplanContextMutationLifecycle(t *testing.T) {
 }
 
 func TestDialplanXMLImportIsAtomicAndScopedToInstance(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN is not configured")
-	}
-	conn, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	conn := migrationTestDB(t)
+	expectMigrations(t, conn, "dialplan-schema", len(schemaMigrations))
 	previousDB := db
 	db = conn
-	t.Cleanup(func() {
-		db = previousDB
-		_ = conn.Close()
-	})
-	InitRootDB()
-	InitDialplanDB()
+	t.Cleanup(func() { db = previousDB })
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
 	createInstance := func(name string) int64 {
 		t.Helper()

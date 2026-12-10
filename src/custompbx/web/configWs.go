@@ -23,14 +23,20 @@ func getConfParent(name string) *altStruct.ConfigurationsList {
 }
 
 func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
+	ctx := data.OperationContext()
 	var parent interface{}
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true}}
 	if data.Id == 0 {
-		parent = getConfParent(altData.GetConfNameByStruct(item))
-		if parent == (*altStruct.ConfigurationsList)(nil) {
+		confName := altData.GetConfNameByStruct(item)
+		conf, err := altData.GetModuleByNameContext(ctx, mainStruct.GetModuleNameByConfName(confName))
+		if err != nil {
+			if ctx.Err() != nil {
+				return dependencyErrorResponse(data.Event, ctx.Err())
+			}
 			exists := false
 			return webStruct.UserResponse{Exists: &exists, MessageType: data.Event}
 		}
+		parent = conf
 	} else {
 		parent = nil
 		filter["Parent"] = customorm.FilterFields{Flag: true, UseValue: true, Value: data.Id}
@@ -44,7 +50,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 	var err error
 	if hasPagedRequest(data.DBRequest) {
 		filterStr := buildFilteredConfigRequest(filter, data.DBRequest)
-		res, err = intermediateDB.GetByFilteredValues(
+		res, err = intermediateDB.GetByFilteredValuesContext(ctx,
 			module,
 			filterStr,
 		)
@@ -53,7 +59,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 		}
 		//TODO: with total all the time
 		filterStr.Count = true
-		resCount, err := intermediateDB.GetByFilteredValues(
+		resCount, err := intermediateDB.GetByFilteredValuesContext(ctx,
 			module,
 			filterStr,
 		)
@@ -69,7 +75,7 @@ func getConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 		}
 		res = paginatedResult{Items: res, Total: total}
 	} else {
-		res, err = intermediateDB.GetByValuesAsMap(
+		res, err = intermediateDB.GetByValuesAsMapContext(ctx,
 			module,
 			filter,
 		)
@@ -93,7 +99,8 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 	}
 	var parent interface{}
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true}}
-	parent, err := altData.GetCurrentConfigByName(mainStruct.ConfConferenceLayouts)
+	ctx := data.OperationContext()
+	parent, err := altData.GetCurrentConfigByNameContext(ctx, mainStruct.ConfConferenceLayouts)
 	if err != nil {
 		return dependencyErrorResponse(data.Event, err)
 	}
@@ -108,7 +115,7 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 	}
 	var res interface{}
 
-	res, err = intermediateDB.GetByValuesAsMap(
+	res, err = intermediateDB.GetByValuesAsMapContext(ctx,
 		module,
 		filter,
 	)
@@ -122,7 +129,6 @@ func getConferenceLayoutsConfig(data *webStruct.MessageData, item interface{}) w
 
 func getConfigInnerParent(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
 	filter := map[string]customorm.FilterFields{"Parent": {Flag: true}}
-	log.Printf("%+v", item)
 	res, err := intermediateDB.GetByValuesAsMapContext(
 		data.OperationContext(),
 		item,
@@ -149,19 +155,25 @@ func delConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResp
 }
 
 func setConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {
-	log.Printf("%+v", item)
 	ctx := data.OperationContext()
-	res, err := intermediateDB.InsertItemContext(ctx, item)
+	id, err := intermediateDB.InsertItemContext(ctx, item)
 	if err != nil {
+		logConfigResult(data.Event, item, 0, "insert_failed")
 		return dependencyErrorResponse(data.Event, err)
 	}
 
-	result, err := intermediateDB.GetByIdArgContext(ctx, item, res)
+	result, err := intermediateDB.GetByIdArgContext(ctx, item, id)
 	if err != nil {
+		logConfigResult(data.Event, item, id, "readback_failed")
 		return dependencyErrorResponse(data.Event, err)
 	}
 
+	logConfigResult(data.Event, item, id, "saved")
 	return webStruct.UserResponse{Data: &result, MessageType: data.Event}
+}
+
+func logConfigResult(event string, item any, id int64, result string) {
+	log.Printf("component=configuration operation=%q object_type=%T object_id=%d result=%s", event, item, id, result)
 }
 
 func updateConfig(data *webStruct.MessageData, item interface{}) webStruct.UserResponse {

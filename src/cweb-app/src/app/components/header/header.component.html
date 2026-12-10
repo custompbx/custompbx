@@ -4,13 +4,16 @@
     [title]="'header.toggleNavigation' | transloco" [attr.aria-label]="'header.toggleNavigation' | transloco">
     <app-icon name="menu"></app-icon>
   </button>
-  <a class="brand" routerLink="/dashboard" aria-label="CustomPBX dashboard">
+  <a class="brand" routerLink="/dashboard" [queryParams]="workspace.linkParams()" aria-label="CustomPBX dashboard">
     <img class="brand-logo" src="./assets/img/logo-small.png" alt="">
     <span class="brand-name">CustomPBX</span>
   </a>
+  @if (workspace.options().length > 1) {
+    <app-workspace-picker class="header-workspace"></app-workspace-picker>
+  }
   <span class="example-spacer"></span>
   <div class="header-actions" aria-label="Application actions">
-    <button class="header-icon-button cpbx-button cpbx-button--icon" type="button" (click)="showHideConversations()"
+    <button class="header-icon-button header-secondary-action cpbx-button cpbx-button--icon" type="button" (click)="showHideConversations()"
       [title]="'header.conversations' | transloco" [attr.aria-label]="'header.openConversations' | transloco">
       <app-icon name="question_answer"></app-icon>
     </button>
@@ -23,7 +26,7 @@
       <app-icon name="filter_2"></app-icon>
     </button>
     @if (user()?.group_id === 1) {
-      <button class="header-icon-button header-secondary-action cpbx-button cpbx-button--icon" [routerLink]="['/settings']"
+      <button class="header-icon-button header-secondary-action cpbx-button cpbx-button--icon" [routerLink]="['/settings']" [queryParams]="workspace.linkParams()"
         [title]="'header.settings' | transloco" [attr.aria-label]="'header.openSettings' | transloco">
         <app-icon name="settings"></app-icon>
       </button>
@@ -59,6 +62,11 @@
       <span class="user-name">{{user()?.login}}</span>
     </summary>
     <div class="user-menu__panel" role="menu" (keydown)="navigateMenu($event, userMenu)">
+      <button type="button" class="user-menu__item mobile-view-action" role="menuitem"
+        (click)="closeMenu(userMenu, true); showHideConversations()">
+        <app-icon name="question_answer"></app-icon>
+        <span>{{'header.conversations' | transloco}}</span>
+      </button>
       <button type="button" class="user-menu__item mobile-view-action" role="menuitem" [disabled]="!currentComponent"
         (click)="closeMenu(userMenu, true); cloneComponent()">
         <app-icon name="filter_2"></app-icon>
@@ -69,7 +77,7 @@
         <span>{{'header.profile' | transloco}}</span>
       </button>
       @if (user()?.group_id === 1) {
-        <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/settings']" (click)="closeMenu(userMenu)">
+        <button type="button" class="user-menu__item" role="menuitem" [routerLink]="['/settings']" [queryParams]="workspace.linkParams()" (click)="closeMenu(userMenu)">
           <app-icon name="settings"></app-icon>
           <span>{{'header.settings' | transloco}}</span>
         </button>

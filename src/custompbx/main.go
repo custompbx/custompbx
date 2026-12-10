@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"custompbx/cache"
@@ -16,7 +17,6 @@ import (
 	"custompbx/hepHandler"
 	"custompbx/mainStruct"
 	"custompbx/metrics"
-	"custompbx/nocache"
 	"custompbx/pbxcache"
 	"custompbx/web"
 	"custompbx/webcache"
@@ -45,6 +45,13 @@ import (
 )
 
 func main() {
+	xmlCurlPassword := os.Getenv(xmlcurl.PasswordEnv)
+	xmlCurlTrustedHost := os.Getenv(xmlcurl.TrustedHostEnv)
+	xmlCurlAccess, err := xmlcurl.NewAccess(xmlCurlPassword, xmlCurlTrustedHost, cfg.CustomPbx.XMLCurl.Secure)
+	if err != nil {
+		log.Fatalf("XML Curl access configuration: %v", err)
+	}
+
 	eventChannel := make(chan interface{}, 42)
 	logsChannel := make(chan mainStruct.LogType, 420)
 
@@ -57,13 +64,6 @@ func main() {
 
 	pbxcache.InitCacheObjects()
 	webcache.InitCacheObjects()
-
-	log.Println("Events Handler")
-	web.SetBroadcastChannel(eventChannel)
-	go web.TimeEvents()
-	go db.Monitor(context.Background(), 5*time.Second, func(state *mainStruct.DaemonState) {
-		eventChannel <- state
-	})
 
 	fsesl.FirstConnectData()
 	switchName := cache.GetCurrentInstanceName()
@@ -87,49 +87,54 @@ func main() {
 	log.Println("FS SWITHNAME is " + switchName)
 
 	log.Println("Cache")
-	if daemonCache.DatabaseConnected() {
-		pbxcache.InitRootDB()
-		db.InitCustomDB()
-		log.Println("Checking DB migration")
-		cache.InitCache()
-		ok, err := db.Migrate(switchName)
-		if err != nil {
-			log.Println("[ERROR] Database schema update met error " + err.Error() + "!")
-		}
-		if ok {
-			log.Println("Database schema updated for version " + mainStruct.Version)
-		}
-		nocache.InitDB()
-		db.InitLogDB()
-		db.InitWebDB(cache.GetCurrentInstanceId())
-		db.InitGlobalVariablesDB()
-		nocache.InitServicesDB()
-
-		pbxcache.InitPBXCache()
-		webcache.InitUsersCache(cache.GetCurrentInstanceId())
-		webcache.InitWebSettings(cache.GetCurrentInstanceId())
-		webcache.InitWebData()
-		if updated, err := fsesl.ApplyDemoCDRBootstrap(); err != nil {
-			log.Printf("Docker demo CDR bootstrap failed: %v", err)
-		} else if updated {
-			log.Println("Docker demo CDR database connection configured")
-		}
-
-		log.Println("ESL Connection and handlers")
-		go fsesl.ESLConnectKeeper(eventChannel, logsChannel)
-		go metrics.UpdateMetrics()
-		log.Println("FS logs collecting")
-		go freeswitchLogHandler(logsChannel)
-
-		db.InitHEPDb()
-		go func() { hepHandler.StartHepListener(db.SaveHEPPackets, cache.GetCurrentInstanceId()) }()
-	} else {
-		state := daemonCache.Snapshot()
-		log.Printf("no service connections DB: %t ESL: %t\n", state.DatabaseConnection, state.ESLConnection)
+	log.Println("Checking DB migration")
+	applied, err := db.Migrate(context.Background(), switchName)
+	if err != nil {
+		log.Fatalf("Database schema migration failed: %v", err)
 	}
+	if applied > 0 {
+		log.Printf("Applied %d database schema migrations", applied)
+	}
+	cache.InitCache()
+	if cache.GetCurrentInstanceId() == 0 {
+		log.Fatal("Could not load the current FreeSWITCH instance from the database")
+	}
+	multiInstance := os.Getenv(web.InstancePeersFileEnv) != "" || os.Getenv(web.InstancePeerTokenEnv) != ""
+	if err := db.InitInstanceData(context.Background(), cache.GetCurrentInstanceId(), multiInstance); err != nil {
+		log.Fatalf("instance data access: %v", err)
+	}
+	if err := db.EnsureInitialAdmin(cache.GetCurrentInstanceId()); err != nil {
+		log.Fatalf("Initial administrator setup failed: %v", err)
+	}
+
+	pbxcache.InitPBXCache()
+	webcache.InitUsersCache(cache.GetCurrentInstanceId())
+	webcache.InitWebSettings(cache.GetCurrentInstanceId())
+	if updated, err := fsesl.ApplyDemoCDRBootstrap(); err != nil {
+		log.Printf("Docker demo CDR bootstrap failed: %v", err)
+	} else if updated {
+		log.Println("Docker demo CDR database connection configured")
+	}
+
+	log.Println("Events Handler")
+	web.SetBroadcastChannel(eventChannel)
+	go web.TimeEvents()
+	go db.Monitor(context.Background(), 5*time.Second, func(state *mainStruct.DaemonState) {
+		eventChannel <- state
+	})
+
+	log.Println("ESL Connection and handlers")
+	go fsesl.ESLConnectKeeper(eventChannel, logsChannel)
+	go metrics.UpdateMetrics()
+	log.Println("FS logs collecting")
+	go freeswitchLogHandler(logsChannel)
+
+	go db.RunCaptureRetention()
+	go func() { hepHandler.StartHepListener(db.SaveHEPPackets, cache.GetCurrentInstanceId()) }()
 
 	log.Println("Web Handlers")
 	rCurl := chi.NewRouter()
+	rCurl.Use(xmlCurlAccess.Protect)
 	configureMiddleware(rCurl)
 	rCurl.Post(cfg.CustomPbx.XMLCurl.Route, func(w http.ResponseWriter, r *http.Request) { dispatcher(w, r, eventChannel) })
 
@@ -140,14 +145,35 @@ func main() {
 	rWeb.Get("/readyz", web.Readiness)
 	rWeb.Get("/api/v1/ws/metrics", web.HubMetrics)
 	rWeb.Post("/api/v1", web.PostAPIRequest)
+	rWeb.Get(web.InstanceRecordingPath, web.ServeInstanceRecording)
+	instancePeerRead, err := web.ConfigureInstancePeers(os.Getenv(web.InstancePeersFileEnv), os.Getenv(web.InstancePeerTokenEnv), cfg.CustomPbx.Web.Secure)
+	if err != nil {
+		log.Fatalf("instance peers configuration: %v", err)
+	}
+	if instancePeerRead != nil {
+		rWeb.Post(web.InstancePeerReadPath, instancePeerRead.ServeHTTP)
+		rWeb.Get(web.InstancePeerEventsPath, web.ServeInstancePeerEvents)
+		rWeb.Get(web.InstancePeerRecordingPath, web.ServeInstancePeerRecording)
+	}
+	web.StartInstancePeerEvents(context.Background())
 	configureStaticRoutes(rWeb)
 
 	go turnServer()
-	startServers(rWeb, rCurl)
+	if xmlCurlPassword != "" {
+		log.Println("XML Curl requires HTTPS and FreeSWITCH credentials")
+	} else if xmlCurlTrustedHost != "" {
+		log.Printf("XML Curl accepts loopback and the trusted host %q", xmlCurlTrustedHost)
+	} else {
+		log.Println("XML Curl accepts loopback only")
+	}
+	startServers(rWeb, rCurl, xmlCurlPassword != "")
 }
 
-func startServers(r chi.Router, cr chi.Router) {
-	curlCert, curlKey, webCert, webKey := checkAndCreateCerts()
+func startServers(r chi.Router, cr chi.Router, requireXMLCurlCert bool) {
+	curlCert, curlKey, webCert, webKey, err := checkAndCreateCerts(requireXMLCurlCert)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	if cfg.CustomPbx.XMLCurl.Secure {
 		log.Println("Starting XMLCurl Secure Server...")
@@ -230,7 +256,7 @@ func dispatcher(w http.ResponseWriter, r *http.Request, events chan interface{})
 	case "configuration":
 		response = xmlcurl.Configuration(form)
 	case "dialplan":
-		response = xmlcurl.Dialplan(form, events)
+		response = xmlcurl.Dialplan(r.Context(), form, events)
 	default:
 		response = xmlcurl.NotFound(form)
 	}
@@ -319,34 +345,8 @@ func Web(rw http.ResponseWriter, r *http.Request) {
 			file = buf.Bytes()
 		}
 	} else if route1 == "cdr" && route2 == "records" {
-		requester, status := web.UserFromCookie(r, "token")
-		if status != http.StatusOK || requester.Login == "" {
-			http.Error(rw, "access denied", status)
-			return
-		}
-
-		if route3 != "" {
-			servePath := webcache.GetWebSetting(webcache.CdrFileServerPath)
-			if servePath != "" && servePath != "/" {
-				servePath, err = resolveFileUnderRoot(servePath, route3, route4, route5, route6, route7, route8, route9)
-				if err != nil {
-					http.Error(rw, "not found", http.StatusNotFound)
-					return
-				}
-				http.ServeFile(rw, r, servePath)
-
-				return
-				/*				file, err = ioutil.ReadFile(servePath)
-								if err != nil {
-									file = []byte("not found")
-								}
-								rw.Header().Set("accept-ranges", "bytes")*/
-			} else {
-				file = []byte("cdr path is filesystem root")
-			}
-		} else {
-			file = []byte("no route")
-		}
+		web.ServeLocalRecording(rw, r, route3, route4, route5, route6, route7, route8, route9)
+		return
 	}
 
 	path := r.URL.Path[1:]
@@ -490,7 +490,7 @@ func turnServer() {
 	daemonCache.SetStun(false)
 }
 
-func checkAndCreateCerts() (string, string, string, string) {
+func checkAndCreateCerts(requireXMLCurlCert bool) (string, string, string, string, error) {
 	var curlCert = cfg.CustomPbx.XMLCurl.CertPath
 	var curlKey = cfg.CustomPbx.XMLCurl.KeyPath
 	var webCert = cfg.CustomPbx.Web.CertPath
@@ -500,6 +500,9 @@ func checkAndCreateCerts() (string, string, string, string) {
 	log.Println("Checking certs")
 	curlCert, curlKey, err = loadCertificateAndKey(curlCert, curlKey)
 	if err != nil {
+		if requireXMLCurlCert {
+			return "", "", "", "", fmt.Errorf("XML Curl HTTPS credentials require a valid xml_curl_server.cert_path and key_path: %w", err)
+		}
 		log.Println("Certs Error: ", err.Error())
 		curlCert = "./cert.pem"
 		curlKey = curlCert
@@ -509,8 +512,8 @@ func checkAndCreateCerts() (string, string, string, string) {
 		}
 	}
 
-	if cfg.CustomPbx.XMLCurl.CertPath == cfg.CustomPbx.Web.CertPath {
-		return curlCert, curlKey, curlCert, curlKey
+	if cfg.CustomPbx.XMLCurl.CertPath == cfg.CustomPbx.Web.CertPath && cfg.CustomPbx.XMLCurl.KeyPath == cfg.CustomPbx.Web.KeyPath {
+		return curlCert, curlKey, curlCert, curlKey, nil
 	}
 
 	log.Println("Checking Web cert", webCert, webKey)
@@ -525,7 +528,7 @@ func checkAndCreateCerts() (string, string, string, string) {
 		}
 	}
 
-	return curlCert, curlKey, webCert, webKey
+	return curlCert, curlKey, webCert, webKey, nil
 }
 
 func createCert(filePath string) {
@@ -589,68 +592,11 @@ func createCert(filePath string) {
 }
 
 func loadCertificateAndKey(certFilePath, keyFilePath string) (string, string, error) {
-	certBytes, err := os.ReadFile(certFilePath)
-	if err != nil {
+	if keyFilePath == "" {
+		keyFilePath = certFilePath
+	}
+	if _, err := tls.LoadX509KeyPair(certFilePath, keyFilePath); err != nil {
 		return "", "", err
 	}
-
-	// Decode the PEM data and get the certificate and private key
-	var cert *x509.Certificate
-	//var privateKey interface{}
-	var certContainsKey bool
-
-	for {
-		block, rest := pem.Decode(certBytes)
-		if block == nil {
-			break
-		}
-
-		certBytes = rest
-
-		switch block.Type {
-		case "CERTIFICATE":
-			cert, err = x509.ParseCertificate(block.Bytes)
-			if err != nil {
-				return "", "", err
-			}
-		case "RSA PRIVATE KEY", "PRIVATE KEY":
-			_, err = x509.ParsePKCS1PrivateKey(block.Bytes)
-			if err != nil {
-				// If PKCS#1 parsing fails, try PKCS#8 parsing
-				_, err = x509.ParsePKCS8PrivateKey(block.Bytes)
-				if err != nil {
-					return "", "", err
-				}
-			}
-			certContainsKey = true
-		default:
-			// Handle other PEM blocks if needed
-		}
-	}
-
-	keyFile := certFilePath
-	// If the certificate doesn't contain the key, load the key from the key file
-	if !certContainsKey {
-		keyFile = keyFilePath
-		privateKeyBytes, err := os.ReadFile(keyFilePath)
-		if err != nil {
-			return "", "", err
-		}
-
-		_, err = x509.ParsePKCS8PrivateKey(privateKeyBytes)
-		if err != nil {
-			return "", "", err
-		}
-	}
-
-	fmt.Println(
-		"The cert", certFilePath, "is valid.",
-		"Subject:", cert.Subject.CommonName,
-		"Issuer:", cert.Issuer.CommonName,
-		"Not Before:", cert.NotBefore,
-		"Not After:", cert.NotAfter,
-		"The key ", keyFile, "is valid.",
-	)
-
-	return certFilePath, keyFile, nil
+	return certFilePath, keyFilePath, nil
 }

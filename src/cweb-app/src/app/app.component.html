@@ -26,7 +26,7 @@
         <app-conversations (closeConversations)="showRightNav = false"></app-conversations>
       }
     }
-    <main class="app-main">
+    <main class="app-main" [inert]="workspace.switching()">
       <router-outlet (activate)="onRouterOutletActivate($event)"></router-outlet>
     </main>
   </div>

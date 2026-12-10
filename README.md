@@ -43,6 +43,10 @@ Open [https://127.0.0.1:8080/cweb/](https://127.0.0.1:8080/cweb/), accept the lo
 
 The quick-start stack publishes only the web UI on localhost.
 
+FreeSWITCH reaches XML Curl inside either Compose project. For a FreeSWITCH
+installation on a separate host, follow the
+[XML Curl connection guide](docs/getting-started.md#connect-freeswitch-to-xml-curl).
+
 The [installation and first-steps guide](docs/getting-started.md) covers startup diagnostics, data retention, existing installations, and the main configuration workflows.
 
 ## Development
@@ -165,6 +169,8 @@ docker pull ghcr.io/custompbx/custompbx:latest
 ## Documentation
 
 See the [installation and first-steps guide](docs/getting-started.md) for the current checkout and the [project wiki](https://github.com/custompbx/custompbx/wiki) for additional reference.
+
+The [multi-instance guide](docs/getting-started.md#manage-multiple-freeswitch-instances-in-one-panel) shows how to start a local two-FreeSWITCH demo and connect your own instances to one panel.
 
 If you have any questions or feedback, don't hesitate to get in touch through the **[discussions](https://github.com/custompbx/custompbx/discussions)** or by opening an **[issue](https://github.com/custompbx/custompbx/issues)**!
 

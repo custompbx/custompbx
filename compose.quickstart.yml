@@ -32,6 +32,7 @@ services:
     environment:
       CUSTOMPBX_CONFIG: /var/lib/custompbx/config.json
       CUSTOMPBX_DEMO_CDR_BOOTSTRAP: "true"
+      CUSTOMPBX_XML_CURL_TRUSTED_HOST: freeswitch-host
     # Keep generated config and credentials outside the application's image volume.
     command:
       - /bin/sh
@@ -43,6 +44,8 @@ services:
           mv "$$CUSTOMPBX_CONFIG.tmp" "$$CUSTOMPBX_CONFIG"
         fi
         exec /usr/local/bin/cpbx
+    # Reap orphaned TLS helpers from the HTTPS health check.
+    init: true
     healthcheck:
       test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8080/readyz"]
       interval: 5s

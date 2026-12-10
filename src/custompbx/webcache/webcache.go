@@ -1,17 +1,18 @@
 package webcache
 
 import (
-	"custompbx/altStruct"
+	"context"
+	"custompbx/cache"
 	"custompbx/db"
 	"custompbx/mainStruct"
 	"database/sql"
 	"errors"
-	"github.com/custompbx/customorm"
 )
 
 var users *mainStruct.WebUsers
 var webMetaData *mainStruct.WebMetaData
 var webSettings *mainStruct.WebSettings
+var webSettingsWrite = make(chan struct{}, 1)
 
 const (
 	CdrModule          = "cdr_module"
@@ -34,24 +35,21 @@ func InitWebSettings(instanceId int64) {
 	db.GetWebSettings(webSettings, instanceId)
 }
 
-func InitWebData() {
-	corm := customorm.Init(db.GetDB())
-
-	corm.CreateTable(&altStruct.WebDirectoryUsersTemplate{})
-	corm.CreateTable(&altStruct.WebDirectoryUsersTemplateParameter{})
-	corm.CreateTable(&altStruct.WebDirectoryUsersTemplateVariable{})
-}
-
 func GetWebSetting(key string) string {
 	return webSettings.Get(key)
 }
 
-func AddWebSetting(key, value string, instanceId int64) error {
-	err := db.AddWebSetting(key, value, instanceId)
-	if err != nil {
+func SaveWebSettings(ctx context.Context, settings map[string]string, instanceID int64) error {
+	select {
+	case webSettingsWrite <- struct{}{}:
+		defer func() { <-webSettingsWrite }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := db.SaveWebSettings(ctx, settings, instanceID); err != nil {
 		return err
 	}
-	webSettings.Set(key, value)
+	webSettings.SetValues(settings)
 	return nil
 }
 
@@ -259,12 +257,12 @@ func GetWebUsersByDirectory() map[int64]*interface{} {
 	return users.GetListByDirectory()
 }
 
-func SaveWebUserToken(user *mainStruct.WebUser, token, purpose string) (mainStruct.WebUserToken, error) {
+func SaveWebUserToken(ctx context.Context, user *mainStruct.WebUser, token, purpose string) (mainStruct.WebUserToken, error) {
 	if user == nil {
 		return mainStruct.WebUserToken{}, errors.New("user not found")
 	}
 
-	tok, err := db.SaveWebUserToken(user.Id, token, purpose)
+	tok, err := db.SaveWebUserToken(ctx, user.Id, token, purpose)
 	if err != nil {
 		return mainStruct.WebUserToken{}, err
 	}
@@ -275,12 +273,12 @@ func SaveWebUserToken(user *mainStruct.WebUser, token, purpose string) (mainStru
 	return tok, err
 }
 
-func DelWebUserToken(user *mainStruct.WebUser, token string) error {
+func DelWebUserToken(ctx context.Context, user *mainStruct.WebUser, token string) error {
 	if user == nil {
 		return errors.New("user not found")
 	}
 
-	err := db.DelWebUserToken(user.Id, token)
+	err := db.DelWebUserToken(ctx, user.Id, token)
 	if err != nil {
 		return err
 	}
@@ -291,29 +289,29 @@ func DelWebUserToken(user *mainStruct.WebUser, token string) error {
 	return err
 }
 
-func DelWebUserTokenById(id, requesterUserID int64, allowAnyUser bool) (int64, error) {
-	token, userId := db.DelWebUserTokenById(id, requesterUserID, allowAnyUser)
-	if token == "" || userId == 0 {
-		return 0, errors.New("token not found")
+func DelWebUserTokenById(ctx context.Context, id, requesterUserID int64, allowAnyUser bool) (int64, string, error) {
+	tokenHash, userId, err := db.DelWebUserTokenById(ctx, id, requesterUserID, allowAnyUser)
+	if err != nil {
+		return 0, "", err
 	}
 
-	user := users.GetById(userId)
-	if user == nil {
-		return 0, errors.New("user not found")
+	if user := users.GetById(userId); user != nil {
+		users.ClearUserTokens(user)
 	}
-	users.ClearUserTokens(user)
-
-	return user.Id, nil
+	return userId, tokenHash, nil
 }
 
-func GetWebUserByToken(token string) (*mainStruct.WebUser, error) {
+func GetWebUserByToken(ctx context.Context, token string) (*mainStruct.WebUser, error) {
 	// Token validity and user access are authoritative in PostgreSQL. The
 	// in-memory map is only a lookup cache and must never bypass expiry,
 	// revocation, disabled-user, or role-change checks.
-	user, err := db.GetWebUserByToken(token)
-	if err != nil || user == nil || user.Id == 0 {
-		users.DeleteToken(token)
+	user, err := db.GetWebUserByTokenForInstance(ctx, token, cache.GetCurrentInstanceId())
+	if err != nil {
 		return nil, err
+	}
+	if user == nil || user.Id == 0 {
+		users.DeleteToken(token)
+		return nil, nil
 	}
 
 	user.Tokens.Set(token)
@@ -332,19 +330,6 @@ func ClearUser() {
 
 func GetWebMetaData() *mainStruct.WebMetaData {
 	return webMetaData
-}
-
-func GetWebUserTokens(user *mainStruct.WebUser) []mainStruct.WebUserToken {
-	if user == nil {
-		return []mainStruct.WebUserToken{}
-	}
-
-	tokens, err := db.GetWebUserTokens(user.Id)
-	if err != nil {
-		return []mainStruct.WebUserToken{}
-	}
-
-	return tokens
 }
 
 func ChangeWebUserGroup(user *mainStruct.WebUser, groupId int) bool {

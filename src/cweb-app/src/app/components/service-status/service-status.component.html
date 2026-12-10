@@ -34,8 +34,8 @@
         </div>
         <div class="service-status__row">
           <span class="service-status__service">
-            <span class="service-status__dot" [class.is-ok]="daemonStatusReceived() && !noESL()" [class.is-error]="noESL()"></span>
-            FreeSWITCH ESL
+            <span class="service-status__dot" [class.is-ok]="eslOnline()" [class.is-error]="noESL()"></span>
+            FreeSWITCH ESL @if (eslStation(); as station) { · {{ station }} }
           </span>
           <span class="service-status__value">{{eslLabel()}}</span>
         </div>

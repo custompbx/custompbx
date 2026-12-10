@@ -30,6 +30,7 @@ data
 *.rar
 *.dump
 *.sql
+!src/custompbx/db/schema/*.sql
 **/initial_admin_password
 *.key
 *.pem

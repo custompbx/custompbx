@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"custompbx/mainStruct"
 	"errors"
 	"net/http"
@@ -37,7 +38,7 @@ func TestBearerToken(t *testing.T) {
 func TestHTTPUserAuthentication(t *testing.T) {
 	oldLookup := HTTPTokenLookup
 	defer func() { HTTPTokenLookup = oldLookup }()
-	HTTPTokenLookup = func(token string) (*mainStruct.WebUser, error) {
+	HTTPTokenLookup = func(_ context.Context, token string) (*mainStruct.WebUser, error) {
 		switch token {
 		case "admin":
 			return &mainStruct.WebUser{Id: 1, Login: "admin", GroupId: mainStruct.GetAdminId()}, nil

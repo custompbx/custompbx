@@ -2,82 +2,127 @@ package cdrDb
 
 import (
 	"context"
-	"custompbx/altData"
-	"custompbx/altStruct"
 	"custompbx/daemonCache"
-	"custompbx/fsesl"
-	"custompbx/intermediateDB"
-	"custompbx/mainStruct"
-	"custompbx/webcache"
 	"errors"
+
+	"github.com/Masterminds/squirrel"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"log"
-	"strings"
-	"sync"
 )
 
-var poolMu sync.Mutex
-var cdrPool *pgxpool.Pool
+type cdrSource struct {
+	config sourceConfig
+	pool   *pgxpool.Pool
+	table  string
+	fields []string
+}
 
-func getCDRPool(ctx context.Context) *pgxpool.Pool {
-	poolMu.Lock()
-	defer poolMu.Unlock()
-	if cdrPool != nil {
-		return cdrPool
+var sourceGate = make(chan struct{}, 1)
+var activeSource *cdrSource
+
+// acquireSource leases a connection before a later request can retire the pool.
+// The caller uses the same source and connection for the entire query.
+func acquireSource(ctx context.Context) (*cdrSource, *pgxpool.Conn, error) {
+	select {
+	case sourceGate <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
 	}
-	dbInfo := ""
-	moduleName := webcache.GetWebSetting(webcache.CdrModule)
-
-	var mod *altStruct.ConfigurationsList
-	if moduleName != "odbc_cdr" {
-		moduleName = "cdr_pg_csv"
-		mod, _ = altData.GetModuleByName(mainStruct.ModCdrPgCsv)
-		setI, err := intermediateDB.GetByValue(
-			&altStruct.ConfigCdrPgCsvSetting{Parent: mod, Enabled: true, Name: "db-info"},
-			map[string]bool{"Parent": true, "Enabled": true, "Name": true},
-		)
-		if err == nil && len(setI) > 0 {
-			set, ok := setI[0].(altStruct.ConfigCdrPgCsvSetting)
-			if ok {
-				dbInfo = fsesl.ParseGlobalVars(set.Value)
-			}
+	var failedPool *pgxpool.Pool
+	defer func() {
+		if failedPool == nil {
+			<-sourceGate
+			return
 		}
-	}
-	if mod == nil {
-		moduleName = "odbc_cdr"
-		mod, _ = altData.GetModuleByName(mainStruct.ModOdbcCdr)
-		setI, err := intermediateDB.GetByValue(
-			&altStruct.ConfigOdbcCdrSetting{Parent: mod, Enabled: true, Name: "odbc-dsn"},
-			map[string]bool{"Parent": true, "Enabled": true, "Name": true},
-		)
-		if err == nil && len(setI) > 0 {
-			set, ok := setI[0].(altStruct.ConfigOdbcCdrSetting)
-			if ok {
-				dbInfo = fsesl.ParseGlobalVars(set.Value)
-			}
-		}
+		// Pool cleanup can outlive the caller's deadline. Limit it to one failed candidate at a time.
+		go func() {
+			failedPool.Close()
+			<-sourceGate
+		}()
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
 
-	if dbInfo == "" {
-		daemonCache.SetCDR(false, errors.New("no config for cdr module "+moduleName))
-		return nil
-	}
-	dbInfo = strings.Replace(dbInfo, "hostaddr=", "host=", 1)
-	dbInfo = strings.Replace(dbInfo, "pgsql://", "", 1)
-
-	pool, err := pgxpool.New(ctx, dbInfo)
-	if err == nil {
-		err = pool.Ping(ctx)
-	}
+	config, err := readSourceConfig(ctx)
 	if err != nil {
-		if pool != nil {
-			pool.Close()
-		}
-		daemonCache.SetCDR(false, err)
-		log.Println(err)
-		return nil
+		return sourceError(ctx, err)
 	}
-	cdrPool = pool
+	previous := activeSource
+	changed := previous == nil || !previous.config.matches(config)
+	newPool := previous == nil || previous.config.connection != config.connection
+	var pool *pgxpool.Pool
+	if newPool {
+		pool, err = pgxpool.New(ctx, config.connection)
+		if err != nil {
+			return sourceError(ctx, errors.New("invalid CDR connection settings"))
+		}
+		failedPool = pool
+	} else {
+		pool = previous.pool
+	}
+
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return sourceError(ctx, errors.New("could not connect to CDR source"))
+	}
+	if !changed {
+		daemonCache.SetCDR(true, nil)
+		return previous, conn, nil
+	}
+
+	next := &cdrSource{config: config, pool: pool}
+	if err := next.validate(ctx, conn); err != nil {
+		conn.Release()
+		return sourceError(ctx, err)
+	}
+	if err := ctx.Err(); err != nil {
+		conn.Release()
+		return nil, nil, err
+	}
+	activeSource = next
+	failedPool = nil
 	daemonCache.SetCDR(true, nil)
-	return pool
+	if previous != nil && newPool {
+		go previous.pool.Close()
+	}
+	return next, conn, nil
+}
+
+func (s *cdrSource) validate(ctx context.Context, conn *pgxpool.Conn) error {
+	var tableParts []string
+	// PostgreSQL parses identifier syntax, including quoted names and schema-qualified tables.
+	err := conn.QueryRow(ctx, `
+		SELECT parse_ident($1), ARRAY(
+			SELECT CASE WHEN cardinality(parts) = 1 THEN parts[1] END
+			FROM unnest($2::text[]) WITH ORDINALITY AS col(name, ordinal)
+			CROSS JOIN LATERAL parse_ident(col.name) AS ident(parts)
+			ORDER BY col.ordinal
+		)`, s.config.table, s.config.columns,
+	).Scan(&tableParts, &s.fields)
+	if err != nil {
+		return errors.New("invalid CDR table or column name")
+	}
+	s.table = pgx.Identifier(tableParts).Sanitize()
+	query, args, err := squirrel.Select(cdrColumnSQL(s.fields)...).From(s.table).Limit(0).ToSql()
+	if err != nil {
+		return errors.New("invalid CDR schema")
+	}
+	rows, err := conn.Query(ctx, query, args...)
+	if err != nil {
+		return errors.New("could not read the configured CDR table and columns")
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		return errors.New("could not read the configured CDR table and columns")
+	}
+	return nil
+}
+
+func sourceError(ctx context.Context, err error) (*cdrSource, *pgxpool.Conn, error) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, nil, ctxErr
+	}
+	daemonCache.SetCDR(false, err)
+	return nil, nil, err
 }

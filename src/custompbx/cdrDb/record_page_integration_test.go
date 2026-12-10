@@ -56,7 +56,12 @@ func TestCDRRecordPages(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rows, total, err := selectCDRPage(ctx, pool, table, fields, 1, tc.offset, filters, mainStruct.Order{})
+			conn, err := pool.Acquire(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Release()
+			rows, total, err := selectCDRPage(ctx, conn, table, fields, 1, tc.offset, filters, mainStruct.Order{})
 			if err != nil || total != 2 {
 				t.Fatalf("got total %d, error %v", total, err)
 			}

@@ -1,6 +1,7 @@
 package xmlcurl
 
 import (
+	"context"
 	"custompbx/altData"
 	"custompbx/dialplantrace"
 	"custompbx/mainStruct"
@@ -153,16 +154,13 @@ func Configuration(post map[string]string) []byte {
 	return prepareDocument(document)
 }
 
-func Dialplan(post map[string]string, events chan interface{}) []byte {
-	var ok bool
-
-	document := newDocument()
-	section := newSection(sectionDialplan)
-	section.Description = "FreeSWITCH Dialplan"
-
+func Dialplan(ctx context.Context, post map[string]string, events chan interface{}) []byte {
 	contextName, ok := post[postCallerContext]
 	if !ok {
 		return NotFound(post)
+	}
+	if actions, handled := callMonitorActions(ctx, post["Caller-Destination-Number"]); handled {
+		return dialplanResponse(contextName, "custompbx-call-monitor", actions)
 	}
 	context := pbxcache.GetContextByName(contextName)
 	var evaluation *dialplantrace.Evaluation
@@ -178,31 +176,25 @@ func Dialplan(post map[string]string, events chan interface{}) []byte {
 		return NotFound(post)
 	}
 
-	var actions []mainStruct.Action
-	extName := ""
-	debugLog := DebugLog{trace: evaluation, legacy: pbxcache.GetDialplanDebug()}
-
-	r := regexp.MustCompile(`^eavesdrop::(.+)$`)
-	res := r.FindStringSubmatch(post["Caller-Destination-Number"])
-	if len(res) > 1 && res[1] != "" {
-		actions = append(actions, mainStruct.Action{Application: "answer", Data: ""})
-		actions = append(actions, mainStruct.Action{Application: "eavesdrop", Data: res[1]})
-		for _, action := range actions {
-			evaluation.Add(dialplantrace.Step{Kind: "action", Application: action.Application, Data: action.Data})
-		}
-	} else if context.Dialplan.NoProceed {
+	if context.Dialplan.NoProceed {
 		return context.FullXMLCache.Get()
-	} else {
-		actions, extName = huntActions(post, context, &debugLog)
-		if debugLog.legacy {
-			events <- &mainStruct.DialplanDebug{Log: debugLog.Log, Actions: actions}
-		}
 	}
+	debugLog := DebugLog{trace: evaluation, legacy: pbxcache.GetDialplanDebug()}
+	actions, extName := huntActions(post, context, &debugLog)
+	if debugLog.legacy {
+		events <- &mainStruct.DialplanDebug{Log: debugLog.Log, Actions: actions}
+	}
+	return dialplanResponse(contextName, extName, actions)
+}
 
+func dialplanResponse(contextName, extension string, actions []mainStruct.Action) []byte {
+	document := newDocument()
+	section := newSection(sectionDialplan)
+	section.Description = "FreeSWITCH Dialplan"
 	section.Context = &mainStruct.Context{
 		Name: contextName,
 		XMLExtension: mainStruct.Extension{
-			Name: extName,
+			Name: extension,
 			XMLCondition: mainStruct.Condition{
 				XMLAction: actions,
 			},

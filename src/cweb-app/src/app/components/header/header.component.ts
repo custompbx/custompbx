@@ -1,6 +1,6 @@
 import {
   Component,
-  ComponentRef, computed, ElementRef, EventEmitter, HostListener, inject,
+  ComponentRef, computed, effect, ElementRef, EventEmitter, HostListener, inject,
   Input,
   OnDestroy, Output,
   ViewChild,
@@ -17,6 +17,8 @@ import {NavigationEnd, Router, RouterLink} from "@angular/router";
 import {IconComponent} from '../icon/icon.component';
 import {TranslocoPipe} from '@jsverse/transloco';
 import {LocaleService} from '../../i18n/locale.service';
+import {InstanceWorkspaceService} from '../../services/instance-workspace.service';
+import {WorkspacePickerComponent} from '../instances/workspace-picker.component';
 import {
   selectHeaderPhoneHidden,
   selectHeaderPhoneStarted,
@@ -25,7 +27,7 @@ import {
 
 @Component({
   standalone: true,
-  imports: [PhoneComponent, RouterLink, IconComponent, TranslocoPipe],
+  imports: [PhoneComponent, RouterLink, IconComponent, TranslocoPipe, WorkspacePickerComponent],
   selector: 'app-header',
   templateUrl: './header.component.html',
   styleUrls: ['./header.component.css']
@@ -48,6 +50,7 @@ export class HeaderComponent implements OnDestroy {
   private resolver = inject(ViewContainerRef);
   private store = inject(Store<AppState>);
   public readonly localeService = inject(LocaleService);
+  readonly workspace = inject(InstanceWorkspaceService);
   public readonly startPhone = this.store.selectSignal(selectHeaderPhoneStarted);
   public readonly hidePhone = this.store.selectSignal(selectHeaderPhoneHidden);
 
@@ -58,6 +61,10 @@ export class HeaderComponent implements OnDestroy {
       if (event instanceof NavigationEnd && state?.['recordSearch'] && state['fromDuplicate'] && !this.clone) {
         this.closeClone();
       }
+    });
+    effect(() => {
+      this.workspace.selection();
+      if (!this.clone) this.closeClone();
     });
   }
 

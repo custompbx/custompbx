@@ -357,22 +357,12 @@ func GetFSInstances() *mainStruct.FsInstances {
 	return fsInstances
 }
 
-func GetInstances() {
-	UpdateCacheInstances()
-	SetCurrentInstance()
-	if currentFsInstance != nil {
-		return
-	}
-	db.SetFSInstance(currentFsInstanceName)
-	UpdateCacheInstances()
-	SetCurrentInstance()
-}
-
 func UpdateCacheInstances() {
 	db.GetFsInstances(fsInstances)
 }
 
 func InitCache() {
 	InitCacheObjects()
-	GetInstances()
+	UpdateCacheInstances()
+	SetCurrentInstance()
 }

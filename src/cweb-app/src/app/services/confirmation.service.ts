@@ -9,6 +9,8 @@ export interface ConfirmationData {
   case2Text?: string | null;
   confirmText?: string;
   cancelText?: string;
+  saveText?: string;
+  saveAction?: () => Observable<boolean>;
   dismissOnly?: boolean;
   [key: string]: unknown;
 }

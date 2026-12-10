@@ -4,26 +4,31 @@ import {mergeEntityRecord, reconcileValue} from '../entity-state';
 export interface State {
   instances: object;
   currentInstanceId: number;
+  peerInstanceIds: number[];
   errorMessage: string | null;
 }
 
 export const initialState: State = {
   instances: <Iinstances>{},
   currentInstanceId: 0,
+  peerInstanceIds: [],
   errorMessage: '',
 };
 
 export interface Iinstances {
-  [index: number]: {
-    id: number,
-    name: string,
-    host: string,
-    port: number,
-    auth: string,
-    token: string,
-    description: string,
-    enabled: boolean,
-  };
+  [index: number]: Instance;
+}
+
+export interface Instance {
+  id: number;
+  name: string;
+  display_name?: string;
+  accent?: string;
+  editable_appearance?: boolean;
+  host: string;
+  port: number;
+  description?: string;
+  enabled: boolean;
 }
 
 export function reducer(state = initialState, action: All): State {
@@ -45,6 +50,7 @@ export function reducer(state = initialState, action: All): State {
         ...state,
         instances: reconcileValue(state.instances, action.payload.response.fs_instances || {}),
         currentInstanceId: action.payload.response.id || 0,
+        peerInstanceIds: action.payload.response.peer_instance_ids || [],
         errorMessage: action.payload.error || null,
       };
     }

@@ -7,7 +7,7 @@
           <p>{{'directory.domainRequiredForUsers' | transloco}}</p>
         </div>
       <button class="switch-button cpbx-button cpbx-button--secondary"
-        routerLink="/directory/domains">
+        routerLink="/directory/domains" queryParamsHandling="preserve">
         {{'common.actions.goToDomains' | transloco}}
       </button>
       </div>
@@ -57,26 +57,11 @@
             <div class="cpbx-card__content">
               @for (user of group.users; track user.id) {
                 <div [hidden]="!matchingUserIds().has(user.id)">
-                <app-disclosure (opened)="getDetails(user.id)" (closed)="clearDetails(user.id)">
+                <app-disclosure [compact]="true" (opened)="getDetails(user.id)" (closed)="clearDetails(user.id)">
                   <span disclosureTitle class="vert-centered">
                     <app-icon class="icon-spacer" name="face"></app-icon>
                     <span>{{user.name}}</span>
                   </span>
-                  <span disclosureDescription>{{'common.clickDetails' | transloco}}</span>
-                  <details class="directory-user-actions">
-                    <summary>{{'common.tabs.deleteRename' | transloco}}</summary>
-                    <div class="directory-user-actions__controls">
-                      <label class="cpbx-field cpbx-field--md">
-                        <span class="cpbx-label">{{'common.fields.userName' | transloco}}</span>
-                        <input class="cpbx-input" [ngModel]="user.name" #userName="ngModel">
-                      </label>
-                      <button class="cpbx-button cpbx-button--secondary" type="button"
-                        [disabled]="!userName.value?.trim() || userName.value.trim() === user.name"
-                        (click)="openBottomSheet(user.id, userName.value.trim(), user.name, 'rename')">{{'common.actions.rename' | transloco}}</button>
-                      <button class="cpbx-button cpbx-button--danger-outline" type="button"
-                        (click)="openBottomSheet(user.id, '', user.name, 'delete')">{{'common.actions.delete' | transloco}}</button>
-                    </div>
-                  </details>
                   <form #details="ngForm" class="directory-user-details">
                     @if (user.parameters || user.variables) {
                       <div class="directory-user-actions">
@@ -121,7 +106,7 @@
                       </div>
                     </div>
                   </form>
-                        <h3>{{'common.parameters' | transloco}}:</h3>
+                        <h3>{{'common.parameters' | transloco}}</h3>
                         @if (user) {
                           <div>
                             <app-key-value-pad [exist]="user"
@@ -135,7 +120,7 @@
                             </app-key-value-pad>
                           </div>
                         }
-                        <h3>{{'common.variables' | transloco}}:</h3>
+                        <h3>{{'common.variables' | transloco}}</h3>
                         @if (user) {
                           <div>
                             <app-key-value-pad [exist]="user"

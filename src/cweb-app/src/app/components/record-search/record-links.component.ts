@@ -18,7 +18,7 @@ import {RecordMode, relatedSearch} from './related-records';
         @if (expanded()) {
           <div class="record-links__items">
             @for (target of targets(); track target) {
-              <a [routerLink]="['/', target]" [state]="navigationState()">
+              <a [routerLink]="['/', target]" queryParamsHandling="preserve" [state]="navigationState()">
                 {{(target === 'hep' && context().callId ? 'workspaceUx.openSipFlow' : 'navigation.' + target) | transloco}}
               </a>
             }

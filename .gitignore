@@ -44,6 +44,7 @@ coverage/
 /data/
 *.dump
 *.sql
+!src/custompbx/db/schema/*.sql
 initial_admin_password
 src/custompbx/cweb/cweb.go
 src/cweb-app/playwright-report/

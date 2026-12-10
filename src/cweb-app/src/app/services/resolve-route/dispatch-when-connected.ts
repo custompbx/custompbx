@@ -4,6 +4,7 @@ import {distinctUntilChanged, filter, take} from 'rxjs/operators';
 export interface ConnectionSource {
   readonly isConnected: boolean;
   readonly status: Observable<boolean>;
+  readonly workspaceRecovered?: Observable<void>;
 }
 
 export interface ResolverDispatchOptions {
@@ -67,6 +68,9 @@ export function dispatchWhenConnected(
     wasConnected = true;
     dispatch();
   });
+  if (connection.workspaceRecovered) {
+    registration.add(connection.workspaceRecovered.subscribe(dispatch));
+  }
 
   return trackActivePage(connection, registration);
 }

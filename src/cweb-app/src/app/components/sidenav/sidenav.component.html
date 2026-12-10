@@ -1,6 +1,7 @@
 @for (item of menuItems; track item.name) {
   @if (collapsed) {
     <a [routerLink]="[item.subMenu ? item.subMenu[0].route : item.route]"
+      [queryParams]="instanceParams(item.subMenu ? item.subMenu[0].route : item.route)"
       class="menu-rail-item"
       [class.menu-item-active]="item.subMenu ? isMenuSectionActive(item) : isRouteActive(item.route)"
       [attr.aria-current]="(item.subMenu ? isMenuSectionActive(item) : isRouteActive(item.route)) ? 'page' : null"
@@ -18,7 +19,7 @@
       </summary>
       <div class="menu-sub-list">
         @for (subItem of item.subMenu; track subItem.route) {
-          <a [routerLink]="[subItem.route]" class="menu-sub-item" [class.menu-item-active]="isRouteActive(subItem.route)"
+          <a [routerLink]="[subItem.route]" [queryParams]="instanceParams(subItem.route)" class="menu-sub-item" [class.menu-item-active]="isRouteActive(subItem.route)"
             [attr.aria-current]="isRouteActive(subItem.route) ? 'page' : null"
             [attr.aria-label]="subItem.name | transloco">
             <span class="menu-sub-name-2">{{subItem.name | transloco}}</span>
@@ -27,7 +28,7 @@
       </div>
     </details>
   } @else {
-    <a [routerLink]="[item.route]" class="menu-item" [class.menu-item-active]="isRouteActive(item.route)"
+    <a [routerLink]="[item.route]" [queryParams]="instanceParams(item.route)" class="menu-item" [class.menu-item-active]="isRouteActive(item.route)"
       [attr.aria-current]="isRouteActive(item.route) ? 'page' : null" [attr.aria-label]="item.name | transloco">
       <app-icon class="icon-spacer" [name]="item.icon"></app-icon>
       <span class="menu-name-2">{{item.name | transloco}}</span>
